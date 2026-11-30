@@ -493,9 +493,10 @@ export class NodeEntriesWrapperComponent<T extends NodeEntriesDataType>
         if (this.dataSource instanceof NodeDataSource) {
             (this.dataSource as NodeDataSource<T>).refresh();
         }
+        // `refresh()` replaces every element by a copy; the selection moves onto the copies in a
+        // single change, without passing through an empty selection
         const oldSelection = this.entriesService.selection.selected;
-        this.entriesService.selection.clear();
-        this.entriesService.selection.select(
+        this.entriesService.selection.setSelection(
             ...oldSelection.map(
                 (o) => this.dataSource.getData().filter((d) => Helper.objectEquals(o, d))?.[0],
             ),
