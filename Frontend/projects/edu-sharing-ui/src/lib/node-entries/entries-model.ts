@@ -156,6 +156,12 @@ export type TreeConfig = {
      */
     selectionMode?: 'source' | 'target';
     /**
+     * whether a click on a node is reported through `clickItem` (and the host decides about the
+     * selection) even without checkboxes. Without checkboxes the tree otherwise picks the node
+     * itself according to `selectionMode`.
+     */
+    emitClicks?: boolean;
+    /**
      * callback to validate which nodes are valid drag sources
      */
     isValidSourceCallback?: (node: Node) => boolean;
