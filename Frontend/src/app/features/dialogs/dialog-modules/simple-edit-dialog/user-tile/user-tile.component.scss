@@ -30,7 +30,7 @@
         color: var(--light-primary-text);
         background-color: var(--primary);
         &:hover {
-            background-color: rgb(var(--primaryBackground50));
+            background-color: var(--primaryBackground50);
         }
     }
     &:hover {

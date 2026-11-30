@@ -48,7 +48,7 @@
 
             &:hover,
             &:focus {
-                background-color: rgb(var(--primaryBackground50));
+                background-color: var(--primaryBackground50);
             }
         }
     }

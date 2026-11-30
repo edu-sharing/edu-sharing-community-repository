@@ -32,7 +32,7 @@ $treeNodeRowMinHeight: 48px;
     transition: background-color 0.15s ease;
 
     &:not(.selected):hover {
-        background-color: rgb(var(--primaryBackground50));
+        background-color: var(--primaryBackground50);
     }
 }
 

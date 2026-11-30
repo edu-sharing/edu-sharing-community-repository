@@ -17,7 +17,7 @@ $cardLineHeight: 1.4;
         border: 1px solid color-mix(var(--textBlack) 42%, transparent);
     }
     &.selected {
-        background-color: rgb(var(--primaryBackground50));
+        background-color: var(--primaryBackground50);
     }
     .dropdown-dummy {
         position: fixed;
@@ -202,7 +202,7 @@ $cardLineHeight: 1.4;
     }
     &.dynamic-single-click:hover {
         @include materialShadowMediumLarge(false, 0.2);
-        background-color: rgb(var(--primaryBackground50));
+        background-color: var(--primaryBackground50);
         // transform: scale(1.0075);
     }
     &.dynamic-single-click.grid-card-collection:hover .card-meta {

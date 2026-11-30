@@ -79,7 +79,7 @@ $collectionIconSize: 25px;
     }
     &.grid-card-collection {
         // default fallback color
-        background-color: rgb(var(--primaryBackground300));
+        background-color: var(--primaryBackground300);
     }
     .card-assignment {
         display: flex;
