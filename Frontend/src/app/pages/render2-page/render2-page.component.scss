@@ -1,12 +1,12 @@
 @use 'projects/edu-sharing-ui/assets/scss/variables-scss' as vars;
 @use 'projects/edu-sharing-ui/assets/scss/mixins' as mixins;
 
+// The mobile bottom nav is not shown in the render scope (see main-nav), so no room is reserved.
+$mobileNavHeight: 0px;
+
 es-render-wrapper-component {
-    @include mixins.roundedContainerCard(vars.$mobileTabSwitchWidth, vars.$mobileTabNavHeight);
-    @include mixins.roundedContainerStaticScroll(
-        vars.$mobileTabSwitchWidth,
-        vars.$mobileTabNavHeight
-    );
+    @include mixins.roundedContainerCard(vars.$mobileTabSwitchWidth, $mobileNavHeight);
+    @include mixins.roundedContainerStaticScroll(vars.$mobileTabSwitchWidth, $mobileNavHeight);
     // Keep the topbar fixed and scroll only the content below it, so the scrollbar starts below the
     // topbar (not spanning the full card height). The host stays `overflow: hidden` (from the
     // mixin); the inner `.render-scroll` wrapper carries the scroll.
