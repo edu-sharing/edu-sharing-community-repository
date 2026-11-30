@@ -116,6 +116,10 @@
             var(--palette-primary-50) 5px
         )
         no-repeat;
+    // frame of a selected card and stripe of a selected row in node lists
+    --itemSelectedBorderColor: var(--primary);
+    // neutral hover tint for node list entries, distinct from the primary selection tint
+    --listItemHoverBackground: color-mix(in srgb, var(--textMain) 7%, transparent);
     // surfaces/text/borders promoted from SCSS literals in variables-scss.scss so
     // they can flip in dark mode (see the body.isDarkTheme block below)
     --backgroundElevatedColor: #fafafa;
@@ -228,6 +232,9 @@ body.isDarkTheme {
             color-mix(in srgb, var(--primary), black 55%) 5px
         )
         no-repeat;
+    // plain primary is too dark against dark surfaces for a visible frame
+    --itemSelectedBorderColor: var(--primaryForeground800);
+    --listItemHoverBackground: color-mix(in srgb, var(--textMain) 10%, transparent);
     // AI chip: invert the light mix toward dark
     --aiColorChipBg: color-mix(in srgb, var(--aiColor), #fff 30%);
     --aiColorChipBorder: #555;

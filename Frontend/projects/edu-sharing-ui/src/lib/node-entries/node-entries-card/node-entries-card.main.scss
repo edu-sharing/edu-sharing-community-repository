@@ -13,11 +13,22 @@ $cardLineHeight: 1.4;
     display: grid;
     height: 100%;
     grid-template-columns: auto;
+    // positioning context for the selection frame and the hover tint below
+    position: relative;
     @include contrastMode {
         border: 1px solid color-mix(var(--textBlack) 42%, transparent);
     }
     &.selected {
-        background-color: var(--primaryBackground50);
+        background-color: var(--listItemSelectedBackground);
+        // drawn above the card content so colored image areas cannot hide it
+        &::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border: 2px solid var(--itemSelectedBorderColor);
+            pointer-events: none;
+            z-index: 3;
+        }
     }
     .dropdown-dummy {
         position: fixed;
@@ -202,10 +213,19 @@ $cardLineHeight: 1.4;
     }
     &.dynamic-single-click:hover {
         @include materialShadowMediumLarge(false, 0.2);
-        background-color: var(--primaryBackground50);
         // transform: scale(1.0075);
     }
-    &.dynamic-single-click.grid-card-collection:hover .card-meta {
+    // neutral tint over the whole card (including colored image areas), kept off selected cards
+    // so hover never looks like the selection
+    &.dynamic-single-click:not(.selected):hover::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background-color: var(--listItemHoverBackground);
+        pointer-events: none;
+        z-index: 1;
+    }
+    &.dynamic-single-click.grid-card-collection:not(.selected):hover .card-meta {
         //background-color: rgba(255, 255, 255, 0.9);
         background-color: var(--color-readable-overlay);
     }
@@ -217,6 +237,13 @@ $cardLineHeight: 1.4;
         .card-options {
             //background-color: rgba(255, 255, 255, 0.9);
             background-color: var(--color-readable-overlay);
+        }
+    }
+    // the text area carries the selection tint, a collection keeps its color in the image area
+    &.selected {
+        .card-meta,
+        .card-options {
+            background-color: var(--listItemSelectedBackground);
         }
     }
     .card-options {

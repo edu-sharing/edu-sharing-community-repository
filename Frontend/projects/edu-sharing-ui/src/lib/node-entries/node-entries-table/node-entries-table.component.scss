@@ -146,7 +146,7 @@ mat-cell {
     &.dynamic-single-click {
         cursor: pointer;
         &:hover {
-            background-color: var(--primaryBackground50);
+            background-color: var(--listItemHoverBackground);
         }
     }
     &.mat-row-import-blocked {

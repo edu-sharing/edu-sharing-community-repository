@@ -31,7 +31,7 @@ mat-tree-node {
 
     &.selected {
         background: var(--listItemSelectedBackground, #f2fafe);
-        box-shadow: inset 2px 0 0 0 var(--primary);
+        box-shadow: inset 5px 0 0 0 var(--itemSelectedBorderColor);
     }
 
     &.selected-when-dragging {
