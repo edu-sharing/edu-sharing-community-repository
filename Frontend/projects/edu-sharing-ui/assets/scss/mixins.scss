@@ -36,7 +36,7 @@
     box-shadow: 0 0 5px rgba(0, 0, 0, 0.3) if($important, !important, null);
 }
 @mixin materialShadowBottom($opacity: 0.1) {
-    box-shadow: 0 3px 3px rgba(0, 0, 0, $opacity);
+    box-shadow: 0 1.5px 1.5px rgba(0, 0, 0, $opacity);
 }
 @mixin materialShadowTop($opacity: 0.1) {
     box-shadow: 0 -3px 3px rgba(0, 0, 0, $opacity);
