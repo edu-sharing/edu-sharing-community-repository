@@ -211,10 +211,6 @@ $cardLineHeight: 1.4;
             cursor: pointer;
         }
     }
-    &.dynamic-single-click:hover {
-        @include materialShadowMediumLarge(false, 0.2);
-        // transform: scale(1.0075);
-    }
     // neutral tint over the whole card (including colored image areas), kept off selected cards
     // so hover never looks like the selection
     &.dynamic-single-click:not(.selected):hover::after {
