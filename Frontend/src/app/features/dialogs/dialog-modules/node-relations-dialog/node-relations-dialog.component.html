@@ -52,7 +52,7 @@
       'NODE_RELATIONS.RELATION_TYPE.' + $any(RelationsInverted)[form.get('relation').value]
         | translate
     }}</span>
-    <i esIcon="swap_horiz" altText="{{ 'NODE_RELATIONS.RELATES_TO' | translate }}"></i>
+    <i esIcon="swap_horiz" [aria]="false"></i>
     <span>{{ 'NODE_RELATIONS.RELATION_TYPE.' + form.get('relation').value | translate }}</span>
   </div>
   <div class="relation-node">
