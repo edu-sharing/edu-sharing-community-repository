@@ -79,7 +79,6 @@ import {
     OK_OR_CANCEL,
     YES_OR_NO,
 } from '../../../features/dialogs/dialog-modules/generic-dialog/generic-dialog-data';
-import { QrDialogModule } from '../../../features/dialogs/dialog-modules/qr-dialog/qr-dialog.module';
 import { DialogsService } from '../../../features/dialogs/dialogs.service';
 import { EditorialSidebarModule } from '../../../features/editorial-sidebar/editorial-sidebar.module';
 import { PreviewSidebarWrapperComponent } from '../../../features/editorial-sidebar/preview-sidebar/preview-sidebar-wrapper/preview-sidebar-wrapper.component';
@@ -243,7 +242,6 @@ import { TopicPageInheritanceSidebarComponent } from './topic-page-sidebar/inher
         GenericWidgetComponent,
         EditorialSidebarModule,
         ProfilingComponent,
-        QrDialogModule,
         SharedModule,
         SideMenuItemComponent,
         SideMenuWrapperComponent,
@@ -492,7 +490,6 @@ export class TemplateComponent implements AfterViewInit, OnChanges, OnDestroy, O
     addPageVariantOrTemplateRef: TemplateRef<undefined>;
     @ViewChild('editModeToggle') editModeToggle: TemplateRef<any>;
     @ViewChild('editSwimlaneDialog') editSwimlaneRef: TemplateRef<undefined>;
-    @ViewChild('showQrCodeDialog') showQrCodeDialogRef: TemplateRef<undefined>;
     @ViewChildren('accordionItem') accordions: QueryList<CdkAccordionItem>;
     private scrollContainerRef = viewChild<ElementRef<HTMLElement>>('scrollContainerRef');
 
@@ -653,7 +650,6 @@ export class TemplateComponent implements AfterViewInit, OnChanges, OnDestroy, O
         };
     });
     pageVariantReloadNecessary: boolean = false;
-    qrCodeUrl: Signal<string> = this.topicPageShareService.qrCodeUrl;
     selectedVariantPosition: number = -1;
     showLoadingScreen: Signal<boolean> = computed(
         (): boolean =>
@@ -1943,10 +1939,11 @@ export class TemplateComponent implements AfterViewInit, OnChanges, OnDestroy, O
      * Opens a dialog that displays a QR code for the swimlane link.
      */
     async openQrCodeDialog(swimlaneIndex: number): Promise<void> {
+        const swimlane: Swimlane = this.swimlanes[swimlaneIndex];
         await this.topicPageShareService.openQrCodeDialog(
-            this.SWIMLANE_ID_PREFIX + this.swimlanes[swimlaneIndex].id,
+            this.SWIMLANE_ID_PREFIX + swimlane.id,
+            swimlane.heading,
             this.pageVariantNodeId(),
-            this.showQrCodeDialogRef,
         );
     }
 

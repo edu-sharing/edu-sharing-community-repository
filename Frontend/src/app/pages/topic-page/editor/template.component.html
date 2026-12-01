@@ -806,10 +806,6 @@
   ></es-add-page-variant-or-template-dialog>
 </ng-template>
 
-<ng-template #showQrCodeDialog>
-  <es-qr-content class="swimlane-qr-code" [url]="qrCodeUrl()"></es-qr-content>
-</ng-template>
-
 <ng-template #editModeToggle>
   @if (userHasEditRights() && (!pageConfigCheckFailed() || templateMode()) && !variantPreview()) {
   <button
