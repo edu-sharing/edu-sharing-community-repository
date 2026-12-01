@@ -49,6 +49,7 @@ import {
     CustomOptions,
     DefaultGroups,
     Helper,
+    OptionItem,
     OptionsHelperDataService,
     PreferredColor,
     Scope,
@@ -324,6 +325,20 @@ export class TemplateComponent implements AfterViewInit, OnChanges, OnDestroy, O
     readonly createPageVariantTitle: string = this.i18nPrefix + 'NAVIGATION.NEW_PAGE_VARIANT';
     readonly createPageTemplateTitle: string = this.i18nPrefix + 'NAVIGATION.NEW_PAGE_TEMPLATE';
     readonly SWIMLANE_ID_PREFIX: string = 'swimlane-';
+    // the swimlane whose share button was used last; the share options act on it
+    shareSwimlaneIndex: number = 0;
+    readonly swimlaneShareOptions: OptionItem[] = [
+        new OptionItem(
+            this.i18nPrefix + 'SWIMLANE.SHARE_CONTENT.COPY_LINK',
+            'content_copy',
+            (): void => void this.copySwimlaneLink(this.shareSwimlaneIndex),
+        ),
+        new OptionItem(
+            this.i18nPrefix + 'SWIMLANE.SHARE_CONTENT.WRITE_MAIL.HEADING',
+            'mail',
+            (): void => void this.writeMail(this.shareSwimlaneIndex),
+        ),
+    ];
     private readonly TOPIC_COLOR_CSS_PROPERTY: string = '--topic-color';
 
     constructor() {
