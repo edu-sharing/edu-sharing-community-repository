@@ -60,6 +60,8 @@ main {
     :host {
         height: calc(100vh - var(--mainnavCurrentHeight) - #{topicPageVars.$mobileTabNavHeight});
         margin-bottom: topicPageVars.$mobileTabNavHeight;
+        // the width of the slimmer side menu tabs (es-side-menu-item)
+        --offcanvas-menu-width: 36px;
     }
     main {
         margin: 0;
