@@ -1,4 +1,5 @@
 import { Component, ElementRef, input, output, viewChild } from '@angular/core';
+import { NgModel } from '@angular/forms';
 import { Node } from 'ngx-edu-sharing-api';
 import { SharedModule } from '../../../shared/shared.module';
 import { MdsModule } from '../../mds/mds.module';
@@ -40,6 +41,17 @@ export class CollectionDesignFormComponent {
 
     private readonly authorFreetextInput =
         viewChild<ElementRef<HTMLInputElement>>('authorFreetextInput');
+    private readonly titleInput = viewChild<ElementRef<HTMLInputElement>>('titleInput');
+    private readonly titleModel = viewChild<NgModel>('titleModel');
+
+    /**
+     * Shows the required error below the empty title and moves the focus there, so the error is
+     * announced together with the field.
+     */
+    showTitleRequired(): void {
+        this.titleModel()?.control.markAsTouched();
+        this.titleInput()?.nativeElement.focus();
+    }
 
     protected get authorFreetext(): boolean {
         return this.collection().collection.authorFreetext != null;

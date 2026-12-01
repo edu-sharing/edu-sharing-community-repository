@@ -73,12 +73,12 @@
     <npm.args.build>run build</npm.args.build>
 
     <postgresql.jdbc.version>42.7.13</postgresql.jdbc.version>
-    <tomcat.version>11.0.27</tomcat.version>
+    <tomcat.version>11.0.29</tomcat.version>
     <jackson.version>2.18.12</jackson.version>
     <!-- elasticsearch java client, must match the server version (repository-elastic: elastic.stack.version) -->
     <elasticsearch-client.version>9.5.6</elasticsearch-client.version>
     <mongodb.version>5.5.1</mongodb.version>
-    <spring.version>7.0.10</spring.version>
+    <spring.version>7.0.11</spring.version>
     <spring-security.version>7.0.0</spring-security.version>
     <redisson.version>3.50.0</redisson.version>
 

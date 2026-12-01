@@ -367,7 +367,7 @@
         "undefined": "Type spécifique à l'application"
       },
       "QR_CODE": {
-        "HEADING": "Lien vers le contenu",
+        "HEADING": "Code QR du contenu",
         "TOOLTIP": "Afficher le code QR"
       },
       "SHARE_CONTENT": {

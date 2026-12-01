@@ -1153,8 +1153,10 @@ public class SearchServiceElastic implements SearchService {
                     .must(must -> must.match(match -> match.field("nodeRef.storeRef.protocol").query(storeRefProtocol)))
                     .filter(ScopeSearchFilter.withCollections(scope, scopeFilter, aclFilter));
         }
-        if (extraPermissions) {
-            BoolQuery.Builder permissionsFilter = QueryBuilders.bool().must(must -> must.bool(queryGlobalConditionsFactory::apply));
+        // admins have every permission on every node (same as getWritePermissionsQuery / getCoordinatorPermissionsQuery)
+        if (extraPermissions && !AuthorityServiceHelper.isAdmin() && !AuthenticationUtil.isRunAsUserTheSystemUser()) {
+            // at least one of the permissions (or ownership) must match, otherwise the should clauses only affect scoring
+            BoolQuery.Builder permissionsFilter = QueryBuilders.bool().minimumShouldMatch("1").must(must -> must.bool(queryGlobalConditionsFactory::apply));
             String user = authenticationService.getCurrentUserName();
             permissionsFilter.should(should -> should.match(match -> match.field("owner").query(user)));
             for (String permission : permissions) {
@@ -2742,6 +2744,8 @@ public class SearchServiceElastic implements SearchService {
                     list.add(authority);
                     if(patternIsUuid) {
                         // only one entry when an uuid was requested
+                        // logged to find out whether callers still rely on this shortcut before removing it
+                        log.warn("authority lookup used the UUID shortcut (early break); use GET /iam/v1/groups/{repository}/{group}/member?authorityName= instead");
                         break;
                     } else {
                         continue;

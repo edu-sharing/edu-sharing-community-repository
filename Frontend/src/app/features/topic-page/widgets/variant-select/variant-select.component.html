@@ -1,4 +1,4 @@
-@if (pageVariantConfigNodes().length || templateSwitchable()) {
+@if (visible()) {
 <mat-form-field class="select-config-field" appearance="outline" subscriptSizing="dynamic">
   <mat-label>
     {{ i18nPrefix + 'PAGE_VARIANT_LABEL' | translate }}

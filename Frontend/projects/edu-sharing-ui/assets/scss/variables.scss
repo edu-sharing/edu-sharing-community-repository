@@ -99,7 +99,11 @@
     --transitionNormal: 0.2s;
     --genericSeperatorLineColor: #ececec;
     --tableSeperatorLineColor: #d2d2d2;
-    --focusColor: var(--primaryBackground300);
+    // keyboard focus ring; --primaryBackground700 flips with the theme and keeps >= 3:1 on the
+    // light and dark page surfaces
+    --focusColor: var(--primaryBackground700);
+    // focus ring on dark surfaces in both themes (e.g. the top bar)
+    --focusColorOnDarkSurface: var(--primaryBackground300);
     --focusWidth: 2px;
     --fontSizeXSmall: 85%;
     --buttonHoverBackground: rgba(var(--palette-primary-500-no-rgb), 0.08);
@@ -210,7 +214,9 @@ body.isDarkTheme {
     --genericSeperatorLineColor: #383838;
     --tableSeperatorLineColor: #444;
     --chipsSeperatorLineColor: #3a3a3a;
-    --focusColor: color-mix(in srgb, var(--primary), black 44%);
+    // redeclared so that it resolves against the dark --primaryBackground700
+    --focusColor: var(--primaryBackground700);
+    --focusColorOnDarkSurface: var(--primaryBackground700);
     --colorStatusPositiveText: var(--colorStatusPositive);
     --colorStatusNeutral: #555;
     --warningSurfaceBackgroundColor: color-mix(in srgb, var(--colorStatusWarning), black 75%);
@@ -224,6 +230,9 @@ body.isDarkTheme {
         var(--primary),
         black 55%
     ); // inverted primary 700
+    // text on --listItemSelectedBackground (e.g. a highlighted menu entry); lighter than the
+    // primary so it keeps at least 4.5:1 on the darkened selection background
+    --itemSelectedTextColor: color-mix(in srgb, var(--primary), white 30%);
     --listItemSelectedBackgroundEffect: linear-gradient(
             to right,
             var(--primary) 0,

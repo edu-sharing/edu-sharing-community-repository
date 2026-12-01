@@ -103,7 +103,6 @@ import { CollectionSearchStateService } from '../collection-search-state.service
 import { InfobarService } from '../infobar/infobar.service';
 import { CollectionProposalsComponent } from '../collection-proposals/collection-proposals.component';
 import { SelectionChange } from '@angular/cdk/collections';
-import { ConnectedPosition } from '@angular/cdk/overlay';
 import { EditorialSidebarService } from '../../../features/editorial-sidebar/editorial-sidebar.service';
 import {
     GlobalCollectionsPageService,
@@ -248,16 +247,6 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
     private addInProgress = false;
     /** Whether the selected-nodes overlay above the selection bar is open. */
     selectionOverlayOpen = false;
-    /** Open the selection overlay upward (its bottom edge aligned to the bar's top edge). */
-    readonly overlayPositions: ConnectedPosition[] = [
-        {
-            originX: 'start',
-            originY: 'top',
-            overlayX: 'start',
-            overlayY: 'bottom',
-            offsetY: 0,
-        },
-    ];
 
     private mainNavUpdateTrigger = new Subject<void>();
     sortCollectionColumns: ListItemSort[] = [
@@ -949,6 +938,11 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
     handleSelection(selection: SelectionChange<Node>) {
         this.clearProposalsWhenContentSelected();
         this.updateSelection();
+        if (!this.selection.length) {
+            // The page's bottom bar switches to the clipboard (or disappears); a later selection
+            // starts with its panel closed.
+            this.selectionOverlayOpen = false;
+        }
         this.syncSidebarWithSelection();
     }
 

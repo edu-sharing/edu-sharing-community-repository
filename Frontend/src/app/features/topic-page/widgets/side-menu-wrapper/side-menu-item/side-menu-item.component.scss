@@ -64,3 +64,30 @@
         z-index: 100;
     }
 }
+
+// Narrow screens: slimmer tabs that take less of the page's width.
+@media screen and (max-width: topicPageVars.$mobileTabSwitchWidth) {
+    .collapsible-menu-item {
+        margin-bottom: 4px;
+        width: 36px;
+        padding: 12px 6px;
+        font-size: topicPageVars.$font-size-small !important;
+
+        &.menu-icon {
+            padding: 6px;
+
+            mat-icon {
+                width: 20px;
+                height: 20px;
+                font-size: 20px;
+            }
+        }
+
+        &.position-left:not(:disabled):hover,
+        &.position-right:not(:disabled):hover {
+            width: 36px;
+            padding-left: 6px;
+            padding-right: 6px;
+        }
+    }
+}

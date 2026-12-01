@@ -57,6 +57,9 @@
   "SELECT_ROOT": "selezionare la casa",
   "SELECT_ROOT_DISABLED": "selezionare l'elemento",
   "CLOSE": "chiudere",
+  "CLOSE_MESSAGE": "Chiudi avviso",
+  "CLOSE_WARNING_MESSAGE": "Chiudi avviso di attenzione",
+  "CLOSE_ERROR_MESSAGE": "Chiudi errore",
   "DOWNLOAD": "scaricare",
   "LOAD_MORE": "Per saperne di più",
   "LOADING": "caricamento...",
@@ -259,6 +262,7 @@
   "LIST_TABLE": {
     "DUMMY_ICON_LABEL": "Tipo di file",
     "TOGGLE_ALL": "Selezionare tutti/nessuno",
+    "COLUMN_SELECT": "Selezione",
     "CONFIGURE_COLUMNS": "Configurare le colonne"
   },
   "NODE": {
@@ -892,10 +896,15 @@
     }
   },
   "SHARE_APP": {
+    "TITLE": "Condividi",
     "TEXT_SNIPPET": "Nota",
     "IMAGE": "Immagine",
-    "WILL_BE_SAVED_AT": "Sarà conservato presso",
-    "ADD_TO_COLLECTION": "Si desidera aggiungere l'oggetto a una collezione?"
+    "ADD_TO_COLLECTION": "Si desidera aggiungere l'oggetto a una collezione?",
+    "ADD_TO_ASSIGNMENT": "Si desidera consegnare l'oggetto per un compito?",
+    "ASSIGNMENT_TARGET_TITLE": "Come si desidera consegnare l'oggetto?",
+    "ASSIGNMENT_TARGET_TEMPLATE": "Consegnare come materiale di lavoro \"{{title}}\"",
+    "ASSIGNMENT_TARGET_ADDITIONAL": "Consegnare come file proprio",
+    "ASSIGNMENT_TARGET_NOTES": "Aggiungere alla nota sulla consegna"
   },
   "LICENSE_INFORMATION": "Informazioni su edu-sharing",
   "LICENSE_AGREEMENT": {
@@ -1279,6 +1288,7 @@
     "TITLE": "Chat"
   },
   "NAV": {
+    "BREADCRUMBS": "Percorso di navigazione",
     "MAIN": "principale",
     "SKIP": "saltare",
     "COLLECTIONS": "collezioni"
@@ -1314,6 +1324,7 @@
   "PUBLISHED_COPY_TOOLTIP": "Copia pubblicata",
   "CHILDOBJECT_COUNT": "{{count}} elementi (sequenza)",
   "OPTIONS_FOR": "Azioni per {{element}}",
+  "OPEN_PREVIEW_FOR": "Apri anteprima: {{element}}",
   "NO_AVAILABLE_OPTIONS": "Non sono disponibili azioni per gli elementi selezionati",
   "NODE_SEARCH_SELECTOR": {
     "MORE_FILTERS": "Filtri di ricerca estesi",
@@ -1564,14 +1575,13 @@
     "EMAIL_REQUIRED": "Si prega di inserire un indirizzo email valido."
   },
   "RENDERING": {
-    "REVOKED": {
-      "DETAILS": "L'editore/redazione ha ritirato questo articolo. Sono ancora disponibili solo i metadati dell'articolo originale. Ulteriori dettagli sono disponibili nella spiegazione seguente.",
-      "DATE": "Data di cancellazione",
-      "REASON": "Motivo dell'eliminazione",
-      "FEEDBACK": "Contatta la redazione",
-      "DETAILS_EMPTY": "L'editore o la redazione ha ritirato questo oggetto. Sono disponibili soltanto i metadati dell'elemento originale.\n\nUlteriori dettagli si trovano nella motivazione qui sotto."
-    },
+    "DEFAULT_MODULE_INFO_TEXT": "Non è possibile visualizzare questo materiale nel browser.",
+    "DEFAULT_MODULE_DOWNLOAD": "Scarica il materiale per utilizzarlo.",
+    "DEFAULT_MODULE_OPEN": "Apri il materiale per utilizzarlo.",
+    "DEFAULT_MODULE_OPEN_OR_DOWNLOAD": "Apri o scarica il materiale per utilizzarlo.",
+    "DOWNLOAD": "Scarica",
     "GO_TO_COURSE": "Vai al corso",
+    "OPEN": "Apri",
     "AUTHORED_BY": "di",
     "CONVERTING": "Conversione",
     "PREPARING": "In preparazione",
@@ -1582,10 +1592,20 @@
     "FULLSCREEN": "Schermo intero",
     "EXIT_FULLSCREEN": "Esci da schermo intero",
     "VIDEO_RESOLUTION": "Risoluzione video",
+    "AUDIO_PLAYER": "Lettore audio: {{title}}",
+    "VIDEO_PLAYER": "Lettore video: {{title}}",
+    "PDF_VIEWER": "Visualizzatore PDF: {{title}}",
     "LINK_TO_OBJECT": "Link all'oggetto",
     "LINK_NAME_TITLE": "{{label}} – {{title}}",
     "LINK_NAME_TITLE_NEW_WINDOW": "{{label}} – {{title}}, si apre in una nuova finestra",
     "LINK_NAME_NEW_WINDOW": "{{label}}, si apre in una nuova finestra",
+    "REVOKED": {
+      "DETAILS_EMPTY": "L'editore o la redazione ha ritirato questo oggetto. Sono disponibili soltanto i metadati dell'elemento originale.\n\nUlteriori dettagli si trovano nella motivazione qui sotto.",
+      "DETAILS": "L'editore/redazione ha ritirato questo articolo. Sono ancora disponibili solo i metadati dell'articolo originale. Ulteriori dettagli sono disponibili nella spiegazione seguente.",
+      "DATE": "Data di cancellazione",
+      "REASON": "Motivo dell'eliminazione",
+      "FEEDBACK": "Contatta la redazione"
+    },
     "ERROR": {
       "GENERIC_ERROR_MESSAGE": "Si è verificato un errore.",
       "RS2_NOT_CONFIGURED": "Il rendering service 2 attualmente non è collegato a questo repository.",
@@ -1595,8 +1615,12 @@
       "GENERIC_BAD_REQUEST": "Richiesta non valida",
       "GENERIC_MODULE_NOT_AVAILABLE": "Il modulo di rendering necessario per visualizzare l'oggetto non è disponibile.",
       "GENERIC_OBJECT_NOT_SUPPORTED": "Questo oggetto non è supportato dal rendering service.",
+      "GENERIC_INTERNAL_SERVER_ERROR": "Il server non ha potuto elaborare la richiesta",
       "GENERIC_ACCESS_DENIED": "Non sono disponibili autorizzazioni per l'elemento richiesto.",
-      "GENERIC_INTERNAL_SERVER_ERROR": "Il server non ha potuto elaborare la richiesta"
+      "H5P_PACKAGE_TOO_LARGE": "Il pacchetto H5P è troppo grande e non può essere visualizzato.",
+      "H5P_PACKAGE_INVALID": "Il pacchetto H5P non è valido o contiene file non consentiti e non può essere visualizzato.",
+      "CONVERTER_DOCUMENT_INVALID": "Il documento non è valido o è danneggiato e non può essere visualizzato.",
+      "CONVERTER_DOCUMENT_TOO_LARGE": "Il documento è troppo grande e non può essere visualizzato."
     },
     "GDPR": {
       "EXTERNAL_SITE": "Sito esterno",

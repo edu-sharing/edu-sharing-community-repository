@@ -118,7 +118,8 @@ export class UploadDialogService {
         showMetadataAfterUpload = true,
     ): Promise<Node[] | null> {
         const dialogRef = await this.dialogs.openFileUploadProgressDialog(data);
-        const result = await dialogRef.afterClosed().toPromise();
+        // the dialog closes without a result when nothing was uploaded
+        const result = await firstValueFrom(dialogRef.afterClosed());
         if (result?.status === 'FINISHED' && result.nodes) {
             if (showMetadataAfterUpload) {
                 return this._onFilesUploaded(result.nodes);
@@ -233,6 +234,16 @@ export class UploadDialogService {
                 body: RestHelper.createNameProperty(name),
             }),
         );
+    }
+
+    /**
+     * Shows the post-upload dialogs (license, `upload.postDialog`) for nodes created elsewhere.
+     * @returns the edited nodes, or no array when the user cancelled and new nodes were removed
+     */
+    async editCreatedNodes(nodes: Node[], kind: 'file' | 'link'): Promise<Node[] | null> {
+        return kind === 'file'
+            ? this._onFilesUploaded(nodes)
+            : this._showMetadataAfterUpload(nodes);
     }
 
     private async _onFilesUploaded(nodes: Node[]): Promise<Node[] | null> {

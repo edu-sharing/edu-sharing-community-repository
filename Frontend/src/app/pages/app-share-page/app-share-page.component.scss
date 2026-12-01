@@ -5,19 +5,8 @@
     width: 100%;
     max-width: calc(var(--cardWidth) * 4 + 125px);
     margin: auto;
-    margin-top: var(--mainnavHeight);
     display: flex;
     flex-direction: column;
-    .breadcrumbs {
-        color: var(--primary);
-        display: flex;
-        flex-grow: 1;
-        align-items: center;
-        margin-left: 5px;
-        > * {
-            margin: 0 2px;
-        }
-    }
     .preview {
         display: flex;
         padding-bottom: 10px;
@@ -51,22 +40,32 @@
             }
         }
     }
-    .location {
+    .save-to-folder {
         display: flex;
-        align-items: center;
-        font-size: 90%;
-        color: $textLight;
-        es-breadcrumbs {
-            margin-top: 2px;
+        flex-direction: column;
+        // the picker's highlighted row spans the page's horizontal padding
+        --addMaterialHPadding: 30px;
+        button {
+            align-self: flex-end;
         }
     }
-    .save {
+    .assignment-targets {
         display: flex;
-        justify-content: flex-end;
+        flex-direction: column;
+        gap: 10px;
+        .title {
+            font-weight: bold;
+        }
+        .hint {
+            color: $textLight;
+            margin-bottom: 10px;
+        }
     }
+    .assignments,
     .collections {
         margin-top: 40px;
         margin-bottom: 10px;
+        .addToAssignment,
         .addToCollection {
             font-weight: bold;
             margin-bottom: 20px;

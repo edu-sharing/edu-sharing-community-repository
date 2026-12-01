@@ -42,7 +42,10 @@
             cursor: pointer;
         }
         .color-selected {
-            border: 2px solid var(--borderDark);
+            // ring reaching outside the swatch, independent of its color
+            border: 2px solid var(--textBlack);
+            outline: 2px solid var(--textBlack);
+            outline-offset: 0;
         }
     }
 }

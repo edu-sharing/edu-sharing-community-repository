@@ -7,6 +7,7 @@ import {
     ViewChild,
     inject,
     ChangeDetectionStrategy,
+    viewChild,
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
@@ -50,6 +51,7 @@ import { Observable, Subject } from 'rxjs';
 import { LoadingScreenService } from '../../../main/loading-screen/loading-screen.service';
 import { MainNavService } from '../../../main/navigation/main-nav.service';
 import { CollectionEditorialGroupsFormComponent } from '../../../features/collection-info/collection-editorial-groups-form/collection-editorial-groups-form.component';
+import { CollectionDesignFormComponent } from '../../../features/collection-info/collection-design-form/collection-design-form.component';
 import { MdsEditorWrapperComponent } from '../../../features/mds/mds-editor/mds-editor-wrapper/mds-editor-wrapper.component';
 import { Values } from '../../../features/mds/types/types';
 import {
@@ -143,6 +145,7 @@ export class CollectionNewComponent implements OnInit, OnDestroy {
     private destroyed = new Subject<void>();
     private loadingTask = this.loadingScreen.addLoadingTask({ until: this.destroyed });
 
+    private readonly designForm = viewChild(CollectionDesignFormComponent);
     buttons: DialogButton[];
     authorFreetextAllowed = false;
     authorFreetextFixedAllowed = false;
@@ -152,7 +155,7 @@ export class CollectionNewComponent implements OnInit, OnDestroy {
 
     @HostListener('document:keydown', ['$event'])
     handleKeyboardEvent(event: KeyboardEvent) {
-        if (event.code == 'Escape') {
+        if (event.code === 'Escape' && !event.defaultPrevented) {
             event.preventDefault();
             event.stopPropagation();
             void this.goBack();
@@ -569,7 +572,7 @@ export class CollectionNewComponent implements OnInit, OnDestroy {
         this.updatePermissions();
         if (this.newCollectionStep == this.STEP_GENERAL) {
             if (!this.currentCollection.title) {
-                this.toast.error(null, 'COLLECTIONS.ENTER_NAME');
+                this.designForm()?.showTitleRequired();
                 return;
             }
         }

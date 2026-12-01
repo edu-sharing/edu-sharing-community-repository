@@ -506,30 +506,13 @@
                 </button>
                 <button
                   mat-icon-button
-                  [matMenuTriggerFor]="shareMenu"
+                  [matMenuTriggerFor]="shareDropdown.menu"
                   [matTooltip]="i18nPrefix + 'SWIMLANE.SHARE_CONTENT.HEADING' | translate"
-                  (click)="$event.stopPropagation()"
+                  (click)="$event.stopPropagation(); shareSwimlaneIndex = index"
                 >
                   <i esIcon="share"></i>
                 </button>
-                <!-- SHARE MENU -->
-                <mat-menu #shareMenu="matMenu" class="topic-page-menu">
-                  <div class="mat-menu-header-container">
-                    {{ i18nPrefix + 'SWIMLANE.SHARE_CONTENT.HEADING' | translate }}
-                  </div>
-                  <button mat-menu-item (click)="copySwimlaneLink(index)">
-                    <i esIcon="content_copy"></i>
-                    <span>
-                      {{ i18nPrefix + 'SWIMLANE.SHARE_CONTENT.COPY_LINK' | translate }}
-                    </span>
-                  </button>
-                  <button mat-menu-item (click)="writeMail(index)">
-                    <i esIcon="mail"></i>
-                    <span>
-                      {{ i18nPrefix + 'SWIMLANE.SHARE_CONTENT.WRITE_MAIL.HEADING' | translate }}
-                    </span>
-                  </button>
-                </mat-menu>
+                <es-dropdown #shareDropdown [options]="swimlaneShareOptions"></es-dropdown>
               </div>
               }
             </div>
@@ -611,10 +594,6 @@
   ></es-swimlane-settings-dialog>
 </ng-template>
 
-<ng-template #showQrCodeDialog>
-  <es-qr-content class="swimlane-qr-code" [url]="qrCodeUrl()"></es-qr-content>
-</ng-template>
-
 <ng-template #editModeToggle>
   @if (userHasEditRights() && (!pageConfigCheckFailed() || templateMode()) && !variantPreview()) {
   <button
@@ -640,6 +619,7 @@
   @if (initialLoadSuccessfully() && !globalTemplateNode() && !variantPreview()) {
   <es-topic-page-variant-select
     [canManagePageTemplate]="userHasEditRights()"
+    [editMode]="editMode()"
     [isProcessing]="requestInProgress()"
     [pageTemplateExists]="!!collectionNodePagePropagateConfigRef"
     [pageVariantNode]="pageVariantNode()"

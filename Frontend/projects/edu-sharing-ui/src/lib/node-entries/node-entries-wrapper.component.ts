@@ -164,6 +164,11 @@ export class NodeEntriesWrapperComponent<T extends NodeEntriesDataType>
     /** the user selected all results (true) or went back to the plain selection (false) */
     @Output() allResultsSelectedChange = new EventEmitter<boolean>();
     @Input() elementInteractionType = InteractionType.DefaultActionLink;
+    /**
+     * Translation key (with `element` = title) naming the click action of non-folder, non-collection
+     * entries, e.g. `OPEN_PREVIEW_FOR`; unset names entries by title only.
+     */
+    @Input() primaryActionLabel: string | null = null;
     @Input() sort: ListSortConfig;
     @Input() dragDrop: ListDragGropConfig<T>;
     @Input() gridConfig: GridConfig;
@@ -343,6 +348,7 @@ export class NodeEntriesWrapperComponent<T extends NodeEntriesDataType>
             });
         }
         this.entriesService.elementInteractionType = this.elementInteractionType;
+        this.entriesService.primaryActionLabel = this.primaryActionLabel;
         this.entriesService.gridConfig = this.gridConfig;
         if (this.tableConfig) {
             this.entriesService.tableConfig = this.tableConfig;
@@ -525,9 +531,10 @@ export class NodeEntriesWrapperComponent<T extends NodeEntriesDataType>
         if (this.dataSource instanceof NodeDataSource) {
             (this.dataSource as NodeDataSource<T>).refresh();
         }
+        // `refresh()` replaces every element by a copy; the selection moves onto the copies in a
+        // single change, without passing through an empty selection
         const oldSelection = this.entriesService.selection.selected;
-        this.entriesService.selection.clear();
-        this.entriesService.selection.select(
+        this.entriesService.selection.setSelection(
             ...oldSelection.map(
                 (o) => this.dataSource.getData().filter((d) => Helper.objectEquals(o, d))?.[0],
             ),

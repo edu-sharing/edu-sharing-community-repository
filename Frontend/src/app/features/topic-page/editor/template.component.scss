@@ -44,6 +44,13 @@ main {
     background: topicPageVars.$surface-container-lowest;
 }
 
+@media screen and (max-width: topicPageVars.$mobileTabSwitchWidth) {
+    :host {
+        // the width of the slimmer side menu tabs (es-side-menu-item)
+        --offcanvas-menu-width: 36px;
+    }
+}
+
 .template-scroll {
     flex: 1;
     min-height: 0;

@@ -22,6 +22,7 @@ export class VariantSelectComponent {
 
     // whether the user may open the page template of the collection
     canManagePageTemplate: InputSignal<boolean> = input<boolean>(false);
+    editMode: InputSignal<boolean> = input<boolean>(false);
     isProcessing: InputSignal<boolean> = input<boolean>(false);
     pageTemplateExists: InputSignal<boolean> = input<boolean>(false);
     pageVariantConfigNodes: InputSignal<Node[]> = input<Node[]>([]);
@@ -32,6 +33,14 @@ export class VariantSelectComponent {
         (): boolean =>
             this.canManagePageTemplate() && this.pageTemplateExists() && !this.templateMode(),
     );
+    // a single variant offers nothing to switch to outside the edit mode, so the switcher is hidden
+    visible: Signal<boolean> = computed((): boolean => {
+        const variantCount: number = this.pageVariantConfigNodes().length;
+        if (this.templateSwitchable()) {
+            return true;
+        }
+        return variantCount > 1 || (variantCount === 1 && this.editMode());
+    });
     readonly navigateToTemplate = output<void>();
     readonly variantSelected = output<string>();
 
