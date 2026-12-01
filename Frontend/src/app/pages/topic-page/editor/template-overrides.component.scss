@@ -53,9 +53,16 @@
         }
     }
 
-    // use full width of the heading-wrapper, instead of centering it
+    // use full width of the heading-wrapper, instead of centering it; on the right, reserve only
+    // the room of the two heading buttons (2 × 40px + 8px gap + 8px spacing)
     .swimlane-heading-wrapper {
         padding-left: 0 !important;
+        padding-right: 96px !important;
+
+        .swimlane-heading-buttons {
+            right: 0 !important;
+            gap: 8px !important;
+        }
     }
 
     // change position of collapse/expand icon in accordion
