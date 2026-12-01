@@ -78,8 +78,8 @@
 
 ### Network policy parameters
 
-| Name                         | Description                                                                                     | Value |
-| ---------------------------- | ----------------------------------------------------------------------------------------------- | ----- |
-| `networkPolicy.enabled`      | Override global.cluster.networkPolicy.enabled for this chart, unset means use the global value  | `nil` |
-| `networkPolicy.clients`      | Set app names (label app) of the pods allowed to connect, empty means all pods of the namespace | `[]`  |
-| `networkPolicy.extraIngress` | Set additional ingress rules                                                                    | `[]`  |
+| Name                         | Description                                                                                                        | Value |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------ | ----- |
+| `networkPolicy.enabled`      | Override global.cluster.networkPolicy.enabled for this chart, unset means use the global value                     | `nil` |
+| `networkPolicy.clients`      | Set app names (label app.kubernetes.io/name) of the pods allowed to connect, empty means all pods of the namespace | `[]`  |
+| `networkPolicy.extraIngress` | Set additional ingress rules                                                                                       | `[]`  |
