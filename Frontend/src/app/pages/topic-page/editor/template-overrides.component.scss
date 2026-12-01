@@ -224,8 +224,20 @@ button.topic-page-edit-toggle-btn {
     .topic-page-btn-label {
         display: none;
     }
+    // with the edit toggle beside the create button, both shrink to square icon buttons so the
+    // search field keeps its room in the narrow top bar
+    button.topic-page-edit-toggle-btn,
+    ::ng-deep .add-material:has(button.topic-page-edit-toggle-btn) button.addDesktop {
+        min-width: 0;
+        width: 40px;
+        padding: 0;
+        justify-content: center;
+    }
     button.topic-page-edit-toggle-btn {
-        padding-right: 15px;
+        margin-left: 8px;
+    }
+    ::ng-deep .add-material:has(button.topic-page-edit-toggle-btn) button.addDesktop {
+        margin-left: 12px;
     }
 }
 
