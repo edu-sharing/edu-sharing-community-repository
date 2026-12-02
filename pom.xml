@@ -362,6 +362,12 @@
         <version>8.19.26</version>
       </dependency>
 
+      <dependency>
+        <groupId>org.elasticsearch.client</groupId>
+        <artifactId>elasticsearch-rest-client</artifactId>
+        <version>8.19.26</version>
+      </dependency>
+
       <!-- dependency of elastic client -->
       <dependency>
         <groupId>jakarta.json</groupId>
