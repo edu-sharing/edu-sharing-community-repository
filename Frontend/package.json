@@ -81,7 +81,7 @@
     "canvas-confetti": "~1.9.3",
     "chart.js": "^4.4.2",
     "core-js": "^3.6.4",
-    "dompurify": "^3.3.1",
+    "dompurify": "^3.5.0",
     "edu-sharing-extension-dependencies": "file:src/app/extension",
     "jquery": "^3.7.1",
     "lodash-es": "^4.17.21",
@@ -95,7 +95,7 @@
     "ngx-rendering-service-lib": "~0.1.21",
     "pdfmake": "^0.2.21",
     "rxjs": "^7.8.1",
-    "tinymce": "^8.10.2",
+    "tinymce": "^8.11.0",
     "tinymce-i18n": "^26.11.2",
     "tslib": "^2.3.1",
     "uuid": "^11.1.0",
@@ -173,7 +173,8 @@
     "webpack": "^5.112.0"
   },
   "overrides": {
-    "pacote": "^21.5.1"
+    "pacote": "^21.5.1",
+    "dompurify": "$dompurify"
   },
   "lint-staged": {
     "*.{js,css,md,ts,html,scss}": "prettier --write"
