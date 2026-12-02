@@ -18,7 +18,7 @@
   [attr.aria-controls]="panelOpen() ? panelId : null"
   (click)="toggle()"
 >
-  {{ countLabel() | translate : { count: count() ?? nodes()?.length || 0 } }}
+  {{ countLabel() | translate : { count: (count() ?? nodes()?.length) || 0 } }}
   @if (!toggleDisabled()) {
   <i [esIcon]="panelOpen() ? 'expand_more' : 'expand_less'"></i>
   }
