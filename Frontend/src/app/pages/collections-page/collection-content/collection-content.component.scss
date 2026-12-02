@@ -113,6 +113,17 @@ es-collection-proposals {
     es-node-entries.node-entries-empty .empty-container {
         flex-grow: 0 !important;
     }
+    // An empty grid that only shows the "add" tiles spans the full row like a populated grid,
+    // so its auto-fill column (and thus the tile) gets the same width as in the other section.
+    es-node-entries.node-entries-empty es-node-entries-card-grid {
+        flex-grow: 1;
+        .card-grid-wrapper.card-grid-wrapper-empty {
+            max-width: none;
+            > .card-grid.card-grid-layout-grid {
+                margin-right: 0;
+            }
+        }
+    }
 }
 
 .search-flat-info {
