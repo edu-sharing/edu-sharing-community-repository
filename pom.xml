@@ -49,7 +49,7 @@
     <tomcat.version>11.0.29</tomcat.version>
     <jackson.version>2.18.12</jackson.version>
     <mongodb.version>5.5.1</mongodb.version>
-    <spring.version>7.0.10</spring.version>
+    <spring.version>7.0.11</spring.version>
     <spring-security.version>7.0.0</spring-security.version>
     <redisson.version>3.50.0</redisson.version>
 
@@ -358,7 +358,13 @@
       <dependency>
         <groupId>co.elastic.clients</groupId>
         <artifactId>elasticsearch-java</artifactId>
-        <version>8.19.24</version>
+        <version>8.19.26</version>
+      </dependency>
+
+      <dependency>
+        <groupId>org.elasticsearch.client</groupId>
+        <artifactId>elasticsearch-rest-client</artifactId>
+        <version>8.19.26</version>
       </dependency>
 
       <!-- dependency of elastic client -->

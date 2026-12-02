@@ -732,6 +732,7 @@
     "COLLECTION_PROPSE_INFO": "You do not have sufficient rights to the collection \"{{collection}}\". However, you can submit the material as a proposal. Would you like to continue?"
   },
   "QR_CODE_ARIA_LABEL": "QR code for this link",
+  "QR_CODE_LINK_LABEL": "Link",
   "QR_CODE_SHORTLINK_LABEL": "Short link",
   "QR_CODE_SHORTLINK_COPY": "Copy link",
   "OPTIONS_FOR": "Actions for {{element}}",
@@ -967,8 +968,12 @@
     "TITLE": "Share",
     "TEXT_SNIPPET": "Note",
     "IMAGE": "Image",
-    "WILL_BE_SAVED_AT": "Will be stored at",
-    "ADD_TO_COLLECTION": "Would you like to add the object to a collection?"
+    "ADD_TO_COLLECTION": "Would you like to add the object to a collection?",
+    "ADD_TO_ASSIGNMENT": "Would you like to hand the object in to an assignment?",
+    "ASSIGNMENT_TARGET_TITLE": "How would you like to hand in the object?",
+    "ASSIGNMENT_TARGET_TEMPLATE": "Hand in as working material \"{{title}}\"",
+    "ASSIGNMENT_TARGET_ADDITIONAL": "Hand in as own file",
+    "ASSIGNMENT_TARGET_NOTES": "Add to the note on the submission"
   },
   "LICENSE_INFORMATION": "About edu-sharing",
   "LICENSE_AGREEMENT": {
@@ -1001,8 +1006,11 @@
   "RENDERING": {
     "DEFAULT_MODULE_INFO_TEXT": "This material cannot be displayed in the browser.",
     "DEFAULT_MODULE_DOWNLOAD": "Download material",
+    "DEFAULT_MODULE_OPEN": "Open the material to use it.",
+    "DEFAULT_MODULE_OPEN_OR_DOWNLOAD": "Open or download the material to use it.",
     "DOWNLOAD": "Download",
     "GO_TO_COURSE": "Go to course",
+    "OPEN": "Open",
     "AUTHORED_BY": "by",
     "CONVERTING": "Converting",
     "PREPARING": "Preparing",

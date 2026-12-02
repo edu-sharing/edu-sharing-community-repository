@@ -9,6 +9,7 @@
 es-qr-content {
     flex: 1;
     min-height: 0;
+    max-width: 100%;
 }
 
 .shortlink {
@@ -17,6 +18,9 @@ es-qr-content {
     flex-wrap: wrap;
     justify-content: center;
     align-items: center;
+    box-sizing: border-box;
+    // Caps the row at the dialog width so the field's max-width can take effect.
+    max-width: 100%;
     gap: 8px;
     padding: 16px 16px 8px;
     background-color: var(--backgroundColor);

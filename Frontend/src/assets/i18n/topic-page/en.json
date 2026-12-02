@@ -360,7 +360,7 @@
         "undefined": "application-specific type"
       },
       "QR_CODE": {
-        "HEADING": "Content link",
+        "HEADING": "QR code for this content",
         "TOOLTIP": "Show QR code"
       },
       "SHARE_CONTENT": {

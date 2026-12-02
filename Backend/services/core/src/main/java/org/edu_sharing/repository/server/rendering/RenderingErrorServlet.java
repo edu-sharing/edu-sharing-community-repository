@@ -43,7 +43,7 @@ public class RenderingErrorServlet extends SpringHttpServlet {
             }
             File index = new File(Context.getGlobalContext().getRealPath("rendering-error.html"));
             String html = FileUtils.readFileToString(index);
-            String nonce = SecurityHeadersFilter.ngCspNonce.get();
+            String nonce = req == null ? null : SecurityHeadersFilter.getOrCreateNonce(req);
             html = html.replace("{{nonce}}", nonce == null ? "" : nonce);
             if(exception!=null) {
                 logger.warn("Rendering error", exception);

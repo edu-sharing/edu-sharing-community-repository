@@ -32,38 +32,41 @@
   </es-node-search-selector>
 </form>
 @if (target) {
-<div class="relation-result">
+<!-- the relation is stored as "upper node <relation> lower node", also after swapping -->
+@let upperNode = swapRelation ? target : source; @let lowerNode = swapRelation ? source : target;
+<div class="relation-result" role="group" aria-labelledby="node-relations-summary">
   <div class="relation-node">
-    <es-node-row
-      [node]="swapRelation ? target : source"
-      [columns]="selector.columns.Default"
-    ></es-node-row>
+    <es-node-row [node]="upperNode" [columns]="selector.columns.Default"></es-node-row>
     <button
       mat-icon-button
       color="primary"
-      (click)="openNode(swapRelation ? target : source)"
+      (click)="openNode(upperNode)"
       matTooltip="{{ 'NODE_RELATIONS.OPEN_NODE' | translate }}"
     >
       <i esIcon="open_in_new" [aria]="false"></i>
     </button>
   </div>
   <div class="relation-details">
-    <span>{{
+    <span id="node-relations-summary" class="cdk-visually-hidden">
+      "{{ upperNode | nodeTitle }}"
+      {{ 'NODE_RELATIONS.RELATION_TYPE.' + form.get('relation').value | translate }}
+      "{{ lowerNode | nodeTitle }}"
+    </span>
+    <span aria-hidden="true">{{
       'NODE_RELATIONS.RELATION_TYPE.' + $any(RelationsInverted)[form.get('relation').value]
         | translate
     }}</span>
-    <i esIcon="swap_horiz" altText="{{ 'NODE_RELATIONS.RELATES_TO' | translate }}"></i>
-    <span>{{ 'NODE_RELATIONS.RELATION_TYPE.' + form.get('relation').value | translate }}</span>
+    <i esIcon="swap_horiz" [aria]="false"></i>
+    <span aria-hidden="true">{{
+      'NODE_RELATIONS.RELATION_TYPE.' + form.get('relation').value | translate
+    }}</span>
   </div>
   <div class="relation-node">
-    <es-node-row
-      [node]="swapRelation ? source : target"
-      [columns]="selector.columns.Default"
-    ></es-node-row>
+    <es-node-row [node]="lowerNode" [columns]="selector.columns.Default"></es-node-row>
     <button
       mat-icon-button
       color="primary"
-      (click)="openNode(swapRelation ? source : target)"
+      (click)="openNode(lowerNode)"
       matTooltip="{{ 'NODE_RELATIONS.OPEN_NODE' | translate }}"
     >
       <i esIcon="open_in_new" [aria]="false"></i>

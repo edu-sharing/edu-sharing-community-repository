@@ -856,6 +856,7 @@
     "COLLECTION_PROPSE_INFO": "Sie haben auf die Sammlung \"{{collection}}\" keine ausreichenden Rechte. Sie können das Material jedoch als Vorschlag einreichen. Möchten Sie fortfahren?"
   },
   "QR_CODE_ARIA_LABEL": "QR-Code für diesen Link",
+  "QR_CODE_LINK_LABEL": "Link",
   "QR_CODE_SHORTLINK_LABEL": "Kurzlink",
   "QR_CODE_SHORTLINK_COPY": "Link kopieren",
   "OPTIONS_FOR": "Aktionen für {{element}}",
@@ -1105,8 +1106,12 @@
     "TITLE": "Teilen",
     "TEXT_SNIPPET": "Notiz",
     "IMAGE": "Bild",
-    "WILL_BE_SAVED_AT": "Wird gespeichert unter",
-    "ADD_TO_COLLECTION": "In welche Sammlung einsortieren?"
+    "ADD_TO_COLLECTION": "In welche Sammlung einsortieren?",
+    "ADD_TO_ASSIGNMENT": "Bei welcher Aufgabe abgeben?",
+    "ASSIGNMENT_TARGET_TITLE": "Wie soll das Element abgegeben werden?",
+    "ASSIGNMENT_TARGET_TEMPLATE": "Als Arbeitsmaterial „{{title}}“ einreichen",
+    "ASSIGNMENT_TARGET_ADDITIONAL": "Als eigene Datei abgeben",
+    "ASSIGNMENT_TARGET_NOTES": "In die Bemerkung zur Abgabe übernehmen"
   },
   "LICENSE_INFORMATION": "Über edu-sharing",
   "LICENSE_AGREEMENT": {
@@ -1139,8 +1144,11 @@
   "RENDERING": {
     "DEFAULT_MODULE_INFO_TEXT": "Das Anzeigen dieses Materials im Browser ist nicht möglich.",
     "DEFAULT_MODULE_DOWNLOAD": "Laden Sie das Material herunter, um es zu benutzen.",
+    "DEFAULT_MODULE_OPEN": "Öffnen Sie das Material, um es zu benutzen.",
+    "DEFAULT_MODULE_OPEN_OR_DOWNLOAD": "Öffnen Sie das Material oder laden Sie es herunter, um es zu benutzen.",
     "DOWNLOAD": "Herunterladen",
     "GO_TO_COURSE": "Zum Kurs springen",
+    "OPEN": "Öffnen",
     "AUTHORED_BY": "von",
     "CONVERTING": "Konvertierung",
     "PREPARING": "Wird vorbereitet",

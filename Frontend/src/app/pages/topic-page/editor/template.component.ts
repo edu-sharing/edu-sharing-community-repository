@@ -49,6 +49,7 @@ import {
     CustomOptions,
     DefaultGroups,
     Helper,
+    OptionItem,
     OptionsHelperDataService,
     PreferredColor,
     Scope,
@@ -78,7 +79,6 @@ import {
     OK_OR_CANCEL,
     YES_OR_NO,
 } from '../../../features/dialogs/dialog-modules/generic-dialog/generic-dialog-data';
-import { QrDialogModule } from '../../../features/dialogs/dialog-modules/qr-dialog/qr-dialog.module';
 import { DialogsService } from '../../../features/dialogs/dialogs.service';
 import { EditorialSidebarModule } from '../../../features/editorial-sidebar/editorial-sidebar.module';
 import { PreviewSidebarWrapperComponent } from '../../../features/editorial-sidebar/preview-sidebar/preview-sidebar-wrapper/preview-sidebar-wrapper.component';
@@ -242,7 +242,6 @@ import { TopicPageInheritanceSidebarComponent } from './topic-page-sidebar/inher
         GenericWidgetComponent,
         EditorialSidebarModule,
         ProfilingComponent,
-        QrDialogModule,
         SharedModule,
         SideMenuItemComponent,
         SideMenuWrapperComponent,
@@ -324,6 +323,20 @@ export class TemplateComponent implements AfterViewInit, OnChanges, OnDestroy, O
     readonly createPageVariantTitle: string = this.i18nPrefix + 'NAVIGATION.NEW_PAGE_VARIANT';
     readonly createPageTemplateTitle: string = this.i18nPrefix + 'NAVIGATION.NEW_PAGE_TEMPLATE';
     readonly SWIMLANE_ID_PREFIX: string = 'swimlane-';
+    // the swimlane whose share button was used last; the share options act on it
+    shareSwimlaneIndex: number = 0;
+    readonly swimlaneShareOptions: OptionItem[] = [
+        new OptionItem(
+            this.i18nPrefix + 'SWIMLANE.SHARE_CONTENT.COPY_LINK',
+            'content_copy',
+            (): void => void this.copySwimlaneLink(this.shareSwimlaneIndex),
+        ),
+        new OptionItem(
+            this.i18nPrefix + 'SWIMLANE.SHARE_CONTENT.WRITE_MAIL.HEADING',
+            'mail',
+            (): void => void this.writeMail(this.shareSwimlaneIndex),
+        ),
+    ];
     private readonly TOPIC_COLOR_CSS_PROPERTY: string = '--topic-color';
 
     constructor() {
@@ -477,7 +490,6 @@ export class TemplateComponent implements AfterViewInit, OnChanges, OnDestroy, O
     addPageVariantOrTemplateRef: TemplateRef<undefined>;
     @ViewChild('editModeToggle') editModeToggle: TemplateRef<any>;
     @ViewChild('editSwimlaneDialog') editSwimlaneRef: TemplateRef<undefined>;
-    @ViewChild('showQrCodeDialog') showQrCodeDialogRef: TemplateRef<undefined>;
     @ViewChildren('accordionItem') accordions: QueryList<CdkAccordionItem>;
     private scrollContainerRef = viewChild<ElementRef<HTMLElement>>('scrollContainerRef');
 
@@ -638,7 +650,6 @@ export class TemplateComponent implements AfterViewInit, OnChanges, OnDestroy, O
         };
     });
     pageVariantReloadNecessary: boolean = false;
-    qrCodeUrl: Signal<string> = this.topicPageShareService.qrCodeUrl;
     selectedVariantPosition: number = -1;
     showLoadingScreen: Signal<boolean> = computed(
         (): boolean =>
@@ -1928,10 +1939,11 @@ export class TemplateComponent implements AfterViewInit, OnChanges, OnDestroy, O
      * Opens a dialog that displays a QR code for the swimlane link.
      */
     async openQrCodeDialog(swimlaneIndex: number): Promise<void> {
+        const swimlane: Swimlane = this.swimlanes[swimlaneIndex];
         await this.topicPageShareService.openQrCodeDialog(
-            this.SWIMLANE_ID_PREFIX + this.swimlanes[swimlaneIndex].id,
+            this.SWIMLANE_ID_PREFIX + swimlane.id,
+            swimlane.heading,
             this.pageVariantNodeId(),
-            this.showQrCodeDialogRef,
         );
     }
 

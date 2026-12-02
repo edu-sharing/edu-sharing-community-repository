@@ -6,7 +6,10 @@ import { Toast, ToastType } from '../../../../services/toast';
 import { CARD_DIALOG_DATA } from '../../card-dialog/card-dialog-config';
 
 export interface QrDialogData {
-    node: Node;
+    /** Node whose link the QR code encodes, offering its short link for copying. */
+    node?: Node;
+    /** Link the QR code encodes and offers for copying when no node is given. */
+    url?: string;
     showShortlink?: boolean;
 }
 
@@ -23,17 +26,25 @@ export class QrDialogComponent implements OnInit {
     private toast = inject(Toast);
 
     url: string;
-    shortUrl: string;
+    // link offered for copying below the QR code
+    copyUrl: string;
+    copyLabel: string;
 
     ngOnInit(): void {
+        if (!this.data.node) {
+            this.url = this.copyUrl = this.data.url;
+            this.copyLabel = 'QR_CODE_LINK_LABEL';
+            return;
+        }
         this.url = this.nodeHelper.getNodeUrl(this.data.node);
         if (this.data.showShortlink ?? true) {
-            this.shortUrl = this.nodeHelper.getNodeUrl(this.data.node, null, true);
+            this.copyUrl = this.nodeHelper.getNodeUrl(this.data.node, null, true);
+            this.copyLabel = 'QR_CODE_SHORTLINK_LABEL';
         }
     }
 
-    copyShortlink(): void {
-        if (this.clipboard.copy(this.shortUrl)) {
+    copyLink(): void {
+        if (this.clipboard.copy(this.copyUrl)) {
             this.toast.show({
                 message: 'WORKSPACE.SHARE_LINK.COPIED_CLIPBOARD',
                 type: 'info',

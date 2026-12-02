@@ -53,9 +53,16 @@
         }
     }
 
-    // use full width of the heading-wrapper, instead of centering it
+    // use full width of the heading-wrapper, instead of centering it; on the right, reserve only
+    // the room of the two heading buttons (2 × 40px + 8px gap + 8px spacing)
     .swimlane-heading-wrapper {
         padding-left: 0 !important;
+        padding-right: 96px !important;
+
+        .swimlane-heading-buttons {
+            right: 0 !important;
+            gap: 8px !important;
+        }
     }
 
     // change position of collapse/expand icon in accordion
@@ -176,10 +183,6 @@ es-editable-text {
     }
 }
 
-.swimlane-qr-code {
-    max-width: 100%;
-}
-
 // edit page config dialog
 .missing-page-config {
     padding: 24px;
@@ -224,8 +227,20 @@ button.topic-page-edit-toggle-btn {
     .topic-page-btn-label {
         display: none;
     }
+    // with the edit toggle beside the create button, both shrink to square icon buttons so the
+    // search field keeps its room in the narrow top bar
+    button.topic-page-edit-toggle-btn,
+    ::ng-deep .add-material:has(button.topic-page-edit-toggle-btn) button.addDesktop {
+        min-width: 0;
+        width: 40px;
+        padding: 0;
+        justify-content: center;
+    }
     button.topic-page-edit-toggle-btn {
-        padding-right: 15px;
+        margin-left: 8px;
+    }
+    ::ng-deep .add-material:has(button.topic-page-edit-toggle-btn) button.addDesktop {
+        margin-left: 12px;
     }
 }
 

@@ -1,9 +1,8 @@
 import { Clipboard } from '@angular/cdk/clipboard';
-import { inject, Injectable, Signal, signal, TemplateRef, WritableSignal } from '@angular/core';
+import { inject, Injectable } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
-import { Closable } from '../../../../features/dialogs/card-dialog/card-dialog-config';
 import { DialogsService } from '../../../../features/dialogs/dialogs.service';
 import { TopicPageHelperService } from './topic-page-helper.service';
 
@@ -21,10 +20,6 @@ export class TopicPageShareService {
     private router = inject(Router);
     private topicPageHelperService = inject(TopicPageHelperService);
     private translate = inject(TranslateService);
-
-    private readonly qrCodeUrlValue: WritableSignal<string> = signal('');
-    // the URL the QR code dialog shows
-    readonly qrCodeUrl: Signal<string> = this.qrCodeUrlValue.asReadonly();
 
     private fragmentListenerInitialized: boolean = false;
     private initialFragmentScrollPerformed: boolean = false;
@@ -84,20 +79,12 @@ export class TopicPageShareService {
     /**
      * Opens a dialog with a QR code linking to a fragment of the given page variant.
      */
-    async openQrCodeDialog(
-        fragment: string,
-        variantId: string,
-        contentTemplate: TemplateRef<undefined>,
-    ): Promise<void> {
+    async openQrCodeDialog(fragment: string, title: string, variantId: string): Promise<void> {
         await this.setVariantIdInUrl(variantId);
-        this.qrCodeUrlValue.set(this.retrieveFragmentUrl(fragment));
-        await this.dialogs.openGenericDialog({
-            title: 'TOPIC_PAGE.SWIMLANE.QR_CODE.HEADING',
-            contentPadding: 0,
-            contentTemplate,
-            closable: Closable.Casual,
-            buttons: [{ label: 'CANCEL', config: { color: 'standard' } }],
-        });
+        await this.dialogs.openQrDialog(
+            { url: this.retrieveFragmentUrl(fragment) },
+            { title: 'TOPIC_PAGE.SWIMLANE.QR_CODE.HEADING', subtitle: title },
+        );
     }
 
     /**

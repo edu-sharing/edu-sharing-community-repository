@@ -1,7 +1,7 @@
 import { Injectable, Injector, TemplateRef, inject } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { DialogButton, RestConnectorService } from '../../core-module/core.module';
-import { Closable } from './card-dialog/card-dialog-config';
+import { CardDialogConfig, Closable } from './card-dialog/card-dialog-config';
 import { CardDialogRef } from './card-dialog/card-dialog-ref';
 import { CardDialogUtilsService } from './card-dialog/card-dialog-utils.service';
 import { CardDialogService } from './card-dialog/card-dialog.service';
@@ -273,11 +273,18 @@ export class DialogsService {
         });
     }
 
-    async openQrDialog(data: QrDialogData): Promise<CardDialogRef<QrDialogData, void>> {
+    /**
+     * Opens a QR code for a node, or for a plain link described by the given header.
+     */
+    async openQrDialog(
+        data: QrDialogData,
+        header: Pick<CardDialogConfig, 'title' | 'subtitle'> = {},
+    ): Promise<CardDialogRef<QrDialogData, void>> {
         const { QrDialogComponent } = await import('./dialog-modules/qr-dialog/qr-dialog.module');
         return this.cardDialog.open(QrDialogComponent, {
             title: 'OPTIONS.QR_CODE',
-            ...(await this.cardDialogUtils.configForNode(data.node)),
+            ...(data.node ? await this.cardDialogUtils.configForNode(data.node) : {}),
+            ...header,
             contentPadding: 0,
             data,
         });
