@@ -62,7 +62,7 @@ public class RenderingServlet extends SpringHttpServlet {
             params.put((String) key, req.getParameter((String) key));
         }
 
-        String nonce = SecurityHeadersFilter.ngCspNonce.get();
+        String nonce = SecurityHeadersFilter.getOrCreateNonce(req);
         resp.getWriter().write("<html>");
         resp.getWriter().write("<head>");
         try {

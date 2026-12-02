@@ -122,7 +122,7 @@ public class ErrorFilter implements Filter {
             resp.setStatus(statusCode);
             if (accept != null && accept.toLowerCase().contains("text/html")) {
                 resp.setContentType("text/html");
-                resp.getWriter().print("<head><script nonce=\"" + SecurityHeadersFilter.ngCspNonce.get() + "\">window.location.href=\"" + URLTool.getNgErrorUrl(
+                resp.getWriter().print("<head><script nonce=\"" + SecurityHeadersFilter.getOrCreateNonce(req) + "\">window.location.href=\"" + URLTool.getNgErrorUrl(
                         (t instanceof ErrorFilterException) ? ((ErrorFilterException) t).getAngularServletMessage() :
                                 statusCode + ""
                 ) + "\";</script></head>");

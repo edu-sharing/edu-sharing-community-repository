@@ -59,7 +59,7 @@ public class NgServlet extends SpringHttpServlet {
 			if(head!=null) {
 				html = addToHead(head, html);
 			}
-			html = html.replace("{{ngCspNonce}}", SecurityHeadersFilter.ngCspNonce.get());
+			html = html.replace("{{ngCspNonce}}", SecurityHeadersFilter.getOrCreateNonce(req));
 			if(url.getPath().contains(COMPONENTS_RENDER)){
 				html = addLicenseMetadata(html,url);
 				html = addLRMI(html,url);
