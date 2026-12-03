@@ -315,6 +315,31 @@ public class Context {
         }
     }
 
+    /**
+     * set the user of the lms access (must be part of the signed data, otherwise it could be faked).
+     * null removes the user, so that a previous user does not apply to a later access without (signed) user
+     */
+    public void setSingleUseNodeUser(@Nullable String userId) {
+        if (this.getRequest() == null) {
+            log.error("setSingleUseNodeUser was called without context; can not store user in session");
+            return;
+        }
+        HttpSession session = this.getRequest().getSession();
+        if (userId == null) {
+            session.removeAttribute(CCConstants.AUTH_SINGLE_USE_NODE_USER);
+        } else {
+            session.setAttribute(CCConstants.AUTH_SINGLE_USE_NODE_USER, userId);
+        }
+    }
+
+    /**
+     * @return the (signed) user of the lms access, null if not known
+     */
+    @Nullable
+    public String getSingleUseNodeUser() {
+        return getSessionAttribute(CCConstants.AUTH_SINGLE_USE_NODE_USER);
+    }
+
     @Nullable
     public String getSessionId(){
         if(this.getRequest() != null

@@ -61,9 +61,11 @@ public class PermissionServiceInterceptor implements MethodInterceptor {
                 if (!result.isEmpty()) {
                     return result;
                 }
-                if (NodeServiceInterceptor.getIndirectPermissions(nodeId, Collections.singletonList(CCConstants.PERMISSION_READ)).size() == 1) {
-                    // return all valid usage permissions because indirect access is available
-                    return new ArrayList<>(CCConstants.getUsagePermissions());
+                // fetch all usage permissions at once (a collection check is an elastic query, so only query once)
+                // and return them if indirect read access is available (restricted by ccm:restricted_access, if present)
+                List<String> indirectPermissions = NodeServiceInterceptor.getIndirectPermissions(nodeId, new ArrayList<>(CCConstants.getUsagePermissions()));
+                if (indirectPermissions.contains(CCConstants.PERMISSION_READ)) {
+                    return indirectPermissions;
                 }
                 return result.stream().filter(e -> CCConstants.getUsagePermissions().contains(e)).collect(Collectors.toList());
             }

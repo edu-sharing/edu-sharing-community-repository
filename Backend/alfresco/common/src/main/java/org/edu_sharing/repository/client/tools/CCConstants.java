@@ -148,6 +148,11 @@ public class CCConstants {
      */
     public final static String AUTH_SINGLE_USE_NODEIDS = "AUTH_SINGLE_USE_NODEIDS";
 
+    /**
+     * user (X-Edu-User-Id) of the lms access, only stored if it was part of the signed data
+     */
+    public final static String AUTH_SINGLE_USE_NODE_USER = "AUTH_SINGLE_USE_NODE_USER";
+
     public final static String REPOSITORY_ID = "REPOSITORY_ID";
 
     public final static String REPOSITORY_CAPTION = "REPOSITORY_CAPTION";

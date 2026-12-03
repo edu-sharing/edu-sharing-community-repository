@@ -8,6 +8,7 @@ import org.alfresco.service.ServiceRegistry;
 import org.alfresco.service.cmr.repository.InvalidNodeRefException;
 import org.alfresco.service.cmr.repository.NodeRef;
 import org.alfresco.service.cmr.repository.StoreRef;
+import org.alfresco.service.cmr.security.AccessStatus;
 import org.alfresco.service.cmr.usage.ContentQuotaException;
 import org.alfresco.service.namespace.QName;
 import org.aopalliance.intercept.MethodInterceptor;
@@ -236,9 +237,10 @@ public class NodeServiceInterceptor implements MethodInterceptor {
      * returns list of permissions the current user has access on the given node via usages, collections or other indirect permissions
      */
     public static List<String> getIndirectPermissions(String nodeId, List<String> permissions) {
+        String queriedNodeId = nodeId;
         int i = 0;
         while (nodeId != null) {
-            List<String> result = getIndirectPermissions(nodeId, permissions, i);
+            List<String> result = getIndirectPermissions(queriedNodeId, nodeId, permissions, i);
             if (!result.isEmpty()) {
                 return result;
             }
@@ -253,10 +255,11 @@ public class NodeServiceInterceptor implements MethodInterceptor {
     }
 
     private static Object runAsSystem(String nodeId, MethodInvocation invocation) throws Throwable {
+        String queriedNodeId = nodeId;
         int i = 0;
         while (nodeId != null) {
             if (
-                    getIndirectPermissions(nodeId, Collections.singletonList(CCConstants.PERMISSION_READ), i).size() == 1
+                    getIndirectPermissions(queriedNodeId, nodeId, Collections.singletonList(CCConstants.PERMISSION_READ), i).size() == 1
             ) {
                 logger.debug("Node " + nodeId + " -> will run as system");
                 return AuthenticationUtil.runAsSystem(() -> {
@@ -288,10 +291,17 @@ public class NodeServiceInterceptor implements MethodInterceptor {
         });
     }
 
-    private static List<String> getIndirectPermissions(String nodeId, List<String> permissions, int recursionDepth) {
-        if ((hasSignature(nodeId) || hasUsage(nodeId)) ||
+    /**
+     * @param queriedNodeId the node the permissions are requested for
+     * @param nodeId        the node which is currently checked (queriedNodeId or one of its parents)
+     */
+    private static List<String> getIndirectPermissions(String queriedNodeId, String nodeId, List<String> permissions, int recursionDepth) {
+        if (hasSignature(nodeId) || hasUsage(nodeId)) {
+            return getUsagePermissions(queriedNodeId, nodeId, permissions);
+        }
+        if (
                 // direct permissions only valid for current node, NOT for parent!
-                (accessibleViaStream(nodeId) || accessableViaCustomization(nodeId, recursionDepth))
+                accessibleViaStream(nodeId) || accessableViaCustomization(nodeId, recursionDepth)
         ) {
             return permissions.stream().filter(p -> CCConstants.getUsagePermissions().contains(p)).collect(Collectors.toList());
         }
@@ -299,6 +309,76 @@ public class NodeServiceInterceptor implements MethodInterceptor {
             return hasCollectionPermissions(nodeId, permissions);
         }
         return Collections.emptyList();
+    }
+
+    /**
+     * permissions granted via a usage (lms, lti, ...) on signedNodeId.
+     * If the node has ccm:restricted_access, only Read (metadata), the permissions of ccm:restricted_access_permissions
+     * and the permissions the requesting user has on the node itself are granted (same as for collections)
+     */
+    static List<String> getUsagePermissions(String queriedNodeId, String signedNodeId, List<String> permissions) {
+        List<String> usagePermissions = permissions.stream().filter(p -> CCConstants.getUsagePermissions().contains(p)).collect(Collectors.toList());
+        // metadata is always accessible via usage, so skip the restricted access lookup (called for nearly every node access)
+        if (usagePermissions.stream().allMatch(CCConstants.PERMISSION_READ::equals)) {
+            return usagePermissions;
+        }
+        NodeRef queriedNodeRef = new NodeRef(StoreRef.STORE_REF_WORKSPACE_SPACESSTORE, queriedNodeId);
+        Set<String> grantedPermissions = NodeServiceHelper.getRestrictedAccessGrantedPermissions(queriedNodeRef);
+        if (grantedPermissions == null && !queriedNodeId.equals(signedNodeId)) {
+            // e.g. childobject of an embedded node: the restriction of the embedded (parent) node applies
+            grantedPermissions = NodeServiceHelper.getRestrictedAccessGrantedPermissions(new NodeRef(StoreRef.STORE_REF_WORKSPACE_SPACESSTORE, signedNodeId));
+        }
+        // null: the node has no ccm:restricted_access -> usage grants all usage permissions (unchanged behaviour).
+        // A restricted node without ccm:restricted_access_permissions returns an EMPTY set, not null, and is handled below
+        if (grantedPermissions == null) {
+            return usagePermissions;
+        }
+        Set<String> finalGrantedPermissions = grantedPermissions;
+        String user = getRequestingUser();
+        NodeRef aclNodeRef = NodeServiceHelper.getRestrictedAccessSource(queriedNodeRef);
+        return usagePermissions.stream().filter(p ->
+                CCConstants.PERMISSION_READ.equals(p)
+                        || finalGrantedPermissions.contains(p)
+                        || hasPermissionAsUser(user, aclNodeRef, p)
+        ).collect(Collectors.toList());
+    }
+
+    /**
+     * the user on whose behalf the usage is accessed:
+     * for lms accesses the user provided by the app (X-Edu-User-Id, stored in the session only if it was signed),
+     * otherwise the authenticated user (e.g. lti)
+     *
+     * @return null if no real user is known
+     */
+    static String getRequestingUser() {
+        String user = null;
+        Context context = Context.getCurrentInstance();
+        if (context != null) {
+            user = context.getSingleUseNodeUser();
+        }
+        if (user == null) {
+            user = AuthenticationUtil.getFullyAuthenticatedUser();
+        }
+        if (user == null || user.isBlank() || CCConstants.PROXY_USER.equals(user)) {
+            return null;
+        }
+        return user;
+    }
+
+    private static boolean hasPermissionAsUser(String user, NodeRef nodeRef, String permission) {
+        if (user == null) {
+            return false;
+        }
+        try {
+            // use the alfresco permission service directly, the edu-sharing one would end up in this interceptor again
+            return AuthenticationUtil.runAs(
+                    () -> AccessStatus.ALLOWED.equals(serviceRegistry.getPermissionService().hasPermission(nodeRef, permission)),
+                    user
+            );
+        } catch (Throwable t) {
+            logger.debug("Could not check permission " + permission + " on " + nodeRef + " for " + user + ": " + t.getMessage());
+            return false;
+        }
     }
 
     private static boolean accessableViaCustomization(String nodeId, int recursionDepth) {

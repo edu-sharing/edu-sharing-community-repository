@@ -5,7 +5,6 @@ import org.alfresco.repo.security.authentication.AuthenticationUtil;
 import org.alfresco.service.ServiceRegistry;
 import org.alfresco.service.cmr.repository.NodeRef;
 import org.alfresco.service.cmr.repository.StoreRef;
-import org.alfresco.service.namespace.QName;
 import org.apache.log4j.Logger;
 import org.edu_sharing.alfresco.repository.server.authentication.Context;
 import org.edu_sharing.alfrescocontext.gate.AlfAppContextGate;
@@ -25,7 +24,6 @@ import org.edu_sharing.spring.ApplicationContextFactory;
 import org.springframework.context.ApplicationContext;
 
 import java.io.InputStream;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -52,6 +50,8 @@ public class RemoteObjectService {
 
                     MCAlfrescoBaseClient mcAlfrescoBaseClient = new MCAlfrescoAPIClient();
 
+                    org.edu_sharing.service.permission.PermissionService permissionService = PermissionServiceFactory
+                            .getInstance().getService(ApplicationInfoList.getHomeRepository().getAppId());
                     String remoteObjectFolderId = getRemoteObjectsFolder();
 
 
@@ -97,7 +97,7 @@ public class RemoteObjectService {
 
                     String userName = (String) Context.getCurrentInstance().getRequest().getSession()
                             .getAttribute(CCConstants.AUTH_USERNAME);
-                    setPermissionsIfMissing(remoteObjectNodeId, userName,
+                    permissionService.setPermissions(remoteObjectNodeId, userName,
                             new String[]{CCConstants.PERMISSION_ALL, CCConstants.PERMISSION_CC_PUBLISH}, true);
 
                     return remoteObjectNodeId;
@@ -154,56 +154,8 @@ public class RemoteObjectService {
         } else {
             remoteObjectFolderId = (String) defaultRemoteFolderProps.get(CCConstants.SYS_PROP_NODE_UID);
         }
-        if (remoteObjectFolderId != null) {
-            // allow everyone to cc publish from this folder (same as for app:company_home/ccm:remote_ios)
-            setPermissionsIfMissing(remoteObjectFolderId, CCConstants.AUTHORITY_GROUP_EVERYONE,
-                    new String[]{CCConstants.PERMISSION_CONSUMER, CCConstants.PERMISSION_CC_PUBLISH}, false);
-        }
         return remoteObjectFolderId;
 
-    }
-
-    /**
-     * Only writes the permissions if they are not yet set directly on the node (or the inheritance differs).
-     */
-    private static void setPermissionsIfMissing(String nodeId, String authority, String[] permissions, boolean inheritPermissions) throws InsufficientPermissionException {
-        org.edu_sharing.service.permission.PermissionService permissionService = PermissionServiceFactory.getInstance().getLocalService();
-        if (inheritPermissions == permissionService.isInherited(StoreRef.PROTOCOL_WORKSPACE, StoreRef.STORE_REF_WORKSPACE_SPACESSTORE.getIdentifier(), nodeId)
-                && permissionService.getExplicitPermissionsForAuthority(nodeId, authority).containsAll(Arrays.asList(permissions))) {
-            return;
-        }
-        permissionService.setPermissions(nodeId, authority, permissions, inheritPermissions);
-    }
-
-    /**
-     * Returns the toolpermission (TOOLPERMISSION_REPOSITORY_&lt;appId&gt;) required to use the given local node,
-     * or null if the node (or, for a collection reference, its original) is no remote object.
-     * Only reads the node (as system), the toolpermission itself must be checked in the context of the calling user
-     */
-    public static String getRemoteRepositoryToolPermission(String nodeId) {
-        return AuthenticationUtil.runAsSystem(() -> {
-            org.alfresco.service.cmr.repository.NodeService nodeService = ((ServiceRegistry) AlfAppContextGate.getApplicationContext()
-                    .getBean(ServiceRegistry.SERVICE_REGISTRY)).getNodeService();
-            NodeRef nodeRef = new NodeRef(StoreRef.STORE_REF_WORKSPACE_SPACESSTORE, nodeId);
-            if (!nodeService.exists(nodeRef)) {
-                return null;
-            }
-            if (nodeService.hasAspect(nodeRef, QName.createQName(CCConstants.CCM_ASPECT_COLLECTION_IO_REFERENCE))) {
-                String originalId = (String) nodeService.getProperty(nodeRef, QName.createQName(CCConstants.CCM_PROP_IO_ORIGINAL));
-                if (originalId == null) {
-                    return null;
-                }
-                nodeRef = new NodeRef(StoreRef.STORE_REF_WORKSPACE_SPACESSTORE, originalId);
-                if (!nodeService.exists(nodeRef)) {
-                    return null;
-                }
-            }
-            if (!nodeService.hasAspect(nodeRef, QName.createQName(CCConstants.CCM_ASPECT_REMOTEREPOSITORY))) {
-                return null;
-            }
-            String remoteRepositoryId = (String) nodeService.getProperty(nodeRef, QName.createQName(CCConstants.CCM_PROP_REMOTEOBJECT_REPOSITORYID));
-            return remoteRepositoryId == null ? null : CCConstants.CCM_VALUE_TOOLPERMISSION_REPOSITORY_PREFIX + remoteRepositoryId;
-        });
     }
 
     private boolean is3dPartyRepository(ApplicationInfo repInfo) {
@@ -255,7 +207,7 @@ public class RemoteObjectService {
                 NodeService nodeService = NodeServiceFactory.getInstance().getLocalService();
                 String root = NodeServiceHelper.getContainerRootPath(ROOT_PATH);
                 // allow everyone to cc publish from this folder
-                setPermissionsIfMissing(root, CCConstants.AUTHORITY_GROUP_EVERYONE,
+                PermissionServiceFactory.getInstance().getLocalService().setPermissions(root, CCConstants.AUTHORITY_GROUP_EVERYONE,
                         new String[]{CCConstants.PERMISSION_CONSUMER, CCConstants.PERMISSION_CC_PUBLISH}, false);
                 PersistentHandlerEdusharing phe = new PersistentHandlerEdusharing(null, null, false);
                 phe.setImportFolderId(root);

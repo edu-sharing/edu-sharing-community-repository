@@ -209,6 +209,13 @@ public class ContextManagementFilter implements jakarta.servlet.Filter {
 				httpRes.sendError(result.getStatuscode(), result.getMessage());
 			} else {
 				String userId = SignatureVerifier.getHeaderOrParam("X-Edu-User-Id",httpReq);
+				// only a signed user may be used for permission checks (restricted access via usage)
+				String signedUserId = null;
+				if (SignatureVerifier.isUserSigned(userId, httpReq)) {
+					signedUserId = SSOAuthorityMapper.mapAdminAuthority(userId, appId);
+				} else if (userId != null) {
+					logger.debug("X-Edu-User-Id of app " + appId + " is not part of the signed data, it will not be used for permission checks");
+				}
 				if (userId != null) {
 					userId = SSOAuthorityMapper.mapAdminAuthority(userId, appId);
 					accessTool.set(new TrackingApplicationInfo(result.getAppInfo(), userId));
@@ -224,6 +231,7 @@ public class ContextManagementFilter implements jakarta.servlet.Filter {
 						Usage usage = u2.getUsage(appId, courseId, nodeId, resourceId);
 						if (usage != null) {
 							Context.getCurrentInstance().addSingleUseNode(nodeId);
+							Context.getCurrentInstance().setSingleUseNodeUser(signedUserId);
 							authenticationComponent.setCurrentUser(CCConstants.PROXY_USER);
                             AuthenticationToolAPI authTool = AuthenticationToolAPI.getInstance();
 							Map<String, String> authInfo = authTool.validateAuthentication(httpReq.getSession());

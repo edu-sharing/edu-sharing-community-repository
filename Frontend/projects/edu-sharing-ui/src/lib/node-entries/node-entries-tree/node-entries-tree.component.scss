@@ -52,6 +52,9 @@ mat-tree-node {
     gap: 8px;
     width: 100%;
     min-height: $rowMinHeight;
+    // keeps row content clear of the inset bar of a selected row
+    padding-left: 8px;
+    box-sizing: border-box;
 
     .node-checkbox {
         flex-shrink: 0;
