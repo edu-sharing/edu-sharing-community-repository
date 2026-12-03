@@ -1,11 +1,18 @@
+@use 'projects/edu-sharing-ui/assets/scss/mixins' as mixins;
+@use 'projects/edu-sharing-ui/assets/scss/variables-scss' as vars;
+
 :host {
     position: sticky;
     bottom: 0;
     z-index: 1;
     display: flex;
+    // same height and top edge as the selection bar of the page next to the sidebar
+    min-height: vars.$secondaryBarHeight;
+    box-sizing: border-box;
+    align-items: center;
     justify-content: center;
     gap: 12px;
     padding: 12px 16px;
-    border-top: 1px solid var(--borderLight);
     background: var(--roundedContainerBackground);
+    @include mixins.materialShadowTop();
 }
