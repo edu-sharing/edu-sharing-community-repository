@@ -96,7 +96,6 @@
 
     .node-entries-structure ::ng-deep {
         mat-tree mat-tree-node:first-of-type .parent-tree-node-container {
-            padding-left: 4px;
             background: var(--backgroundElevatedColor);
             color: var(--textLight);
             height: 56px;
