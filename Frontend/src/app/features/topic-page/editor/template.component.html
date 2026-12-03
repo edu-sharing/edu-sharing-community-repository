@@ -6,14 +6,16 @@
   }
 </div>
 }
-<!-- beside the page card, like the search page's filters -->
-@if (filterPanelOpen() && !pageConfigCheckFailed()) {
-<es-topic-page-filters-sidebar
-  [currentValues]="searchFilterValues()"
-  (closeFilterbar)="filterPanelOpen.set(false)"
-  (currentValuesChange)="applySearchFilters($event)"
-></es-topic-page-filters-sidebar>
-}
+<!-- the host page renders the filters beside its card, like the search page's filters -->
+<ng-template #filterPanel>
+  @if (filterPanelOpen() && !pageConfigCheckFailed()) {
+  <es-topic-page-filters-sidebar
+    [currentValues]="searchFilterValues()"
+    (closeFilterbar)="filterPanelOpen.set(false)"
+    (currentValuesChange)="applySearchFilters($event)"
+  ></es-topic-page-filters-sidebar>
+  }
+</ng-template>
 <main>
   <!-- the status bar stays below the navigation while scrolling -->
   <div class="template-fixed-top">

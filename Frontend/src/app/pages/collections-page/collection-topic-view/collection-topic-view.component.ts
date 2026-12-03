@@ -40,7 +40,11 @@ export class CollectionTopicViewComponent {
 
     constructor() {
         effect(() => this.slots.breadcrumbEnd.set(this.template().variantSelectTemplate()));
-        this.destroyRef.onDestroy(() => this.slots.breadcrumbEnd.set(null));
+        effect(() => this.slots.startPanel.set(this.template().filterPanelTemplate()));
+        this.destroyRef.onDestroy(() => {
+            this.slots.breadcrumbEnd.set(null);
+            this.slots.startPanel.set(null);
+        });
         afterNextRender(() => this.trackSideMenuInset());
     }
 

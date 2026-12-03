@@ -29,6 +29,7 @@
     @if (!topicView.selected()) {
     <es-collection-search-filters></es-collection-search-filters>
     }
+    <ng-container [ngTemplateOutlet]="startPanelSlot()"></ng-container>
     <div class="main-content" [class.infobar-open]="infobar.isOpen()">
       <!-- The page heading precedes the scope tabs so that it introduces them in reading order. -->
       @if (isRootLevelCollection()) {

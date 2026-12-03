@@ -562,6 +562,8 @@ export class TemplateComponent implements AfterViewInit, OnChanges, OnDestroy, O
     showSidebar: InputSignal<boolean> = input(true);
     /** The variant selection, which the host page renders where it fits, e.g. in its breadcrumb row. */
     readonly variantSelectTemplate = viewChild.required<TemplateRef<unknown>>('variantSelect');
+    /** The filter panel, which the host page renders beside its card. */
+    readonly filterPanelTemplate = viewChild.required<TemplateRef<unknown>>('filterPanel');
     /** The collection and its ancestors as a host page already loaded them, for the first load. */
     readonly hostCollection = input<Node | null>(null);
     readonly hostParents = input<ParentEntries | null>(null);

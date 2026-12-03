@@ -133,7 +133,9 @@ export class CollectionsPageComponent implements AfterContentInit, OnDestroy {
         ...this.displayTypeItems,
         this.topicView.toggleItem(),
     ]);
-    readonly breadcrumbEndSlot = inject(CollectionViewSlotsService).breadcrumbEnd;
+    private readonly viewSlots = inject(CollectionViewSlotsService);
+    readonly breadcrumbEndSlot = this.viewSlots.breadcrumbEnd;
+    readonly startPanelSlot = this.viewSlots.startPanel;
     private collectionService = inject(RestCollectionService);
     private collectionScopesService = inject(CollectionScopesService);
     private config = inject(ConfigurationService);

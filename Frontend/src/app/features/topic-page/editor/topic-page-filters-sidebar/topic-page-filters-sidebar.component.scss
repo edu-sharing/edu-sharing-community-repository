@@ -3,6 +3,7 @@
 
 // Same card as the search page's filters, standing beside the page card
 :host {
+    align-self: flex-start;
     display: flex;
     flex-shrink: 0;
 }
@@ -25,17 +26,16 @@
     display: none;
 }
 
+// the same card frame and height as the page card beside it
 .filter-bar-container {
     flex: 1;
     min-width: 0;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    margin: var(--roundedContainerMargin);
+    @include mixins.roundedContainerCard(vars.$mobileTabSwitchWidth, vars.$mobileTabNavHeight);
+    @include mixins.roundedContainerStaticScroll(
+        vars.$mobileTabSwitchWidth,
+        vars.$mobileTabNavHeight
+    );
     margin-right: 4px;
-    background-color: var(--roundedContainerBackground);
-    border-radius: var(--borderRadiusCards);
-    @include mixins.materialShadow();
 }
 
 .filter-bar-heading {
