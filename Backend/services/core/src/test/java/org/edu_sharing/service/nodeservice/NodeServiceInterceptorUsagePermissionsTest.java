@@ -67,6 +67,9 @@ class NodeServiceInterceptorUsagePermissionsTest {
         nodeServiceHelperMockedStatic = Mockito.mockStatic(NodeServiceHelper.class);
         nodeServiceHelperMockedStatic.when(() -> NodeServiceHelper.getRestrictedAccessSource(ArgumentMatchers.any()))
                 .thenAnswer(invocation -> invocation.getArgument(0));
+        // not restricted by default (mockito would return an empty set for unstubbed calls = restricted without permissions)
+        nodeServiceHelperMockedStatic.when(() -> NodeServiceHelper.getRestrictedAccessGrantedPermissions(ArgumentMatchers.any()))
+                .thenReturn(null);
 
         authenticationUtilMockedStatic = Mockito.mockStatic(AuthenticationUtil.class);
         // acl checks as any other user than the ones set up via userHasPermission are denied
