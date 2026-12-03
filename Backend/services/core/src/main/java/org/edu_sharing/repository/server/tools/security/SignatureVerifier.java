@@ -175,6 +175,40 @@ public class SignatureVerifier {
 	}
 
 	/**
+	 * marks the user in the signed data (X-Edu-App-Signed), e.g. {@code <appId><nodeId><ts>;user=<userId>}
+	 */
+	public static final String SIGNED_USER_PREFIX = ";user=";
+
+	/**
+	 * is the given user (X-Edu-User-Id) part of the signed data (X-Edu-App-Signed)?
+	 * Only then the user can be trusted, all other headers / params of an app request can be changed by the caller.
+	 * The signature itself must already be verified (verifyAppSignature).
+	 *
+	 * The signed data must end with {@value #SIGNED_USER_PREFIX}{@code <userId>}: everything after the first
+	 * {@value #SIGNED_USER_PREFIX} must exactly match the user (a plain "contains" would accept any substring
+	 * of the signed data, e.g. a part of the app id or node id, as user)
+	 *
+	 * @param userId the (url decoded) user id
+	 */
+	public static boolean isUserSigned(String userId, HttpServletRequest httpReq) {
+		if (userId == null || userId.isBlank()) {
+			return false;
+		}
+		String signed = getHeaderOrParam("X-Edu-App-Signed", httpReq);
+		if (signed == null) {
+			return false;
+		}
+		int index = signed.indexOf(SIGNED_USER_PREFIX);
+		if (index == -1) {
+			return false;
+		}
+		String signedUserId = signed.substring(index + SIGNED_USER_PREFIX.length());
+		// the header is url encoded, the app might have signed the encoded or the decoded value
+		String rawUserId = httpReq.getHeader("X-Edu-User-Id");
+		return signedUserId.equals(userId) || signedUserId.equals(rawUserId);
+	}
+
+	/**
 	 * tries to get header value if null it uses fallback over request param
 	 *
 	 * @param key

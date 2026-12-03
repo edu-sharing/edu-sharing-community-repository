@@ -264,6 +264,47 @@ public class NodeServiceHelper {
 		}
 	}
 
+	/**
+	 * the node which holds the ccm:restricted_access state and the relevant acl:
+	 * the original for collection references, otherwise the node itself
+	 */
+	public static NodeRef getRestrictedAccessSource(NodeRef nodeRef) {
+		return AuthenticationUtil.runAsSystem(() -> {
+			if (NodeServiceHelper.hasAspect(nodeRef, CCConstants.CCM_ASPECT_COLLECTION_IO_REFERENCE)) {
+				String originalNodeId = NodeServiceHelper.getProperty(nodeRef, CCConstants.CCM_PROP_IO_ORIGINAL);
+				if (originalNodeId != null) {
+					return new NodeRef(StoreRef.STORE_REF_WORKSPACE_SPACESSTORE, originalNodeId);
+				}
+			}
+			return nodeRef;
+		});
+	}
+
+	/**
+	 * the permissions which are still granted via an indirect access (e.g. a usage) on a node with ccm:restricted_access,
+	 * derived from ccm:restricted_access_permissions (same as for collections, see {@link PermissionServiceHelper#getEffectivePermissions})
+	 *
+	 * @return null if the node (for collection references: its original) has no restricted access
+	 */
+	public static Set<String> getRestrictedAccessGrantedPermissions(NodeRef nodeRef) {
+		NodeRef source = getRestrictedAccessSource(nodeRef);
+		return AuthenticationUtil.runAsSystem(() -> {
+			Boolean restricted = (Boolean) NodeServiceHelper.getPropertyNative(source, CCConstants.CCM_PROP_RESTRICTED_ACCESS);
+			if (restricted == null || !restricted) {
+				return null;
+			}
+			List<?> restrictedPermissions = (List<?>) NodeServiceHelper.getPropertyNative(source, CCConstants.CCM_PROP_RESTRICTED_ACCESS_PERMISSIONS);
+			if (restrictedPermissions == null) {
+				return Collections.emptySet();
+			}
+			return restrictedPermissions.stream()
+					.map(String::valueOf)
+					.map(PermissionServiceHelper::getAllIncludingPermissions)
+					.flatMap(Collection::stream)
+					.collect(Collectors.toSet());
+		});
+	}
+
 	public static boolean hasRestrictedAccess(NodeRef nodeRef, String... permissions) {
 		if(NodeServiceHelper.hasAspect(nodeRef,CCConstants.CCM_ASPECT_COLLECTION_IO_REFERENCE)) {
 			String originalNodeId = NodeServiceHelper.getProperty(nodeRef, CCConstants.CCM_PROP_IO_ORIGINAL);
