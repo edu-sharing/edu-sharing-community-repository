@@ -69,16 +69,6 @@
     </build>
     <dependencyManagement>
         <dependencies>
-            <!-- overrides the 2.20 pin from repository/pom.xml for this module only: Jackson 3.1
-                 (tools.jackson, pulled by Spring Boot 4.0.7) requires annotations 2.21 (adds
-                 JsonSerializeAs); with 2.20 the context fails with NoClassDefFoundError while
-                 initializing tools.jackson.databind.json.JsonMapper$Builder. Only the repackaged
-                 fat jar of this module is affected, the Alfresco webapp keeps 2.20. -->
-            <dependency>
-                <groupId>com.fasterxml.jackson.core</groupId>
-                <artifactId>jackson-annotations</artifactId>
-                <version>2.21</version>
-            </dependency>
             <!-- security overrides, must be declared before spring-boot-dependencies (first import wins) -->
             <dependency>
                 <groupId>com.fasterxml.jackson</groupId>
@@ -94,8 +84,9 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
-            <!-- repository/pom.xml pins tools.jackson core and databind to 3.0.1; an inherited explicit entry wins
-                 against the imported bom above, so both are pinned here as well (this module only) -->
+            <!-- repository/pom.xml pins tools.jackson core and databind explicitly; an inherited explicit entry wins
+                 against the imported bom above, so both are pinned here as well to follow ${jackson3.version} of the
+                 spring boot version of this module -->
             <dependency>
                 <groupId>tools.jackson.core</groupId>
                 <artifactId>jackson-core</artifactId>
