@@ -1,7 +1,25 @@
+import { PlatformLocation } from '@angular/common';
+import { Provider } from '@angular/core';
+import { TINYMCE_SCRIPT_SRC } from '@tinymce/tinymce-angular';
+
 /**
  * Shared TinyMCE configuration for all editor instances (MDS widget, admin messages, editorial
  * assignments). TinyMCE is self-hosted from `assets/tinymce` (see `angular.json`).
  */
+
+/**
+ * Lets `@tinymce/tinymce-angular` load TinyMCE on demand from the self-hosted assets when the
+ * first editor is created (instead of bundling it into the global scripts). Without it, the
+ * editor falls back to the Tiny Cloud CDN, which requires an api key.
+ */
+export function provideTinyMceScriptSrc(): Provider {
+    return {
+        provide: TINYMCE_SCRIPT_SRC,
+        useFactory: (platformLocation: PlatformLocation) =>
+            (platformLocation.getBaseHrefFromDOM() ?? '/') + 'assets/tinymce/tinymce.min.js',
+        deps: [PlatformLocation],
+    };
+}
 
 /**
  * App language → file name in `tinymce-i18n/langs8` (copied to `assets/tinymce/langs`).

@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { UntypedFormControl } from '@angular/forms';
 import { MdsEditorWidgetBase } from '../mds-editor-widget-base';
-import { EditorComponent, TINYMCE_SCRIPT_SRC } from '@tinymce/tinymce-angular';
+import { EditorComponent } from '@tinymce/tinymce-angular';
 import { PlatformLocation } from '@angular/common';
 import { MdsEditorWidgetContainerComponent } from '../mds-editor-widget-container/mds-editor-widget-container.component';
 import { CardDialogService } from '../../../../dialogs/card-dialog/card-dialog.service';
@@ -24,15 +24,6 @@ import {
     selector: 'es-mds-editor-widget-checkbox',
     templateUrl: './mds-editor-widget-tinymce.component.html',
     styleUrls: ['./mds-editor-widget-tinymce.component.scss'],
-    providers: [
-        {
-            provide: TINYMCE_SCRIPT_SRC,
-            useFactory: (platformLocation: PlatformLocation) => {
-                return platformLocation.getBaseHrefFromDOM() + 'assets/tinymce/tinymce.min.js';
-            },
-            deps: [PlatformLocation],
-        },
-    ],
     standalone: false,
 })
 export class MdsEditorWidgetTinyMCEComponent extends MdsEditorWidgetBase implements AfterViewInit {

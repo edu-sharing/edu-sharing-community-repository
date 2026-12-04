@@ -35,6 +35,7 @@ import { extensionDeclarations } from './extension/extension-declarations';
 import { extensionImports } from './extension/extension-imports';
 import { extensionProviders } from './extension/extension-providers';
 import { extensionUiProviders } from './extension/extension-ui-providers';
+import { provideTinyMceScriptSrc } from './shared/tinymce/tinymce-config';
 import { extensionSchemas } from './extension/extension-schemas';
 import { DialogsModule } from './features/dialogs/dialogs.module';
 import { ManagementDialogsModule } from './features/management-dialogs/management-dialogs.module';
@@ -118,6 +119,7 @@ export const Providers = [
     { provide: MAT_RADIO_DEFAULT_OPTIONS, useValue: { color: 'primary' } },
     { provide: MAT_SLIDE_TOGGLE_DEFAULT_OPTIONS, useValue: { color: 'primary' } },
     { provide: MatPaginatorIntl, useClass: TranslatedMatPaginatorIntl },
+    provideTinyMceScriptSrc(),
     ...extensionProviders,
     ...extensionUiProviders,
 

@@ -62,8 +62,7 @@
             "scripts": [
               "node_modules/jquery/dist/jquery.js",
               "src/assets/js/nouislider.min.js",
-              "node_modules/chart.js/dist/chart.umd.js",
-              "node_modules/tinymce/tinymce.min.js"
+              "node_modules/chart.js/dist/chart.umd.js"
             ],
             "extractLicenses": false,
             "sourceMap": true,
@@ -184,8 +183,7 @@
             "scripts": [
               "node_modules/jquery/dist/jquery.js",
               "src/assets/js/nouislider.min.js",
-              "node_modules/chart.js/dist/chart.umd.js",
-              "node_modules/tinymce/tinymce.min.js"
+              "node_modules/chart.js/dist/chart.umd.js"
             ],
             "stylePreprocessorOptions": {
               "includePaths": [

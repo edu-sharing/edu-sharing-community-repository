@@ -14,6 +14,7 @@ import { MdsEditorWidgetTinyMCEComponent } from './mds-editor-widget-tinymce.com
 import {
     AdminMessagesEditorConfig,
     AssignmentEditorConfig,
+    provideTinyMceScriptSrc,
 } from '../../../../../shared/tinymce/tinymce-config';
 
 /**
@@ -71,6 +72,7 @@ const meta: Meta<TinyMceStoryArgs> = {
             providers: [
                 ...mdsStorybookProviders,
                 { provide: PlatformLocation, useClass: StorybookPlatformLocation },
+                provideTinyMceScriptSrc(),
             ],
         }),
     ],
