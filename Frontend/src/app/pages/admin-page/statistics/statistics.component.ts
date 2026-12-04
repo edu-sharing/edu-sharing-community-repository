@@ -3,13 +3,11 @@ import {
     ApplicationRef,
     ChangeDetectorRef,
     Component,
-    ElementRef,
     EventEmitter,
     inject,
     Input,
     OnInit,
     Output,
-    ViewChild,
 } from '@angular/core';
 import { DateRange } from '@angular/material/datepicker';
 import { TranslateService } from '@ngx-translate/core';
@@ -48,35 +46,11 @@ import { RestConstants } from '../../../core-module/rest/rest-constants';
 import { RestHelper } from '../../../core-module/rest/rest-helper';
 import { ConfigurationService } from '../../../core-module/rest/services/configuration.service';
 import { RestConnectorService } from '../../../core-module/rest/services/rest-connector.service';
-import { UIService } from '../../../core-module/rest/services/ui.service';
 import { NodeHelperService } from '../../../services/node-helper.service';
 import { Toast } from '../../../services/toast';
 import { WorkspaceExplorerComponent } from '../../workspace-page/explorer/explorer.component';
 import { ALL_RANGE } from '../../../shared/components/timeframe-range-toggle/timeframe-range-toggle.component';
-
-import {
-    BarController,
-    BarElement,
-    CategoryScale,
-    Chart,
-    Legend,
-    LinearScale,
-    PointElement,
-    Title,
-    Tooltip,
-} from 'chart.js';
 import { firstValueFrom, forkJoin } from 'rxjs';
-
-Chart.register(
-    BarController,
-    BarElement,
-    CategoryScale,
-    PointElement,
-    Tooltip,
-    Legend,
-    LinearScale,
-    Title,
-);
 
 type GroupTemplate = {
     name: string;
@@ -119,7 +93,6 @@ export class AdminStatisticsComponent implements OnInit {
     private statistics = inject(StatisticV1Service);
     private orgService = inject(OrganizationV1Service);
     private nodeApi = inject(NodeService);
-    private uiService = inject(UIService);
     private toast = inject(Toast);
     private storage = inject(SessionStorageService);
     private changeDetectorRef = inject(ChangeDetectorRef);
@@ -135,9 +108,8 @@ export class AdminStatisticsComponent implements OnInit {
     readonly Scope = Scope;
     readonly NodeEntriesDisplayType = NodeEntriesDisplayType;
     readonly InteractionType = InteractionType;
-    @ViewChild('groupedChart') groupedChartRef: ElementRef;
     _mediacenter: any;
-    private groupedChartData: { node: NodeStatistics[]; user: Statistics[] };
+    groupedChartData: { node: NodeStatistics[]; user: Statistics[] };
     nodesPermission: boolean;
     userPermission: boolean;
     finishedPreload = false;
@@ -219,7 +191,6 @@ export class AdminStatisticsComponent implements OnInit {
     selectedNodesDataSource = new NodeDataSource<Node>();
     singleData: any[];
     singleDataRows: string[];
-    groupedChart: any;
     nodesDataSource: NodeDataSource<Node | any> = null;
     columns: ColumnType;
     currentTab = 0;
@@ -564,178 +535,7 @@ export class AdminStatisticsComponent implements OnInit {
             return;
         }
         this.groupedNoData = false;
-        this.uiService.waitForComponent(this, 'groupedChartRef').subscribe(() => {
-            const canvas: any = this.groupedChartRef.nativeElement;
-            const ctx = canvas.getContext('2d');
-            if (this.groupedChart) {
-                this.groupedChart.destroy();
-            }
-            this.groupedChart = this.initGroupedChart(dataNode, dataUser, ctx);
-            this.groupedChartData = { node: dataNode, user: dataUser };
-        });
-    }
-
-    private initGroupedChart(dataNode: NodeStatistics[], dataUser: Statistics[], ctx: any) {
-        let max = dataNode
-            ? dataNode
-                  .map((stat) =>
-                      Math.max(
-                          stat.counts.VIEW_MATERIAL || 0,
-                          stat.counts.VIEW_MATERIAL_EMBEDDED || 0,
-                          stat.counts.DOWNLOAD_MATERIAL || 0,
-                          stat.counts.VIEW_COLLECTION || 0,
-                          stat.counts.VIEW_MATERIAL_PLAY_MEDIA || 0,
-                          stat.counts.VIEW_MATERIAL_GDPR_CONFIRMED || 0,
-                      ),
-                  )
-                  .reduce((a, b) => Math.max(a, b))
-            : 0;
-        if (dataUser) {
-            max = Math.max(
-                max,
-                dataUser
-                    .map((stat) => stat.counts.LOGIN_USER_SESSION || 0)
-                    .reduce((a, b) => Math.max(a, b)),
-            );
-        }
-        let chartGroupedData;
-        if (dataNode) {
-            chartGroupedData = {
-                labels: dataNode.map((stat) => stat.date),
-                datasets: [
-                    {
-                        label: this.translate.instant('ADMIN.STATISTICS.ACTIONS.VIEW_MATERIAL'),
-                        // yAxisID: 'y-axis-view',
-                        backgroundColor: 'rgb(30,52,192)',
-                        data: dataNode.map((stat) =>
-                            stat.counts.VIEW_MATERIAL ? stat.counts.VIEW_MATERIAL : 0,
-                        ),
-                    },
-                    {
-                        label: this.translate.instant(
-                            'ADMIN.STATISTICS.ACTIONS.VIEW_MATERIAL_EMBEDDED',
-                        ),
-                        // yAxisID: 'y-axis-view-collection',
-                        backgroundColor: 'rgb(117,48,192)',
-                        data: dataNode.map((stat) =>
-                            stat.counts.VIEW_MATERIAL_EMBEDDED
-                                ? stat.counts.VIEW_MATERIAL_EMBEDDED
-                                : 0,
-                        ),
-                    },
-                    {
-                        label: this.translate.instant('ADMIN.STATISTICS.ACTIONS.VIEW_COLLECTION'),
-                        // yAxisID: 'y-axis-view-embedded',
-                        backgroundColor: 'rgb(55,166,154)',
-                        data: dataNode.map((stat) =>
-                            stat.counts.VIEW_COLLECTION ? stat.counts.VIEW_COLLECTION : 0,
-                        ),
-                    },
-                    {
-                        label: this.translate.instant(
-                            'ADMIN.STATISTICS.ACTIONS.OPEN_EXTERNAL_LINK',
-                        ),
-                        // yAxisID: 'y-axis-view-embedded',
-                        backgroundColor: 'rgb(197,96,73)',
-                        data: dataNode.map((stat) =>
-                            stat.counts.OPEN_EXTERNAL_LINK ? stat.counts.OPEN_EXTERNAL_LINK : 0,
-                        ),
-                    },
-                    {
-                        label: this.translate.instant('ADMIN.STATISTICS.ACTIONS.DOWNLOAD_MATERIAL'),
-                        // yAxisID: 'y-axis-download',
-                        backgroundColor: 'rgb(40,146,192)',
-                        data: dataNode.map((stat) =>
-                            stat.counts.DOWNLOAD_MATERIAL ? stat.counts.DOWNLOAD_MATERIAL : 0,
-                        ),
-                    },
-                    {
-                        label: this.translate.instant(
-                            'ADMIN.STATISTICS.ACTIONS.VIEW_MATERIAL_PLAY_MEDIA',
-                        ),
-                        // yAxisID: 'y-axis-download',
-                        backgroundColor: 'rgb(192,173,40)',
-                        data: dataNode.map((stat) =>
-                            stat.counts.VIEW_MATERIAL_PLAY_MEDIA
-                                ? stat.counts.VIEW_MATERIAL_PLAY_MEDIA
-                                : 0,
-                        ),
-                    },
-                    {
-                        label: this.translate.instant(
-                            'ADMIN.STATISTICS.ACTIONS.VIEW_MATERIAL_GDPR_CONFIRMED',
-                        ),
-                        backgroundColor: 'rgb(120,192,80)',
-                        data: dataNode.map((stat) =>
-                            stat.counts.VIEW_MATERIAL_GDPR_CONFIRMED
-                                ? stat.counts.VIEW_MATERIAL_GDPR_CONFIRMED
-                                : 0,
-                        ),
-                    },
-                ],
-            };
-        } else {
-            chartGroupedData = {
-                labels: [],
-                datasets: [],
-            };
-        }
-        /*const axes: {[key in string]: Partial<ScaleOptionsByType<keyof CartesianScaleTypeRegistry>>} = {
-            'y-axis-view': {
-                type: 'linear',
-                display: true,
-                position: 'left',
-            },
-            'y-axis-view-embedded': {
-                type: 'linear',
-                display: false,
-            },
-            'y-axis-view-collection': {
-                type: 'linear',
-                display: false,
-            },
-            'y-axis-download': {
-                type: 'linear',
-                display: false,
-            },
-        };*/
-        if (dataUser) {
-            chartGroupedData.datasets.push({
-                label: this.translate.instant('ADMIN.STATISTICS.ACTIONS.LOGIN_USER_SESSION'),
-                // yAxisID: 'y-axis-user',
-                backgroundColor: 'rgb(22,192,73)',
-                data: dataUser.map((stat) =>
-                    stat.counts.LOGIN_USER_SESSION ? stat.counts.LOGIN_USER_SESSION : 0,
-                ),
-            });
-            /*axes['y-axis-user'] = {
-                type: 'linear',
-                display: false,
-            };*/
-        }
-
-        // Chart.defaults.global.defaultFontFamily = 'inherit';
-        return new Chart(ctx, {
-            type: 'bar',
-            data: chartGroupedData,
-            options: {
-                responsive: true,
-                aspectRatio: 3,
-                plugins: {
-                    legend: {
-                        display: true,
-                    },
-                    tooltip: {},
-                },
-                scales: {
-                    y: {
-                        type: 'linear',
-                        max,
-                    },
-                    // ...axes
-                },
-            },
-        });
+        this.groupedChartData = { node: dataNode, user: dataUser };
     }
 
     refreshNodes() {

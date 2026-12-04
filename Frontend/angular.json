@@ -33,6 +33,11 @@
                 "output": "/assets/monaco/min/"
               },
               {
+                "glob": "jquery.min.js",
+                "input": "node_modules/jquery/dist",
+                "output": "/assets/jquery/"
+              },
+              {
                 "glob": "**/*",
                 "input": "node_modules/tinymce",
                 "output": "/assets/tinymce/"
@@ -59,12 +64,6 @@
               "src/app/core-ui-module/styles/core-base.scss",
               "src/styles/main.scss"
             ],
-            "scripts": [
-              "node_modules/jquery/dist/jquery.js",
-              "src/assets/js/nouislider.min.js",
-              "node_modules/chart.js/dist/chart.umd.js",
-              "node_modules/tinymce/tinymce.min.js"
-            ],
             "extractLicenses": false,
             "sourceMap": true,
             "optimization": false,
@@ -73,7 +72,6 @@
               "qrcode",
               "uuid",
               "lodash",
-              "jquery",
               "pdfmake/build/pdfmake",
               "pdfmake/build/vfs_fonts"
             ],
@@ -181,12 +179,6 @@
               "zone.js/testing"
             ],
             "tsConfig": "tsconfig.spec.json",
-            "scripts": [
-              "node_modules/jquery/dist/jquery.js",
-              "src/assets/js/nouislider.min.js",
-              "node_modules/chart.js/dist/chart.umd.js",
-              "node_modules/tinymce/tinymce.min.js"
-            ],
             "stylePreprocessorOptions": {
               "includePaths": [
                 "projects/edu-sharing-ui/assets/scss",
@@ -489,9 +481,6 @@
             ],
             "styles": [
               "projects/embed/src/styles.scss"
-            ],
-            "scripts": [
-              "node_modules/jquery/dist/jquery.js"
             ],
             "browser": "projects/embed/src/main.ts"
           },

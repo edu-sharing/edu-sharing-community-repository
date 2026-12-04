@@ -74,7 +74,6 @@ import { CardService } from '../../services/card.service';
 import { NodeHelperService } from '../../services/node-helper.service';
 import { OptionsHelperService } from '../../services/options-helper.service';
 import { Toast } from '../../services/toast';
-import $ from 'jquery';
 import { BreadcrumbsService } from '../../shared/components/breadcrumbs/breadcrumbs.service';
 import { CardComponent } from '../../shared/components/card/card.component';
 import { ImprintPrivacyService } from '../../shared/components/imprint-privacy-footer/imprint-privacy-service';
@@ -85,6 +84,7 @@ import { MdsEditorInstanceService } from '../../features/mds/mds-editor/mds-edit
 import { RouterHelper } from '../../util/router.helper';
 import { SharedModule } from '../../shared/shared.module';
 import { RenderingServiceLibModule } from 'ngx-rendering-service-lib';
+import { loadLegacyJQuery } from './legacy-jquery';
 
 export type SpecialRenderTemplate = 'revoked' | null;
 
@@ -144,7 +144,7 @@ export class RenderLegacyPageComponent implements EventListener, OnInit, OnDestr
     specialTemplate: SpecialRenderTemplate;
     @Input() set node(node: Node | string) {
         const id = (node as Node).ref ? (node as Node).ref.id : (node as string);
-        $('#nodeRenderContent').html('');
+        document.getElementById('nodeRenderContent')?.replaceChildren();
         this._nodeId = id;
         void this.loadRenderData();
     }
@@ -577,10 +577,10 @@ export class RenderLegacyPageComponent implements EventListener, OnInit, OnDestr
                             .subscribe((mds: MdsDefinition) => {
                                 this.mds.next(mds);
                             });
-                        const finish = () => {
+                        const finish = async () => {
                             this.isLoading = false;
-                            const nodeRenderContent = $('#nodeRenderContent');
-                            nodeRenderContent.html(data.detailsSnippet);
+                            const nodeRenderContent = document.getElementById('nodeRenderContent');
+                            await this.insertDetailsSnippet(nodeRenderContent, data.detailsSnippet);
                             this.moveInnerStyleToHead(nodeRenderContent);
                             this.postprocessHtml();
                             void this.handleProposal();
@@ -600,7 +600,7 @@ export class RenderLegacyPageComponent implements EventListener, OnInit, OnDestr
                             }
                         };
                         this.getSequence(() => {
-                            finish();
+                            void finish();
                         });
                     }
                     this.isLoading = false;
@@ -625,22 +625,45 @@ export class RenderLegacyPageComponent implements EventListener, OnInit, OnDestr
                 },
             );
     }
+    /**
+     * Inserts the details snippet of the rendering service 1. Its inline scripts need jQuery and
+     * are only executed if jQuery could be loaded (see `legacy-jquery.ts`).
+     */
+    private async insertDetailsSnippet(element: HTMLElement | null, snippet: string) {
+        if (!element) {
+            return;
+        }
+        const jQuery = await loadLegacyJQuery(this.platformLocation.getBaseHrefFromDOM());
+        if (jQuery) {
+            jQuery(element).html(snippet);
+        } else {
+            element.innerHTML = snippet;
+        }
+    }
+
     private postprocessHtml() {
+        const hide = (selector: string) =>
+            document
+                .querySelectorAll<HTMLElement>(selector)
+                .forEach((element) => (element.style.display = 'none'));
         if (!this.configLegacy.instant('rendering.showPreview', true)) {
-            $('.edusharing_rendering_content_wrapper').hide();
-            $('.showDetails').hide();
+            hide('.edusharing_rendering_content_wrapper');
+            hide('.showDetails');
         }
         if (this.isOpenable) {
-            $('#edusharing_downloadadvice').hide();
+            hide('#edusharing_downloadadvice');
         }
-        const element = $('#edusharing_rendering_content_href');
-        element.click((event: any) => {
-            if (this.connector.getBridgeService().isRunningCordova()) {
-                const href = element.attr('href');
-                this.connector.getBridgeService().getCordova().openBrowser(href);
-                event.preventDefault();
-            }
-        });
+        document
+            .querySelectorAll<HTMLAnchorElement>('#edusharing_rendering_content_href')
+            .forEach((element) =>
+                element.addEventListener('click', (event) => {
+                    if (this.connector.getBridgeService().isRunningCordova()) {
+                        const href = element.getAttribute('href');
+                        this.connector.getBridgeService().getCordova().openBrowser(href);
+                        event.preventDefault();
+                    }
+                }),
+            );
     }
     private downloadSequence() {
         const nodes = [this.sequenceParent].concat(this.sequence.nodes);
@@ -926,12 +949,14 @@ export class RenderLegacyPageComponent implements EventListener, OnInit, OnDestr
      *
      * The style element will be removed from document head on `ngDestroy`.
      */
-    private moveInnerStyleToHead(element: any): void {
+    private moveInnerStyleToHead(element: HTMLElement | null): void {
         const styleAttr = 'data-render-content-style';
-        $('[' + styleAttr + ']').remove();
-        const style = element.find('style');
-        style.attr(styleAttr, '');
-        $(document.head).append(style);
-        this.destroyed$.subscribe(() => style.remove());
+        document.querySelectorAll('[' + styleAttr + ']').forEach((style) => style.remove());
+        const styles = Array.from(element?.querySelectorAll('style') ?? []);
+        styles.forEach((style) => {
+            style.setAttribute(styleAttr, '');
+            document.head.appendChild(style);
+        });
+        this.destroyed$.subscribe(() => styles.forEach((style) => style.remove()));
     }
 }
