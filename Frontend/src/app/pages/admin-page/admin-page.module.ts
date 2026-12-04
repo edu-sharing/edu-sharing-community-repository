@@ -18,6 +18,7 @@ import { AdminNodeBrowserComponent } from './node-browser/node-browser.component
 import { AdminContributorsComponent } from './contributors/contributors.component';
 import { AdminPluginsComponent } from './plugins/plugins.component';
 import { AdminStatisticsComponent } from './statistics/statistics.component';
+import { StatisticsGroupedChartComponent } from './statistics/grouped-chart/statistics-grouped-chart.component';
 import { CodeEditorComponent } from './code-editor/code-editor';
 import { AdminContextComponent } from './context/context.component';
 import { AdminMessagesComponent } from './messages/messages.component';
@@ -46,6 +47,7 @@ import { AdminMessagesComponent } from './messages/messages.component';
         AdminPageRoutingModule,
         AdminMessagesComponent,
         TimeframeRangeToggleComponent,
+        StatisticsGroupedChartComponent,
         MdsModule,
         MonacoEditorModule.forRoot({
             baseUrl: window.location.origin + '/edu-sharing/assets/monaco/min/vs',

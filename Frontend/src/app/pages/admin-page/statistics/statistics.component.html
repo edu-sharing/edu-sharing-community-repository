@@ -56,7 +56,11 @@
       {{ 'ADMIN.STATISTICS.NO_DATA' | translate }}
     </h5>
     }
-    <canvas #groupedChart [class.display-none]="groupedLoading || groupedNoData"></canvas>
+    <es-statistics-grouped-chart
+      [nodeData]="groupedChartData?.node"
+      [userData]="groupedChartData?.user"
+      [class.display-none]="groupedLoading || groupedNoData"
+    ></es-statistics-grouped-chart>
   </mat-tab>
   <mat-tab label="{{ 'ADMIN.STATISTICS.CUSTOM_GROUPS' | translate }}" class="stats-custom-groups">
     <mat-form-field class="groups-template-select">

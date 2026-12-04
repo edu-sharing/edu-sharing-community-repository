@@ -61,8 +61,7 @@
             ],
             "scripts": [
               "node_modules/jquery/dist/jquery.js",
-              "src/assets/js/nouislider.min.js",
-              "node_modules/chart.js/dist/chart.umd.js"
+              "src/assets/js/nouislider.min.js"
             ],
             "extractLicenses": false,
             "sourceMap": true,
@@ -182,8 +181,7 @@
             "tsConfig": "tsconfig.spec.json",
             "scripts": [
               "node_modules/jquery/dist/jquery.js",
-              "src/assets/js/nouislider.min.js",
-              "node_modules/chart.js/dist/chart.umd.js"
+              "src/assets/js/nouislider.min.js"
             ],
             "stylePreprocessorOptions": {
               "includePaths": [
