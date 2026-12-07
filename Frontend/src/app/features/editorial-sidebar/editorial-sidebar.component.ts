@@ -512,8 +512,10 @@ export class EditorialSidebarComponent implements OnInit, OnChanges, OnDestroy {
             this.isCollectionContext() && this.isRealCollection(this.collectionInfoTarget());
         options.push(collectionInfo);
 
+        // a name of its own: options are merged by name, so sharing the name of the views and
+        // usages of the selected materials would let this option replace that one
         const collectionUsage = new OptionItem(
-            'EDITORIAL.OPTIONS.VIEWS_AND_USAGE',
+            'EDITORIAL.OPTIONS.COLLECTION_USAGE',
             'bar_chart',
             () => this.enabledOption.set({ trap: false, option: 'COLLECTION_USAGE' }),
         );
