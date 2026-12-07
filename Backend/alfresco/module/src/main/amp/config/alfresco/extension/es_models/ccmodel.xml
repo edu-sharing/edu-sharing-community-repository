@@ -2256,6 +2256,10 @@
                         <tokenised>false</tokenised>
                     </index>
                 </property>
+                <!-- compendial text of the collection, as markdown -->
+                <property name="ccm:collection_compendium_text">
+                    <type>d:text</type>
+                </property>
             </properties>
         </aspect>
         <aspect name="ccm:collection_pinned">
