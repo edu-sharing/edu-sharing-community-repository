@@ -32,7 +32,9 @@ export function handleError<T>(
     return (source$: Observable<T>) => {
         return new Observable((subscriber) => {
             let defaultPrevented = false;
-            source$.subscribe({
+            // return the inner subscription so unsubscribing propagates to the source (e.g. aborts
+            // a running http request)
+            return source$.subscribe({
                 next: (value) => subscriber.next(value),
                 complete: () => subscriber.complete(),
                 error: (err: ApiErrorResponse) => {
