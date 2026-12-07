@@ -2066,6 +2066,7 @@
       </basequery>
     </query>
     <query join="AND" id="workspace">
+      <specialFilter>exclude_people_folder</specialFilter>
       <property name="ngsearchword">
         <statement>
           {"bool": {
