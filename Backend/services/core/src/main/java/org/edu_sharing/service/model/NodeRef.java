@@ -90,6 +90,13 @@ public interface NodeRef {
     List<CollectionRef> getUsedInCollections();
 
     /**
+     * resolved parent collections (highest readable first, direct parent last), null if not resolved
+     */
+    void setParents(List<NodeRef> parents);
+
+    List<NodeRef> getParents();
+
+    /**
      * origin this ref was fetched from
      */
     enum Origin {

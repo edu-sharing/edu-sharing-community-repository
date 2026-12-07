@@ -15,6 +15,10 @@ public class SearchParameters extends SearchParametersFacets {
 
 	private List<String> permissions;
 	private boolean resolveCollections = false;
+	@Schema(description = "resolve the parent collections of every collection in the result into Node.parents (highest collection first, direct parent last). "
+			+ "Results which are no collections get an empty list. "
+			+ "A parent collection the user can not read is null (gap), the path continues above it")
+	private boolean resolveParents = false;
 	private boolean resolveUsernames = false;
 	private boolean returnSuggestions = false;
 	private List<String> excludes = new ArrayList<>();

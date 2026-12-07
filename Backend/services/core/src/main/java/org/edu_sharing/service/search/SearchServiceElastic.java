@@ -1016,6 +1016,13 @@ public class SearchServiceElastic implements SearchService {
                     data.add(transformSearchHit(isAdmin, authorities, user, hit.source(), searchToken.isResolveCollections()));
                 }
                 log.info("permission stuff took:{}", System.currentTimeMillis() - millisPerm);
+                if (searchToken.isResolveParents()) {
+                    List<Map<String, Object>> sources = hits.hits().stream().map(h -> (Map<String, Object>) h.source()).toList();
+                    LogTime.log("Resolving parents", () -> {
+                        resolveParents(data, sources, queryData, searchToken, isAdmin, authorities, user);
+                        return null;
+                    });
+                }
 
 
                 Long total = null;
@@ -1337,6 +1344,103 @@ public class SearchServiceElastic implements SearchService {
         }
 
         return Collections.emptyList();
+    }
+
+    /**
+     * resolveParents: sets the parent collections of every result (highest readable collection first, direct parent last).
+     * The ancestor ids of all results (from "path", the primary path) are fetched deduplicated with one ids query.
+     * It applies the global conditions of the search (permissions, scope, scope role, edu scope, special filters of the query),
+     * but neither the base query nor the criteria of the mds query (the parents do not need to match the search).
+     * The path ends at the first ancestor which is no collection (e.g. the user home). A collection the user can not read
+     * (or which is outside the active scope) is a gap: null in the path, the path continues above it.
+     * Only results which are collections themselves get parents, all others get an empty list.
+     * Shared parents are the same NodeRef instance in every path.
+     *
+     * @param data    the transformed results, same order as sources
+     * @param sources the elastic sources of the results
+     */
+    void resolveParents(List<NodeRef> data, List<Map<String, Object>> sources, MetadataQuery queryData, SearchToken searchToken,
+                        boolean isAdmin, Set<String> authorities, String user) throws IOException {
+        List<List<String>> paths = new ArrayList<>(sources.size());
+        Set<String> ids = new LinkedHashSet<>();
+        for (int i = 0; i < sources.size(); i++) {
+            List<String> path = isCollection(sources.get(i))
+                    ? getAncestorIds(sources.get(i), data.get(i).getNodeId())
+                    : List.of();
+            paths.add(path);
+            ids.addAll(path);
+        }
+        // all collections among the ids, readable ones are transformed, the others are only known as collections (gaps)
+        Set<String> collections = new HashSet<>();
+        Map<String, NodeRef> readable = new HashMap<>();
+        if (!ids.isEmpty()) {
+            SearchRequest request = buildParentsRequest(ids, queryData, searchToken);
+            log.debug("parents query: {}", JsonpUtils.toJsonString(request, new JacksonJsonpMapper()));
+            SearchResponse<Map> response = client.withTransportOptions(this::getRequestOptions).search(request, Map.class);
+            for (Hit<Map> hit : response.hits().hits()) {
+                collections.add(hit.id());
+                if (hit.matchedQueries() != null && hit.matchedQueries().containsKey(PARENTS_READABLE_QUERY)) {
+                    readable.put(hit.id(), transformSearchHit(isAdmin, authorities, user, hit.source(), false));
+                }
+            }
+            log.debug("parents: {} ids, {} collections, {} readable", ids.size(), collections.size(), readable.size());
+        }
+        for (int i = 0; i < data.size(); i++) {
+            List<String> path = paths.get(i);
+            LinkedList<NodeRef> resolved = new LinkedList<>();
+            // from the direct parent upwards, until the first one which is no collection
+            for (int j = path.size() - 1; j >= 0 && collections.contains(path.get(j)); j--) {
+                // a collection the user can not read stays a gap (null)
+                resolved.addFirst(readable.get(path.get(j)));
+            }
+            data.get(i).setParents(new ArrayList<>(resolved));
+        }
+    }
+
+    /**
+     * is the indexed node a collection (ccm:map with the collection aspect), references and proposals are not
+     */
+    static boolean isCollection(Map<String, Object> source) {
+        return source != null
+                && CCConstants.getValidLocalName(CCConstants.CCM_TYPE_MAP).equals(source.get("type"))
+                && source.get("aspects") instanceof Collection<?> aspects
+                && aspects.contains(CCConstants.getValidLocalName(CCConstants.CCM_ASPECT_COLLECTION));
+    }
+
+    /**
+     * the ancestor ids of an indexed node (root first), without the node itself
+     */
+    static List<String> getAncestorIds(Map<String, Object> source, String nodeId) {
+        Object path = source == null ? null : source.get("path");
+        List<String> result = new ArrayList<>();
+        if (path instanceof Collection<?> elements) {
+            elements.forEach(e -> result.add(String.valueOf(e)));
+        } else if (source != null && source.get("fullpath") instanceof String fullpath && !fullpath.isEmpty()) {
+            result.addAll(Arrays.asList(fullpath.split("/")));
+        }
+        result.removeIf(id -> id.isEmpty() || id.equals(nodeId));
+        return result;
+    }
+
+    static final String PARENTS_READABLE_QUERY = "readable";
+
+    /**
+     * the query for the parents of {@link #resolveParents}: all collections among the given ids. The global conditions of the
+     * search (but no additional permissions: reading is enough for a parent) are a named query ({@link #PARENTS_READABLE_QUERY}),
+     * so the hits tell if the collection is readable. Hits which do not match it must not be returned to the user
+     */
+    SearchRequest buildParentsRequest(Set<String> ids, MetadataQuery queryData, SearchToken searchToken) {
+        StoreRef storeRef = (searchToken.getStoreName() != null && searchToken.getStoreProtocol() != null) ? new StoreRef(searchToken.getStoreProtocol(), searchToken.getStoreName()) : null;
+        BoolQuery globalConditions = getGlobalConditions(searchToken.getAuthorityScope(), null, queryData, storeRef, true, searchToken.getScopeRole()).build();
+        return SearchRequest.of(req -> req
+                .index(WORKSPACE_INDEX)
+                .size(ids.size())
+                .source(src -> src.filter(filter -> filter.excludes(appendDefaultExcludes(searchToken.getExcludes()))))
+                .query(q -> q.bool(b -> b
+                        .filter(f -> f.ids(i -> i.values(new ArrayList<>(ids))))
+                        .filter(f -> f.term(t -> t.field("type").value(CCConstants.getValidLocalName(CCConstants.CCM_TYPE_MAP))))
+                        .filter(f -> f.term(t -> t.field("aspects").value(CCConstants.getValidLocalName(CCConstants.CCM_ASPECT_COLLECTION))))
+                        .should(sh -> sh.bool(bq -> bq.filter(f -> f.bool(globalConditions)).queryName(PARENTS_READABLE_QUERY))))));
     }
 
     public NodeRef transformSearchHit(boolean isAdmin, Set<String> authorities, String user, Map hit, boolean resolveCollections) {

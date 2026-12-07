@@ -29,6 +29,10 @@ public class NodeRefImpl implements NodeRef {
     private String repositoryId;
     private Origin origin;
     private List<CollectionRef> usedInCollections = new ArrayList<>();
+    /**
+     * resolved parent collections (highest readable first, direct parent last), null if not resolved
+     */
+    private List<NodeRef> parents;
     private Map<Relation, NodeRef> relations = new HashMap<>();
 
     private String storeProtocol;

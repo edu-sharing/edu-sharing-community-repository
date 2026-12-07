@@ -146,6 +146,7 @@ public class SearchApi {
 			token.setPermissions(parameters.getPermissions());
 			token.setScopeRole(parameters.getScopeRole());
 			token.setResolveCollections(parameters.isResolveCollections());
+			token.setResolveParents(parameters.isResolveParents());
 			token.setReturnSuggestion(parameters.isReturnSuggestions());
 			token.setExcludes(parameters.getExcludes());
 		}

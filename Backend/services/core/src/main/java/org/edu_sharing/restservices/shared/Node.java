@@ -1,6 +1,7 @@
 package org.edu_sharing.restservices.shared;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
@@ -122,6 +123,11 @@ public class Node implements Serializable {
 
     @Schema(description = "Collections in which this node is used (only filled for some requests)")
     private List<Node> usedInCollections = new ArrayList<>();
+
+    @Schema(description = "Parent collections of this node, highest collection first, direct parent last. A collection the user can not read is null. "
+            + "Only filled if the search was requested with resolveParents, the parents themselves carry no parents")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private List<Node> parents;
 
     @Schema(description = "Relations to other nodes")
     private Map<NodeRefImpl.Relation, Node> relations;

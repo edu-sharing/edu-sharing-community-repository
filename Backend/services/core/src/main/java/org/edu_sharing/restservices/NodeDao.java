@@ -538,6 +538,8 @@ public class NodeDao {
         List<Node> nodes = new ArrayList<>();
         result.setResult(data);
         result.setNodes(nodes);
+        // resolveParents: the same parent is converted only once for all results
+        Map<String, Node> parentNodeCache = new HashMap<>();
 
         if (search == null || search.getData() == null)
             return result;
@@ -558,6 +560,7 @@ public class NodeDao {
                 try {
                     NodeDao nodeDao = new NodeDao(repoDao, nodeRef, filter);
                     nodeDao.readPermissionsQuery = readPermissionsQuery;
+                    nodeDao.parentNodeCache = parentNodeCache;
                     if (transform != null) {
                         nodeDao = transform.apply(nodeDao);
                     }
@@ -620,6 +623,15 @@ public class NodeDao {
     public static final String archiveStoreId = "SpacesStore";
 
     List<NodeDao> usedInCollections = new ArrayList<>();
+
+    /**
+     * resolved parent collections from the search (resolveParents), null if not resolved
+     */
+    private List<org.edu_sharing.service.model.NodeRef> parentRefs;
+    /**
+     * converted parents by node id, shared by all results of one search: a parent is only converted once
+     */
+    private Map<String, Node> parentNodeCache;
 
     private NodeDao(RepositoryDao repoDao, String nodeId) throws Throwable {
         this(repoDao, nodeId, new Filter());
@@ -890,6 +902,7 @@ public class NodeDao {
                     }
                 });
             }
+            this.parentRefs = nodeRef.getParents();
             for (org.edu_sharing.service.model.CollectionRef usedInCollection : nodeRef.getUsedInCollections()) {
                 NodeDao collection = new NodeDao(repoDao, usedInCollection, filter);
                 if (usedInCollection.getRelationType() != null) {
@@ -1613,6 +1626,33 @@ public class NodeDao {
         return data;
     }
 
+    /**
+     * the parents are already permission checked (by the search query). A not readable parent (null) and a parent
+     * which can not be converted stay a gap (null)
+     */
+    private List<Node> convertParents() {
+        Map<String, Node> cache = parentNodeCache != null ? parentNodeCache : new HashMap<>();
+        List<Node> result = new ArrayList<>(parentRefs.size());
+        for (org.edu_sharing.service.model.NodeRef ref : parentRefs) {
+            Node parent = null;
+            if (ref != null) {
+                parent = cache.get(ref.getNodeId());
+                if (parent == null) {
+                    try {
+                        NodeDao parentDao = new NodeDao(repoDao, ref, filter);
+                        parentDao.readPermissionsQuery = readPermissionsQuery;
+                        parent = parentDao.asNode(false);
+                        cache.put(ref.getNodeId(), parent);
+                    } catch (DAOException e) {
+                        logger.info("Could not convert parent " + ref.getNodeId() + " of " + getId() + ": " + e.getMessage());
+                    }
+                }
+            }
+            result.add(parent);
+        }
+        return result;
+    }
+
     private boolean isCollectionReference() {
         return aspects.contains(CCConstants.CCM_ASPECT_COLLECTION_IO_REFERENCE);
     }
@@ -1739,6 +1779,9 @@ public class NodeDao {
 
         for (NodeDao nodeDao : usedInCollections) {
             data.getUsedInCollections().add(nodeDao.asNode());
+        }
+        if (parentRefs != null) {
+            data.setParents(convertParents());
         }
         if (!relations.isEmpty()) {
             Map<NodeRefImpl.Relation, Node> relationsConverted = new HashMap<>();

@@ -88,6 +88,14 @@ public class SearchToken implements Serializable {
 	@Getter
 	@Setter
 	private boolean resolveCollections = false;
+	/**
+	 * resolve the parent collections of every result which is a collection itself (ccm:map with ccm:collection) into
+	 * NodeRef#getParents: highest collection first, direct parent last. A collection the user can not read (same global
+	 * conditions as the search: permissions, scope, scope role, special filters) is null, the path continues above it.
+	 */
+	@Getter
+	@Setter
+	private boolean resolveParents = false;
 	@Getter
 	@Setter
 	private boolean returnSuggestion = false;

@@ -336,6 +336,14 @@ Internal Tomcat port detection uses `httpReq.getLocalPort()` compared to `Applic
 
 - The "by object" node-statistics filters (`published`, `contentType`, …) are declared as `@QueryParam` on `StatisticApi` (the six endpoints `getByUsers`/`getByNodes`/`getByOrganization` + their `*Async` scheduler variants) and threaded straight into `TrackingDAO`. There is **no** intermediate TrackingService / ibatis / SQL layer for these — each `getNodeStatisticsBy*` builds a `co.elastic.clients` `BoolQuery` executed via `SearchServiceElastic.search`. The global `all` / mediacenter path instead uses `getStatisticsNode` (DB-based) and takes **none** of these filters.
 
+## Search — `resolveParents`
+
+`SearchParameters.resolveParents` (→ `SearchToken`) fills `Node.parents` for every result that is a collection itself (`ccm:map` + `ccm:collection`): highest collection first, direct parent last, a collection the user can not read is `null` (gap, no id); other results (incl. collection references) get `[]`, without the flag the field is absent.
+- `SearchServiceElastic.resolveParents` takes the ancestor ids from the indexed `path` (primary path, ES `_id` = node uuid), deduplicates them over all results and fetches them with **one** `ids` query restricted to collections. The path ends at the first ancestor that is no collection (user home, folder).
+- Readability is a named `should` query (`_name: readable`, `hit.matchedQueries()`) with `getGlobalConditions` of the search (read permissions / `authorityScope`, scope + `scopeRole`, `collectionsOfScope`, edu scope, `specialFilter`) but **no** extra `permissions` and **not** the base query / criteria of the mds query (the `collections` query base query only matches level 0).
+- Not readable hits must never be transformed / returned, only their id marks the gap. Each parent is converted to a `Node` once per search (`parentNodeCache` in `NodeDao.transform`) and repeated in every path.
+- Paged Elastic search only; ignored for remote repositories and the scroll search.
+
 ## Admin Elastic Tooling — `ElasticAdminService`
 
 **File:** `Backend/services/core/src/main/java/org/edu_sharing/service/admin/elastic/ElasticAdminService.java`
