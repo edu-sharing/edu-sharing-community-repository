@@ -50,6 +50,7 @@ public abstract class DeletePersonWithPolicyAbstract extends AbstractInterruptab
 						null,
 						properties
 				);
+				logger.info(authorities.getData().size() + " persons are waiting for deletion");
 				authorities.getData().stream().filter((a) ->
 						// security check
 						PersonLifecycleService.PersonStatus.todelete.name().equals(
