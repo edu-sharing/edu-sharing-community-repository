@@ -90,6 +90,10 @@
         <es-share-collection-sidebar
           [collection]="collectionInfoTarget()!"
         ></es-share-collection-sidebar>
+        } @if (option === 'COLLECTION_COMPENDIUM') {
+        <es-collection-compendium-sidebar
+          [collection]="collectionInfoTarget()!"
+        ></es-collection-compendium-sidebar>
         } @if (option === 'COLLECTION_INFO') {
         <es-collection-info-sidebar
           [collection]="collectionInfoTarget()!"

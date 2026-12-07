@@ -1,0 +1,166 @@
+:host {
+    display: block;
+}
+
+.tab-content {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px 20px;
+}
+
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+// buttons that ask the generator take the colour of the other AI features
+.ai-button {
+    --mdc-outlined-button-label-text-color: var(--aiColor);
+    --mat-button-outlined-label-text-color: var(--aiColor);
+    --mdc-outlined-button-outline-color: var(--aiColor);
+    --mat-button-outlined-outline-color: var(--aiColor);
+}
+
+.text-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 10px;
+    border-radius: var(--borderRadiusBadges);
+    background: var(--backgroundContainerHigh);
+    color: var(--textMain);
+    font-size: var(--fontSizeXSmall);
+    &.ai {
+        background: var(--aiColorChipBg);
+        color: var(--aiColorChipText);
+    }
+    &.saved {
+        color: var(--colorStatusPositiveText);
+    }
+    i {
+        font-size: 16px;
+    }
+}
+
+.generating {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--textLight);
+}
+
+.text-field {
+    width: 100%;
+}
+
+.markdown-preview {
+    padding: 4px 0;
+    color: var(--textMain);
+    overflow-wrap: anywhere;
+}
+
+.qa-generate {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.qa-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--genericSeperatorLineColor);
+    h3 {
+        margin: 0;
+    }
+}
+
+.qa-entry {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px 12px;
+    border: 1px solid var(--borderLight);
+    border-radius: var(--borderRadiusCards);
+    &.is-reviewed {
+        border-color: var(--colorStatusPositive);
+    }
+    dl {
+        margin: 0;
+    }
+    dt {
+        color: var(--textLight);
+        font-size: var(--fontSizeXSmall);
+    }
+    dd {
+        margin: 0 0 8px;
+        overflow-wrap: anywhere;
+    }
+}
+
+.qa-entry-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    .number {
+        font-weight: bold;
+    }
+    .reviewed {
+        flex: 1;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        color: var(--colorStatusPositiveText);
+        font-size: var(--fontSizeXSmall);
+    }
+    .number + button {
+        margin-left: auto;
+    }
+}
+
+.delete-all {
+    justify-content: flex-start;
+}
+
+.markdown-toolbar {
+    display: inline-flex;
+    align-self: flex-start;
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: 4px;
+    border: 1px solid var(--borderLight);
+    border-radius: var(--borderRadiusCards);
+}
+
+.format-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: var(--borderRadiusCards);
+    color: var(--textMain);
+    cursor: pointer;
+    &:hover {
+        background: var(--backgroundContainerHigh);
+        color: var(--primary);
+    }
+    &:focus-visible {
+        outline: var(--focusWidth) solid var(--focusColor);
+        outline-offset: 1px;
+    }
+    i {
+        font-size: 20px;
+    }
+}

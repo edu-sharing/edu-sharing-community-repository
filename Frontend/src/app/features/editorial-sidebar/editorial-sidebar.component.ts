@@ -59,6 +59,7 @@ import {
 } from '../../pages/editorial-page/submission-sidebar/submission-sidebar.component';
 import { EditorMode } from '../mds/types/types';
 import { MatIconButton } from '@angular/material/button';
+import { MatSidenav } from '@angular/material/sidenav';
 import { ScopeEditorialService } from '../scopes/scope-editorial.service';
 
 export type PrimaryMode = 'activity' | 'share' | 'assignment' | 'suggestions' | 'scope';
@@ -86,6 +87,7 @@ const COLLECTION_BOUND_OPTIONS: EditorialSidebarOption[] = [
     'COLLECTION_USAGE',
     'SHARE_COLLECTION',
     'EDIT_COLLECTION_MENU',
+    'COLLECTION_COMPENDIUM',
 ];
 
 /** the options that are offered on the page of `EDIT_COLLECTION_MENU` instead of the overview */
@@ -118,6 +120,8 @@ export const EDITORIAL_SIDEBAR_OPTIONS = {
     SHARE_COLLECTION: { selectionMode: 'any' },
     /** general information about the collection that is shown as `parent` */
     COLLECTION_INFO: { selectionMode: 'any' },
+    /** the compendial text and its question/answer pairs of the collection shown as `parent` */
+    COLLECTION_COMPENDIUM: { selectionMode: 'any' },
     MANAGE_SUBMISSION: { selectionMode: 'single' },
     VIEW_ASSIGNMENT: { selectionMode: 'single' },
     /** editorial changes inside the active scope (single node, selection or all hits via bulk) */
@@ -195,6 +199,8 @@ export class EditorialSidebarComponent implements OnInit, OnChanges, OnDestroy {
     private elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
     private optionsHelperDataService = inject(OptionsHelperDataService);
     private breakpointObserver = inject(BreakpointObserver);
+    /** the sidenav of the page that hosts the sidebar, if there is one */
+    private readonly sidenav = inject(MatSidenav, { optional: true });
     private loadingScreenService = inject(LoadingScreenService);
     /** hide the toggle tab while the global loading screen covers the app */
     readonly isLoading = toSignal(this.loadingScreenService.observeIsLoading(), {
@@ -312,6 +318,11 @@ export class EditorialSidebarComponent implements OnInit, OnChanges, OnDestroy {
 
     constructor() {
         this.editorialSidebarService.registerSidebar(this);
+        if (this.sidenav) {
+            // Escape is handled by `onEscape`; the sidenav closing itself would bypass the service
+            // and would also close the sidebar while Escape was meant for an open popup inside it
+            this.sidenav.disableClose = true;
+        }
         effect(() => {
             this.editorialSidebarService.nodes();
             // read synchronously so a registration arriving after the first run is picked up
@@ -597,6 +608,27 @@ export class EditorialSidebarComponent implements OnInit, OnChanges, OnDestroy {
         };
         options.push(shareCollection);
 
+        // the text can always be written by hand; the panel offers generation and the
+        // question/answer pairs only where the repository provides them
+        const compendium = new OptionItem(
+            'EDITORIAL.OPTIONS.COLLECTION_COMPENDIUM',
+            'text_fields',
+            () => this.enabledOption.set({ trap: false, option: 'COLLECTION_COMPENDIUM' }),
+        );
+        compendium.group = DefaultGroups.Primary;
+        compendium.priority = 6;
+        compendium.elementType = [ElementType.NoneOrUnknown, ElementType.Node];
+        compendium.scopes = ['collections'];
+        compendium.customShowCallback = async () => {
+            const collection = this.collectionInfoTarget();
+            return (
+                this.isCollectionContext() &&
+                this.isRealCollection(collection) &&
+                RestHelper.hasAccessPermission(collection, RestConstants.PERMISSION_WRITE)
+            );
+        };
+        options.push(compendium);
+
         const sortInto = new OptionItem(
             'EDITORIAL.OPTIONS.SORT_INTO',
             'splitscreen_vertical_add',
@@ -831,12 +863,17 @@ export class EditorialSidebarComponent implements OnInit, OnChanges, OnDestroy {
      * Escape closes the sidebar through the service, like the close button. Stopping the event keeps
      * the surrounding mat-sidenav from closing itself, which would bypass the service (the sidebar
      * would still count as open) and drop the focus instead of returning it to the trigger.
+     *
+     * An open popup of the focused element (the panel of a select, the options of an autocomplete)
+     * gets the Escape instead: its overlay listens on the document body, which the event only
+     * reaches after this host, so the sidebar lets the event pass on to close the popup.
      */
     onEscape(event: KeyboardEvent): void {
         if (
             event.defaultPrevented ||
             hasModifierKey(event) ||
-            !this.editorialSidebarService.sidebarOpened()
+            !this.editorialSidebarService.sidebarOpened() ||
+            (event.target as Element | null)?.closest?.('[aria-haspopup][aria-expanded="true"]')
         ) {
             return;
         }

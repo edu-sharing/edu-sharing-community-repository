@@ -44,6 +44,10 @@ export class RestConstants {
     public static SAFE_SCOPE = 'safe';
     public static CCM_PROP_COLLECTION_SUBCOLLECTION_ORDER_MODE =
         'ccm:collectionsubcollectionordermode';
+    /** compendial text of a collection (markdown, single value) */
+    public static CCM_PROP_COLLECTION_COMPENDIUM_TEXT = 'ccm:collection_compendium_text';
+    public static CCM_PROP_EDUCATIONALCONTEXT = 'ccm:educationalcontext';
+    public static CCM_PROP_TAXONID = 'ccm:taxonid';
     public static LICENSE_URLS = {
         CC_BY_ABOUT: 'https://creativecommons.org/licenses/?lang=de',
         CC_BY: 'https://creativecommons.org/licenses/by/#version/legalcode.de',

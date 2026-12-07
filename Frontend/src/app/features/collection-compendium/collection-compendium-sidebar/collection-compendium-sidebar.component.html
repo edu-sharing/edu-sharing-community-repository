@@ -1,0 +1,353 @@
+@if (loading()) {
+<es-spinner></es-spinner>
+} @else if (capabilities().qa) {
+<mat-tab-group
+  [selectedIndex]="tab()"
+  (selectedIndexChange)="tab.set($event)"
+  [preserveContent]="true"
+  mat-stretch-tabs="true"
+>
+  <mat-tab [label]="'EDITORIAL.COMPENDIUM.TAB_TEXT' | translate">
+    <ng-container *ngTemplateOutlet="textContent"></ng-container>
+  </mat-tab>
+  <mat-tab [label]="'EDITORIAL.COMPENDIUM.TAB_QA' | translate">
+    <ng-container *ngTemplateOutlet="qaContent"></ng-container>
+  </mat-tab>
+</mat-tab-group>
+} @else {
+<!-- without a store for the pairs the text is all there is to edit -->
+<ng-container *ngTemplateOutlet="textContent"></ng-container>
+}
+
+<ng-template #textContent>
+  <div class="tab-content">
+    <es-info-message mode="info">{{
+      (capabilities().ai
+        ? 'EDITORIAL.COMPENDIUM.TEXT_INFO'
+        : 'EDITORIAL.COMPENDIUM.TEXT_INFO_MANUAL'
+      ) | translate
+    }}</es-info-message>
+
+    <div class="text-header">
+      @if (showsSuggestion()) {
+      <span class="badge ai">
+        <i esIcon="auto_awesome"></i>{{ 'EDITORIAL.COMPENDIUM.STATUS_SUGGESTION' | translate }}
+      </span>
+      } @else if (savedText() && text() === savedText()) {
+      <span class="badge saved">
+        <i esIcon="check"></i>{{ 'EDITORIAL.COMPENDIUM.STATUS_SAVED' | translate }}
+      </span>
+      } @else if (text() !== savedText()) {
+      <span class="badge">{{ 'EDITORIAL.COMPENDIUM.STATUS_UNSAVED' | translate }}</span>
+      } @else {
+      <span class="badge">{{ 'EDITORIAL.COMPENDIUM.STATUS_EMPTY' | translate }}</span>
+      }
+      <mat-button-toggle-group
+        [value]="textMode()"
+        (change)="textMode.set($event.value)"
+        [hideSingleSelectionIndicator]="true"
+        [attr.aria-label]="'EDITORIAL.COMPENDIUM.TEXT_MODE' | translate"
+      >
+        <mat-button-toggle value="edit">{{
+          'EDITORIAL.COMPENDIUM.MODE_EDIT' | translate
+        }}</mat-button-toggle>
+        <mat-button-toggle value="preview" [disabled]="!text()">{{
+          'EDITORIAL.COMPENDIUM.MODE_PREVIEW' | translate
+        }}</mat-button-toggle>
+      </mat-button-toggle-group>
+    </div>
+
+    @if (generatingText()) {
+    <div class="generating" role="status">
+      <es-spinner-small></es-spinner-small>
+      {{ 'EDITORIAL.COMPENDIUM.GENERATING_TEXT' | translate }}
+    </div>
+    } @else if (textMode() === 'preview') {
+    <div class="markdown-preview" [innerHTML]="text() | markdown"></div>
+    } @else {
+    <!-- the toolbar inserts markdown into the textarea named by its "for" attribute; it makes its
+         entries buttons and moves the focus between them with the arrow keys -->
+    <markdown-toolbar
+      class="markdown-toolbar"
+      [attr.for]="textareaId"
+      [attr.aria-label]="'EDITORIAL.COMPENDIUM.FORMAT' | translate"
+      [attr.aria-controls]="textareaId"
+    >
+      <md-bold
+        class="format-button"
+        [attr.aria-label]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.BOLD' | translate"
+        [title]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.BOLD' | translate"
+        ><i esIcon="format_bold" aria-hidden="true"></i
+      ></md-bold>
+      <md-italic
+        class="format-button"
+        [attr.aria-label]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.ITALIC' | translate"
+        [title]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.ITALIC' | translate"
+        ><i esIcon="format_italic" aria-hidden="true"></i
+      ></md-italic>
+      <md-quote
+        class="format-button"
+        [attr.aria-label]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.QUOTE' | translate"
+        [title]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.QUOTE' | translate"
+        ><i esIcon="format_quote" aria-hidden="true"></i
+      ></md-quote>
+      <md-code
+        class="format-button"
+        [attr.aria-label]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.CODE' | translate"
+        [title]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.CODE' | translate"
+        ><i esIcon="code" aria-hidden="true"></i
+      ></md-code>
+      <md-link
+        class="format-button"
+        [attr.aria-label]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.LINK' | translate"
+        [title]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.LINK' | translate"
+        ><i esIcon="link" aria-hidden="true"></i
+      ></md-link>
+      <md-unordered-list
+        class="format-button"
+        [attr.aria-label]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.UNORDERED_LIST' | translate"
+        [title]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.UNORDERED_LIST' | translate"
+        ><i esIcon="format_list_bulleted" aria-hidden="true"></i
+      ></md-unordered-list>
+      <md-ordered-list
+        class="format-button"
+        [attr.aria-label]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.ORDERED_LIST' | translate"
+        [title]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.ORDERED_LIST' | translate"
+        ><i esIcon="format_list_numbered" aria-hidden="true"></i
+      ></md-ordered-list>
+    </markdown-toolbar>
+    <mat-form-field class="text-field" subscriptSizing="dynamic">
+      <mat-label>{{ 'EDITORIAL.COMPENDIUM.TEXT_LABEL' | translate }}</mat-label>
+      <textarea
+        matInput
+        [id]="textareaId"
+        cdkTextareaAutosize
+        cdkAutosizeMinRows="8"
+        [ngModel]="text()"
+        (ngModelChange)="text.set($event)"
+        [disabled]="savingText()"
+      ></textarea>
+    </mat-form-field>
+    }
+
+    <div class="actions">
+      @if (suggestion()) {
+      <button
+        type="button"
+        mat-button
+        (click)="discardSuggestion()"
+        [disabled]="generatingText() || savingText()"
+      >
+        {{ 'EDITORIAL.COMPENDIUM.DISCARD_SUGGESTION' | translate }}
+      </button>
+      } @if (capabilities().ai) {
+      <button
+        type="button"
+        mat-stroked-button
+        class="ai-button"
+        (click)="generateText()"
+        [disabled]="generatingText() || savingText()"
+      >
+        <i esIcon="auto_awesome"></i>
+        {{
+          (savedText() || suggestion()
+            ? 'EDITORIAL.COMPENDIUM.REGENERATE_TEXT'
+            : 'EDITORIAL.COMPENDIUM.GENERATE_TEXT'
+          ) | translate
+        }}
+      </button>
+      }
+      <button
+        type="button"
+        mat-flat-button
+        color="primary"
+        (click)="saveText()"
+        [disabled]="!canSaveText()"
+      >
+        {{ (showsSuggestion() ? 'EDITORIAL.COMPENDIUM.ACCEPT_AND_SAVE' : 'SAVE') | translate }}
+      </button>
+    </div>
+  </div>
+</ng-template>
+
+<ng-template #qaContent>
+  <div class="tab-content">
+    <section class="qa-generate">
+      @if (levels().length) {
+      <mat-form-field subscriptSizing="dynamic">
+        <mat-label>{{ levelLabel() || ('EDITORIAL.COMPENDIUM.QA_LEVELS' | translate) }}</mat-label>
+        <mat-select
+          multiple
+          [ngModel]="selectedLevelIds()"
+          (ngModelChange)="selectedLevelIds.set($event)"
+          [placeholder]="'EDITORIAL.COMPENDIUM.QA_NO_LEVEL' | translate"
+        >
+          @for (level of levels(); track level.id) {
+          <mat-option [value]="level.id">{{ level.caption }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      } @if (capabilities().ai) {
+      <mat-form-field subscriptSizing="dynamic">
+        <mat-label>{{
+          (selectedLevelIds().length
+            ? 'EDITORIAL.COMPENDIUM.QA_PAIRS_PER_LEVEL'
+            : 'EDITORIAL.COMPENDIUM.QA_PAIRS'
+          ) | translate
+        }}</mat-label>
+        <mat-select [ngModel]="pairsPerLevel()" (ngModelChange)="pairsPerLevel.set($event)">
+          @for (count of PAIR_COUNTS; track count) {
+          <mat-option [value]="count">{{ count }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      @if (!savedText()) {
+      <!-- pairs are generated from the stored text, typing them in needs none -->
+      <es-info-message mode="info">
+        {{
+          (suggestion()
+            ? 'EDITORIAL.COMPENDIUM.QA_NEEDS_ACCEPTED_TEXT'
+            : 'EDITORIAL.COMPENDIUM.QA_NEEDS_TEXT'
+          ) | translate
+        }}
+        <button type="button" mat-button color="primary" (click)="tab.set(TAB_TEXT)">
+          <i esIcon="arrow_forward"></i>{{ 'EDITORIAL.COMPENDIUM.GO_TO_TEXT' | translate }}
+        </button>
+      </es-info-message>
+      } }
+      <div class="actions">
+        <button
+          type="button"
+          mat-button
+          color="primary"
+          (click)="addEntryForSelection()"
+          [disabled]="qaBusy() || !!editedEntry()"
+        >
+          <i esIcon="add"></i>{{ 'EDITORIAL.COMPENDIUM.QA_ADD' | translate }}
+        </button>
+        @if (capabilities().ai) {
+        <button
+          type="button"
+          mat-stroked-button
+          class="ai-button"
+          (click)="generateQa()"
+          [disabled]="qaBusy() || !!editedEntry() || !savedText()"
+        >
+          <i esIcon="auto_awesome"></i>{{ 'EDITORIAL.COMPENDIUM.GENERATE_QA' | translate }}
+        </button>
+        }
+      </div>
+    </section>
+    @if (qaBusy()) {
+    <div class="generating" role="status">
+      <es-spinner-small></es-spinner-small>
+      {{ 'EDITORIAL.COMPENDIUM.QA_WORKING' | translate }}
+    </div>
+    } @if (!qaGroups().length && !qaBusy()) {
+    <es-info-message>{{ 'EDITORIAL.COMPENDIUM.QA_EMPTY' | translate }}</es-info-message>
+    } @for (group of qaGroups(); track group.level?.id ?? '') {
+    <section class="qa-group">
+      <h3 class="mat-heading-4">
+        {{ group.level?.caption ?? ('EDITORIAL.COMPENDIUM.QA_NO_LEVEL' | translate) }}
+      </h3>
+      @for (entry of group.entries; track entry; let i = $index) {
+      <div class="qa-entry" [class.is-reviewed]="!isUnreviewed(entry)">
+        <div class="qa-entry-header">
+          <span class="number">{{ i + 1 }}</span>
+          @if (!isUnreviewed(entry)) {
+          <span class="reviewed">
+            <i esIcon="check"></i>{{ 'EDITORIAL.COMPENDIUM.QA_REVIEWED' | translate }}
+            {{ entry.lastReviewed | formatDate : { relative: true } }}
+          </span>
+          } @if (entry !== editedEntry()) {
+          <button
+            type="button"
+            mat-icon-button
+            (click)="editedEntry.set(entry)"
+            [disabled]="qaBusy() || !!editedEntry()"
+            [attr.aria-label]="'EDITORIAL.COMPENDIUM.QA_EDIT' | translate"
+          >
+            <i esIcon="edit"></i>
+          </button>
+          <button
+            type="button"
+            mat-icon-button
+            (click)="deleteEntry(entry)"
+            [disabled]="qaBusy() || !!editedEntry()"
+            [attr.aria-label]="'EDITORIAL.COMPENDIUM.QA_DELETE' | translate"
+          >
+            <i esIcon="delete"></i>
+          </button>
+          }
+        </div>
+        @if (entry === editedEntry()) {
+        <mat-form-field subscriptSizing="dynamic">
+          <mat-label>{{ 'EDITORIAL.COMPENDIUM.QUESTION' | translate }}</mat-label>
+          <textarea matInput cdkTextareaAutosize [(ngModel)]="entry.question"></textarea>
+        </mat-form-field>
+        <mat-form-field subscriptSizing="dynamic">
+          <mat-label>{{ 'EDITORIAL.COMPENDIUM.ANSWER' | translate }}</mat-label>
+          <textarea matInput cdkTextareaAutosize [(ngModel)]="entry.answer"></textarea>
+        </mat-form-field>
+        <div class="actions">
+          <button type="button" mat-button (click)="cancelEdit(entry)">
+            {{ 'CANCEL' | translate }}
+          </button>
+          <button
+            type="button"
+            mat-flat-button
+            color="primary"
+            (click)="confirmEntry(entry)"
+            [disabled]="qaBusy() || !entry.question.trim() || !entry.answer.trim()"
+          >
+            {{ 'EDITORIAL.COMPENDIUM.QA_CONFIRM_AND_SAVE' | translate }}
+          </button>
+        </div>
+        } @else {
+        <dl>
+          <dt>{{ 'EDITORIAL.COMPENDIUM.QUESTION' | translate }}</dt>
+          <dd>{{ entry.question }}</dd>
+          <dt>{{ 'EDITORIAL.COMPENDIUM.ANSWER' | translate }}</dt>
+          <dd>{{ entry.answer }}</dd>
+        </dl>
+        }
+      </div>
+      }
+      <div class="actions">
+        <button
+          type="button"
+          mat-button
+          color="primary"
+          (click)="addEntry(group.level)"
+          [disabled]="qaBusy() || !!editedEntry()"
+        >
+          <i esIcon="add"></i>{{ 'EDITORIAL.COMPENDIUM.QA_ADD' | translate }}
+        </button>
+        @if (hasUnreviewed(group)) {
+        <button
+          type="button"
+          mat-stroked-button
+          color="primary"
+          (click)="confirmGroup(group)"
+          [disabled]="qaBusy() || !!editedEntry()"
+        >
+          <i esIcon="check"></i>{{ 'EDITORIAL.COMPENDIUM.QA_CONFIRM_GROUP' | translate }}
+        </button>
+        }
+      </div>
+    </section>
+    } @if (qaGroups().length) {
+    <div class="actions delete-all">
+      <button
+        type="button"
+        mat-button
+        color="warn"
+        (click)="deleteAllEntries()"
+        [disabled]="qaBusy() || !!editedEntry()"
+      >
+        <i esIcon="delete"></i>{{ 'EDITORIAL.COMPENDIUM.QA_DELETE_ALL' | translate }}
+      </button>
+    </div>
+    }
+  </div>
+</ng-template>

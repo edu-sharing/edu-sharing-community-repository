@@ -22,6 +22,7 @@ import { AddCollectionSidebarComponent } from './add-collection-sidebar/add-coll
 import { CreateCollectionSidebarComponent } from './create-collection-sidebar/create-collection-sidebar.component';
 import { ShareCollectionSidebarComponent } from './share-collection-sidebar/share-collection-sidebar.component';
 import { CollectionInfoSidebarComponent } from '../collection-info/collection-info-sidebar/collection-info-sidebar.component';
+import { CollectionCompendiumSidebarComponent } from '../collection-compendium/collection-compendium-sidebar/collection-compendium-sidebar.component';
 import { ScopeEditorialPanelComponent } from '../scopes/scope-editorial-panel/scope-editorial-panel.component';
 import { ScopeBadgesComponent } from '../scopes/scope-badges/scope-badges.component';
 
@@ -53,6 +54,7 @@ import { ScopeBadgesComponent } from '../scopes/scope-badges/scope-badges.compon
         AddCollectionSidebarComponent,
         CreateCollectionSidebarComponent,
         CollectionInfoSidebarComponent,
+        CollectionCompendiumSidebarComponent,
         ShareCollectionSidebarComponent,
         ScopeEditorialPanelComponent,
         ScopeBadgesComponent,
