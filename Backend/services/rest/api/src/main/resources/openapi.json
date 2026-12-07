@@ -4476,6 +4476,7 @@
             "type": "boolean"
           },
           "resolveParents": {
+            "default": false,
             "description": "resolve the parent collections of every collection in the result into Node.parents (highest collection first, direct parent last). Results which are no collections get an empty list. A parent collection the user can not read is null (gap), the path continues above it",
             "type": "boolean"
           },
@@ -8661,6 +8662,7 @@
             "type": "boolean"
           },
           "resolveParents": {
+            "default": false,
             "description": "resolve the parent collections of every collection in the result into Node.parents (highest collection first, direct parent last). Results which are no collections get an empty list. A parent collection the user can not read is null (gap), the path continues above it",
             "type": "boolean"
           },
