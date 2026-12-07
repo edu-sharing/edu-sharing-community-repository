@@ -246,7 +246,7 @@ public class SitemapServlet extends SpringHttpServlet {
             }
             url.loc = entry.isCollection()
                     ? URLTool.getNgCollectionUrl(entry.getNodeId())
-                    : URLHelper.getNgRenderNodeUrl(entry.getNodeId(), null);
+                    : URLHelper.getNgRenderNodeUrl(entry.getNodeId(), null, true);
             // only nodes with their own binary have a download url, links (e.g. to a video on another site) have none
             // and would be an incomplete video entry
             if ("file-video".equals(entry.getMediatype()) && entry.isContent()) {
@@ -336,7 +336,7 @@ public class SitemapServlet extends SpringHttpServlet {
                 url.loc=URLTool.getNgCollectionUrl(ref.getNodeId());
             }
             else {
-                url.loc = URLHelper.getNgRenderNodeUrl(ref.getNodeId(), null);
+                url.loc = URLHelper.getNgRenderNodeUrl(ref.getNodeId(), null, true);
             }
             String mimetype=nodeService.getContentMimetype(ref.getStoreProtocol(),ref.getStoreId(),ref.getNodeId());
             if(MimeTypesV2.getTypeFromMimetype(mimetype).equals("file-video")){
