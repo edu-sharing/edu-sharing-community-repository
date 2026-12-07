@@ -8,6 +8,7 @@ import org.alfresco.service.cmr.repository.StoreRef;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.log4j.Logger;
+import org.edu_sharing.alfresco.lightbend.LightbendConfigLoader;
 import org.edu_sharing.alfresco.service.config.model.Config;
 import org.edu_sharing.repository.client.tools.CCConstants;
 import org.edu_sharing.repository.server.tools.ApplicationInfo;
@@ -27,6 +28,7 @@ import java.io.IOException;
 import java.io.UnsupportedEncodingException;
 import java.net.URL;
 import java.net.URLEncoder;
+import java.util.List;
 import java.util.Map;
 
 public class NgServlet extends SpringHttpServlet {
@@ -131,7 +133,11 @@ public class NgServlet extends SpringHttpServlet {
 			Config config = ConfigServiceFactory.getCurrentConfig(req);
 			Map<String, String> texts = StaticSeoHead.getTexts(config.language,
 					StaticSeoHead.getLanguage(req.getHeader("Accept-Language")));
-			return StaticSeoHead.enrich(html, page, texts, getSeoBaseUrl(req));
+			// the image is configured with the static page, the list of the current context replaces the global one
+			List<? extends com.typesafe.config.Config> pages = StaticSeoHead.getStaticPages(LightbendConfigLoader.get(),
+					ConfigServiceFactory.getCurrentContextId(req));
+			StaticSeoHead.Image image = StaticSeoHead.withSize(StaticSeoHead.getImage(pages, page), req.getServletContext()::getRealPath);
+			return StaticSeoHead.enrich(html, page, texts, getSeoBaseUrl(req), image);
 		} catch (Throwable t) {
 			logger.warn("Could not add static SEO data: " + t.getMessage());
 			return html;

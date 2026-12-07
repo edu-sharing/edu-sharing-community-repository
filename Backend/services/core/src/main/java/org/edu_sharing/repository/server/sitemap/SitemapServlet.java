@@ -28,11 +28,13 @@ import org.edu_sharing.metadataset.v2.MetadataSet;
 import org.edu_sharing.repository.client.tools.CCConstants;
 import org.edu_sharing.repository.server.MCAlfrescoAPIClient;
 import org.edu_sharing.repository.server.SearchResultNodeRef;
+import org.edu_sharing.repository.server.StaticSeoHead;
 import org.edu_sharing.repository.server.sitemap.xml.Sitemapindex;
 import org.edu_sharing.repository.server.sitemap.xml.Urlset;
 import org.edu_sharing.repository.server.tools.ApplicationInfoList;
 import org.edu_sharing.repository.server.tools.URLTool;
 import org.edu_sharing.repository.tools.URLHelper;
+import org.edu_sharing.service.config.ConfigServiceFactory;
 import org.edu_sharing.service.mime.MimeTypesV2;
 import org.edu_sharing.service.nodeservice.NodeService;
 import org.edu_sharing.service.nodeservice.NodeServiceFactory;
@@ -56,7 +58,6 @@ public class SitemapServlet extends SpringHttpServlet {
     private static final int NODES_PER_MAP = 500;
     private static final int DEFAULT_PAGE_SIZE = 5000;
     private static final String CONFIG_PAGE_SIZE = "angular.sitemap.pageSize";
-    private static final String CONFIG_STATIC_PAGES = "angular.sitemap.staticPages";
     private static final String CONFIG_TYPES = "angular.sitemap.types";
     private static final List<String> ALL_TYPES = List.of("io", "collection");
     private static final String TYPE_STATIC = "static";
@@ -70,7 +71,7 @@ public class SitemapServlet extends SpringHttpServlet {
             String after = req.getParameter("after");
             String type = req.getParameter("type");
             if (TYPE_STATIC.equals(type)) {
-                toXml(getStaticPages(), resp);
+                toXml(getStaticPages(req), resp);
                 return;
             }
             if (type != null && !getEnabledTypes().contains(type)) {
@@ -148,18 +149,18 @@ public class SitemapServlet extends SpringHttpServlet {
         }
     }
 
-    private boolean hasStaticPages() {
-        Config config = lightbendConfigLoader.getConfig();
-        return config.hasPath(CONFIG_STATIC_PAGES) && !config.getConfigList(CONFIG_STATIC_PAGES).isEmpty();
+    /**
+     * the static pages of the current context (repository.context.<id>.angular.sitemap.staticPages) or the global ones
+     */
+    private List<? extends Config> getStaticPageConfigs(HttpServletRequest req) {
+        return StaticSeoHead.getStaticPages(lightbendConfigLoader.getConfig(), ConfigServiceFactory.getCurrentContextId(req));
     }
 
     /**
      * the sitemap of the entry pages that are not nodes (e.g. the start page and the search), from the config
      */
-    private Urlset getStaticPages() {
-        Config config = lightbendConfigLoader.getConfig();
-        List<? extends Config> pages = config.hasPath(CONFIG_STATIC_PAGES) ? config.getConfigList(CONFIG_STATIC_PAGES) : List.of();
-        return buildStaticUrlset(pages, URLHelper.getBaseUrl(true));
+    private Urlset getStaticPages(HttpServletRequest req) {
+        return buildStaticUrlset(getStaticPageConfigs(req), URLHelper.getBaseUrl(true));
     }
 
     static Urlset buildStaticUrlset(List<? extends Config> pages, String baseUrl) {
@@ -185,13 +186,19 @@ public class SitemapServlet extends SpringHttpServlet {
                     log.warn("Ignoring changefreq '{}' of the static sitemap page '{}', allowed are {}", changefreq, path, CHANGE_FREQUENCIES);
                 }
             }
+            StaticSeoHead.Image image = StaticSeoHead.readImage(page);
+            if (image != null) {
+                Urlset.Url.Image sitemapImage = new Urlset.Url.Image();
+                sitemapImage.loc = StaticSeoHead.getAbsoluteUrl(image.url(), base);
+                url.image.add(sitemapImage);
+            }
             set.url.add(url);
         }
         return set;
     }
 
     private void addStaticSitemap(Sitemapindex index, HttpServletRequest request) {
-        if (hasStaticPages()) {
+        if (!getStaticPageConfigs(request).isEmpty()) {
             Sitemapindex.Sitemap map = new Sitemapindex.Sitemap();
             map.loc = request.getRequestURL() + "?type=" + TYPE_STATIC;
             index.sitemap.add(map);
