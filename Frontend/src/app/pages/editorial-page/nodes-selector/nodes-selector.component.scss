@@ -158,7 +158,8 @@
     align-items: center;
     gap: 6px;
     width: 100%;
-    padding: 0 8px 0 36px;
+    // badge column of a top-level tree node: row padding 8px + toggle 28px + gap 8px
+    padding: 0 8px 0 44px;
     border: none;
     background: transparent;
     color: vars.$textMain;
