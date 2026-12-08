@@ -530,7 +530,8 @@ export class NodeEntriesTreeComponent<T extends NodeEntriesDataType>
             }
         }
         this.treeInitialized.set(true);
-        this.changeDetectorRef.detectChanges();
+        // may run while the view is still being created, so the check is only scheduled
+        this.changeDetectorRef.markForCheck();
     }
 
     /**
