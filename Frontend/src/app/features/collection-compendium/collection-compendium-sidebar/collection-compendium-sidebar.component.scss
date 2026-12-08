@@ -26,12 +26,29 @@ mat-tab-group {
     flex-direction: column;
     gap: 12px;
     padding: 16px 20px;
-    &.text-tab {
-        box-sizing: border-box;
-        height: 100%;
+}
+
+// the text tab fills the tab body: its content takes the height above the footer
+.text-tab {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    > .tab-content {
+        flex: 1 1 auto;
         > :not(.markdown-preview, .text-editor) {
             flex-shrink: 0;
         }
+    }
+}
+
+.footer-buttons {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    // saving stays at the right edge, also without a secondary action beside it
+    .save-button {
+        margin-left: auto;
     }
 }
 
@@ -52,23 +69,21 @@ mat-tab-group {
 
 .speaking {
     display: flex;
+    align-items: center;
+    gap: 16px;
+    padding-bottom: 8px;
+}
+
+.speaking-text {
+    flex: 1 1 auto;
+    display: flex;
     flex-direction: column;
     gap: 4px;
 }
 
-// the label on the left, the switch at the right edge of the panel
-.speaking-toggle {
-    ::ng-deep .mdc-form-field {
-        display: flex;
-        justify-content: space-between;
-        width: 100%;
-    }
-    ::ng-deep label {
-        margin-left: 0;
-        margin-right: auto;
-        font-weight: bold;
-        padding-left: 0;
-    }
+.speaking-label {
+    font-weight: bold;
+    color: var(--textMain);
 }
 
 .speaking-hint {
@@ -94,13 +109,15 @@ mat-tab-group {
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    mat-button-toggle-group {
-        flex-shrink: 0;
+    // generation is a tool on the text, so it sits at the right of editing
+    .ai-button {
+        margin-left: auto;
     }
 }
 
+// the status takes a row of its own, editing and generation follow below it
 .text-status {
-    flex: 1 1 auto;
+    flex: 1 1 100%;
     display: inline-flex;
     flex-wrap: wrap;
     align-items: center;

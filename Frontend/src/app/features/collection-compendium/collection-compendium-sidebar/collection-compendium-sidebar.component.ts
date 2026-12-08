@@ -13,7 +13,6 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
-import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
@@ -22,12 +21,17 @@ import { MatTabsModule } from '@angular/material/tabs';
 import '@github/markdown-toolbar-element';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Node, SuggestionResponseDto } from 'ngx-edu-sharing-api';
+import { firstValueFrom } from 'rxjs';
 import { EduSharingUiCommonModule, LocalEventsService } from 'ngx-edu-sharing-ui';
 import { RestConstants } from '../../../core-module/rest/rest-constants';
 import { Toast } from '../../../services/toast';
 import { DialogsService } from '../../dialogs/dialogs.service';
 import { Closable } from '../../dialogs/card-dialog/card-dialog-config';
-import { DELETE_OR_CANCEL } from '../../dialogs/dialog-modules/generic-dialog/generic-dialog-data';
+import {
+    DELETE_OR_CANCEL,
+    GenericDialogButton,
+} from '../../dialogs/dialog-modules/generic-dialog/generic-dialog-data';
+import { SidebarStickyFooterComponent } from '../../editorial-sidebar/sidebar-sticky-footer/sidebar-sticky-footer.component';
 import { MarkdownPipe } from '../../topic-page/shared/pipes/markdown.pipe';
 import {
     CollectionCompendiumService,
@@ -47,6 +51,13 @@ let nextTextareaId = 0;
 /** tab of the text, the tab of the question/answer pairs follows it */
 const TAB_TEXT = 0;
 const TAB_QA = 1;
+
+/** the buttons of the dialog that confirms switching the speaking collection off */
+const TURN_OFF = 'EDITORIAL.COMPENDIUM.TURN_OFF';
+const TURN_OFF_OR_CANCEL: GenericDialogButton<typeof TURN_OFF | 'CANCEL'>[] = [
+    { label: 'CANCEL', config: { color: 'standard' } },
+    { label: TURN_OFF, config: { color: 'danger' } },
+];
 
 /** what the sidebar offers until the capabilities of the repository are known */
 const NO_CAPABILITIES: CompendiumCapabilities = { ai: false, qa: false };
@@ -68,13 +79,13 @@ const NO_CAPABILITIES: CompendiumCapabilities = { ai: false, qa: false };
         FormsModule,
         MarkdownPipe,
         MatButtonModule,
-        MatButtonToggleModule,
         MatFormFieldModule,
         MatInputModule,
         MatSelectModule,
         MatSlideToggleModule,
         MatTabsModule,
         NgTemplateOutlet,
+        SidebarStickyFooterComponent,
         TextFieldModule,
         TranslatePipe,
     ],
@@ -94,8 +105,13 @@ export class CollectionCompendiumSidebarComponent {
     protected readonly PAIR_COUNTS = [2, 5, 10, 15, 20];
     /** id of the text field, which the markdown toolbar refers to */
     protected readonly textareaId = `collection-compendium-text-${nextTextareaId}`;
+    /** id of the button that opens the editor, which takes the focus back once it closes */
+    protected readonly editButtonId = `collection-compendium-edit-${nextTextareaId}`;
     /** id of the hint that explains the state of the switch */
-    protected readonly speakingHintId = `collection-compendium-speaking-${nextTextareaId++}`;
+    protected readonly speakingHintId = `collection-compendium-speaking-hint-${nextTextareaId}`;
+    /** ids of the switch and its label, the switch names its button after its own id */
+    protected readonly speakingLabelId = `collection-compendium-speaking-label-${nextTextareaId}`;
+    protected readonly speakingToggleId = `collection-compendium-speaking-${nextTextareaId++}`;
 
     protected readonly tab = signal(TAB_TEXT);
     protected readonly loading = signal(true);
@@ -110,6 +126,7 @@ export class CollectionCompendiumSidebarComponent {
     protected readonly text = signal('');
     /** a generated text that was neither saved nor discarded yet */
     protected readonly suggestion = signal<SuggestionResponseDto | null>(null);
+    /** the text is read in the preview and changed in the editor, which is opened on demand */
     protected readonly textMode = signal<'edit' | 'preview'>('preview');
     protected readonly generatingText = signal(false);
     protected readonly savingText = signal(false);
@@ -118,12 +135,14 @@ export class CollectionCompendiumSidebarComponent {
         const suggestion = this.suggestion();
         return !!suggestion && this.text() === (suggestion.value as string);
     });
+    /** whether the text and the pairs are being deleted, as the switch was turned off */
+    protected readonly turningOff = signal(false);
     /** whether the editor is open for a text written by hand, before there is any text */
     protected readonly writing = signal(false);
     protected readonly canSaveText = computed(
         () =>
-            // an empty text is only saved to remove a stored one
-            (!!this.text().trim() || !!this.savedText()) &&
+            // the text is removed by switching the speaking collection off
+            !!this.text().trim() &&
             !this.generatingText() &&
             !this.savingText() &&
             (this.text() !== this.savedText() || !!this.suggestion()),
@@ -166,34 +185,104 @@ export class CollectionCompendiumSidebarComponent {
     }
 
     /**
-     * Switching on generates a first text if the collection has none; switching off discards a
-     * suggested text that was never saved. A saved text keeps the switch on.
+     * Switching on generates a first text if the collection has none. Switching off discards a
+     * suggested text that was never saved; a saved text and the pairs are deleted once the user
+     * confirmed it.
      */
     protected async toggleSpeaking(change: MatSlideToggleChange): Promise<void> {
         if (change.checked) {
             if (!this.savedText() && !this.suggestion()) {
                 await this.generateText();
             }
-        } else if (this.suggestion() && !this.savedText()) {
+        } else if (this.savedText()) {
+            if (await this.confirmTurnOff()) {
+                await this.turnOff();
+            }
+        } else if (this.suggestion()) {
             await this.discardSuggestion();
         }
         // the switch shows whether the collection speaks, whatever the action came to
         change.source.checked = this.speaking();
     }
 
+    private async confirmTurnOff(): Promise<boolean> {
+        // only the pairs the user may manage are deleted along with the text
+        const pairs = this.capabilities().qa ? this.qaEntries().filter((e) => e.id).length : 0;
+        const dialog = await this.dialogs.openGenericDialog({
+            title: 'EDITORIAL.COMPENDIUM.TURN_OFF_TITLE',
+            message: pairs
+                ? 'EDITORIAL.COMPENDIUM.TURN_OFF_MESSAGE'
+                : 'EDITORIAL.COMPENDIUM.TURN_OFF_MESSAGE_TEXT_ONLY',
+            messageParameters: { count: String(pairs) },
+            buttons: TURN_OFF_OR_CANCEL,
+            closable: Closable.Casual,
+        });
+        return (await firstValueFrom(dialog.afterClosed())) === TURN_OFF;
+    }
+
+    /** Deletes the text, a pending suggestion and the pairs of the collection. */
+    private async turnOff(): Promise<void> {
+        const collection = this.loadedCollection();
+        if (!collection) {
+            return;
+        }
+        this.turningOff.set(true);
+        try {
+            const suggestion = this.suggestion();
+            if (suggestion) {
+                await this.compendiumService.setSuggestionStatus(
+                    collection,
+                    suggestion,
+                    'DECLINED',
+                );
+                this.suggestion.set(null);
+            }
+            if (this.capabilities().qa && this.qaEntries().some((entry) => entry.id)) {
+                await this.compendiumService.deleteAllQaEntries(collection);
+                this.qaEntries.set([]);
+            }
+            const updated = await this.compendiumService.saveText(collection, '');
+            this.loadedCollection.set(updated);
+            this.savedText.set('');
+            this.text.set('');
+            this.writing.set(false);
+            this.localEvents.nodesChanged.emit([updated]);
+            this.toast.toast('EDITORIAL.COMPENDIUM.TURNED_OFF');
+        } catch (e) {
+            this.toast.error(e);
+        } finally {
+            this.turningOff.set(false);
+        }
+    }
+
     /** Opens the editor for a text written by hand, which takes the place of the button. */
     protected startWriting(): void {
         this.writing.set(true);
-        this.textMode.set('edit');
-        afterNextRender(() => document.getElementById(this.textareaId)?.focus(), {
-            injector: this.injector,
-        });
+        this.startEditing();
     }
 
-    /** Closes the editor of a text written by hand that was never saved. */
-    protected cancelWriting(): void {
+    /** Opens the editor in place of the preview. */
+    protected startEditing(): void {
+        this.textMode.set('edit');
+        this.focusAfterRender(this.textareaId);
+    }
+
+    /**
+     * Closes the editor and drops its changes: the preview shows the pending suggestion or the
+     * stored text again.
+     */
+    protected cancelEditing(): void {
         this.writing.set(false);
-        this.text.set(this.savedText());
+        this.text.set((this.suggestion()?.value as string) ?? this.savedText());
+        this.textMode.set('preview');
+        this.focusAfterRender(this.editButtonId);
+    }
+
+    /** Moves the focus to an element that is only rendered with the next change detection. */
+    private focusAfterRender(id: string): void {
+        afterNextRender(() => document.getElementById(id)?.focus(), {
+            injector: this.injector,
+        });
     }
 
     protected isUnreviewed(entry: EditableQaEntry): boolean {
@@ -248,6 +337,8 @@ export class CollectionCompendiumSidebarComponent {
             this.loadedCollection.set(updated);
             this.savedText.set(this.text());
             this.writing.set(false);
+            this.textMode.set('preview');
+            this.focusAfterRender(this.editButtonId);
             this.localEvents.nodesChanged.emit([updated]);
             this.toast.toast('EDITORIAL.COMPENDIUM.TEXT_SAVED');
         } catch (e) {

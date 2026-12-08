@@ -221,10 +221,10 @@ class CollectionCompendiumServiceMock implements Partial<CollectionCompendiumSer
     }
 }
 
-/** confirms every dialog, so deleting all pairs can be tried out */
+/** confirms every dialog with its last button, so deleting can be tried out */
 class DialogsServiceMock {
-    async openGenericDialog() {
-        return { afterClosed: () => of('YES_DELETE') };
+    async openGenericDialog(config: { buttons: { label: string }[] }) {
+        return { afterClosed: () => of(config.buttons[config.buttons.length - 1].label) };
     }
 }
 
