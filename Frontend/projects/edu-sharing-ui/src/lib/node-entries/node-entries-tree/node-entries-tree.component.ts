@@ -1,3 +1,4 @@
+import { CdkDragMove, CdkDragStart } from '@angular/cdk/drag-drop';
 import { FlatTreeControl } from '@angular/cdk/tree';
 import {
     AfterViewInit,
@@ -14,20 +15,23 @@ import {
 } from '@angular/core';
 import { MatMenuTrigger } from '@angular/material/menu';
 import { Node, RestConstants } from 'ngx-edu-sharing-api';
-import { combineLatest, Subject } from 'rxjs';
-import { debounceTime, startWith, takeUntil } from 'rxjs/operators';
+import { combineLatest, fromEvent, Subject } from 'rxjs';
+import { debounceTime, startWith, take, takeUntil } from 'rxjs/operators';
 import { DropdownComponent } from '../../dropdown/dropdown.component';
 import { NodeEntriesService } from '../../services/node-entries.service';
 import { NodeHelperService } from '../../services/node-helper.service';
+import { ACTIVE_DROP_TARGET_ACCEPT_CLASS } from '../../directives/drag-nodes/nodes-drop-target.directive';
 import { NodesDragDropService } from '../../services/nodes-drag-drop.service';
 import { UIService } from '../../services/ui.service';
 import { TranslationsService } from '../../translations/translations.service';
 import { CanDrop, DragData } from '../../types/drag-drop';
 import { Target } from '../../types/option-item';
-import { ClickSource, NodeEntriesDisplayType } from '../entries-model';
+import { ClickSource, DropPosition, NodeEntriesDisplayType } from '../entries-model';
+import { resolveDropPosition } from './drop-position';
 import { DynamicDataSource } from './dynamic-data-source';
 import { DynamicFlatNode } from './dynamic-flat-node';
 import { TreeNodeService } from './tree-node.service';
+import { NodeEntriesTemplatesService } from '../node-entries-templates.service';
 import { NodeEntriesDataType } from '../data-type';
 
 @Component({
@@ -48,6 +52,7 @@ export class NodeEntriesTreeComponent<T extends NodeEntriesDataType>
     private nodesDragDropService = inject(NodesDragDropService);
     private translations = inject(TranslationsService);
     private treeNodeService = inject(TreeNodeService);
+    templatesService = inject(NodeEntriesTemplatesService, { optional: true });
 
     readonly NodeEntriesDisplayType = NodeEntriesDisplayType;
     readonly Target = Target;
@@ -62,6 +67,11 @@ export class NodeEntriesTreeComponent<T extends NodeEntriesDataType>
     dropdownTop: number;
 
     isDragging = false;
+    /** the row a drag currently hovers and where the dragged nodes would go */
+    readonly dropIndicator: WritableSignal<{ targetId: string; position: DropPosition } | null> =
+        signal(null, {
+            equal: (a, b) => a?.targetId === b?.targetId && a?.position === b?.position,
+        });
 
     private destroyed = new Subject<void>();
 
@@ -99,6 +109,12 @@ export class NodeEntriesTreeComponent<T extends NodeEntriesDataType>
                 this.isLoading = isLoading !== false;
                 if (!isLoading && data?.length && !this.treeInitialized()) {
                     await this.initializeTree();
+                } else if (
+                    !isLoading &&
+                    this.treeInitialized() &&
+                    this.entriesService.treeConfig?.draftData
+                ) {
+                    await this.applyData();
                 }
             });
         // listening to tree-node service node changes
@@ -323,10 +339,53 @@ export class NodeEntriesTreeComponent<T extends NodeEntriesDataType>
     };
 
     async drop(dragData: DragData<Node>): Promise<void> {
+        const indicator = this.dropIndicator();
         this.entriesService.dragDrop?.dropped?.(dragData.target, {
             element: dragData.draggedNodes,
             mode: dragData.action,
+            ...(indicator?.targetId === dragData.target.ref.id
+                ? { position: indicator.position }
+                : {}),
         });
+    }
+
+    /** Whether rows are dragged by a handle, which is shown only while dragging is allowed. */
+    hasDragHandle(): boolean {
+        return !!(
+            this.entriesService.dragDrop?.dragAllowed && this.entriesService.dragDrop?.dragHandle
+        );
+    }
+
+    /**
+     * Whether a row with children, or the handle of any row, can be dragged; roots only in trees
+     * with drop positions, which can reorder them.
+     */
+    canDrag(flatNode: DynamicFlatNode): boolean {
+        const dragDrop = this.entriesService.dragDrop;
+        return !!dragDrop?.dragAllowed && (flatNode.level > 0 || !!dragDrop.dropPositions);
+    }
+
+    /** `drop-before`, `drop-after` or `drop-inside` while a drag hovers the row, else none. */
+    dropClassOf(flatNode: DynamicFlatNode): string | null {
+        const indicator = this.dropIndicator();
+        return indicator?.targetId === flatNode.item.ref.id ? `drop-${indicator.position}` : null;
+    }
+
+    private updateDropIndicator(event: CdkDragMove): void {
+        if (!this.isDragging) {
+            return;
+        }
+        // the nodes are dropped on the row that accepts them as hovered drop target; the pointer
+        // position is rounded to whole pixels, so it only decides where on that row
+        const row: HTMLElement | null = this.elementRef.nativeElement.querySelector(
+            `[data-node-id].${ACTIVE_DROP_TARGET_ACCEPT_CLASS}`,
+        );
+        if (!row) {
+            this.dropIndicator.set(null);
+            return;
+        }
+        const position = resolveDropPosition(row.getBoundingClientRect(), event.pointerPosition.y);
+        this.dropIndicator.set({ targetId: row.dataset.nodeId, position });
     }
 
     /**
@@ -359,7 +418,22 @@ export class NodeEntriesTreeComponent<T extends NodeEntriesDataType>
         }
     }
 
-    onDragStarted(node: T) {
+    onDragStarted(node: T, event: CdkDragStart): void {
+        // move events run change detection for each pointer move, so only trees that show drop
+        // positions listen to them; scrolling, e.g. auto-scroll at an edge, moves rows under the
+        // pointer as well, so the indicator follows both, like the drop target
+        if (this.entriesService.dragDrop?.dropPositions) {
+            combineLatest([
+                event.source.moved,
+                fromEvent(document, 'scroll', { capture: true }).pipe(startWith(null)),
+            ])
+                .pipe(takeUntil(event.source.ended), takeUntil(this.destroyed))
+                .subscribe(([moved]) => this.updateDropIndicator(moved));
+            // the nodes are dropped only after the drag has ended, so the indicator lasts until then
+            event.source.dropped
+                .pipe(take(1), takeUntil(this.destroyed))
+                .subscribe(() => this.dropIndicator.set(null));
+        }
         if (
             this.entriesService.treeConfig?.selectOnDrag !== false &&
             !this.entriesService.selection.isSelected(node)
@@ -450,6 +524,39 @@ export class NodeEntriesTreeComponent<T extends NodeEntriesDataType>
             }
         }
         this.treeInitialized.set(true);
+        this.changeDetectorRef.detectChanges();
+    }
+
+    /**
+     * Takes the draft tree from the data source again. A row that keeps its level and whether it
+     * has children keeps its flat node, so it is neither rendered again nor collapsed.
+     */
+    private async applyData(): Promise<void> {
+        const previous = new Map(this.dataSource.data.map((node) => [node.item.ref.id, node]));
+        this.treeNodeService.resetData();
+        await this.treeNodeService.initializeTreeData(
+            this.entriesService.dataSource.getData() as Node[],
+        );
+        const dataMap = this.treeNodeService.getDataMap();
+        const rendered: DynamicFlatNode[] = [];
+        const add = (node: Partial<Node>, level: number) => {
+            const expandable = this.treeNodeService.isExpandable(node);
+            const kept = previous.get(node.ref.id);
+            // the tree picks the template of a row, with or without toggle, only when creating it
+            const flatNode =
+                kept?.level === level && kept.expandable === expandable
+                    ? kept
+                    : new DynamicFlatNode(node, level, expandable);
+            flatNode.item = node;
+            rendered.push(flatNode);
+            if (expandable && this.treeControl.isExpanded(flatNode)) {
+                dataMap.get(node.ref.id)?.forEach((child) => add(child, level + 1));
+            }
+        };
+        this.treeNodeService.getCurrentData().forEach((root) => add(root.item, 0));
+        this.treeNodeService.setCurrentData(rendered);
+        this.dataSource.data = rendered;
+        this.changeDetectorRef.detectChanges();
     }
 
     /**

@@ -36,7 +36,7 @@ import {
     DummyUser,
     mdsStorybookProviders,
 } from 'src/app/features/mds/mds-editor/storybook-utils';
-import { InteractionType, NodeEntriesDisplayType } from './entries-model';
+import { DropSource, InteractionType, NodeEntriesDisplayType, TreeConfig } from './entries-model';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 
 /** `count` distinct copies of `DummyNode`, numbered starting at `offset`. */
@@ -409,4 +409,98 @@ export const EntriesHorizontalGridScrollFullyLoaded: Story = {
         await expectItemCount(canvas, LOAD_MORE_PAGE_SIZE);
         await expect(queryLoadMoreButton(canvasElement)).toBeNull();
     },
+};
+
+/** A collection that exists in the data source only, below the given parent. */
+const localCollection = (id: string, title: string, parentId?: string): Node =>
+    ({
+        ref: { id, repo: 'local', archived: false },
+        parent: parentId ? { id: parentId, repo: 'local' } : undefined,
+        title,
+        name: title,
+        type: 'ccm:map',
+        mediatype: 'collection',
+        aspects: ['ccm:collection'],
+        collection: {},
+        icon: { fontGlyphId: 'layers' },
+        properties: { 'cm:title': [title] },
+    } as unknown as Node);
+
+const localTree = (): Node[] => [
+    localCollection('root', 'Mathematik'),
+    localCollection('numbers', 'Rationale Zahlen', 'root'),
+    localCollection('number-line', 'Zahlenstrahl und Ordnung', 'numbers'),
+    localCollection('fractions', 'Brüche und Dezimalzahlen', 'numbers'),
+    localCollection('powers', 'Potenzen und Wurzeln', 'root'),
+    localCollection('terms', 'Terme und Variablen', 'root'),
+];
+
+const localTreeDataSource = new NodeDataSource<Node>(localTree());
+
+/**
+ * Moves the dragged nodes in the flat list of the local tree: inside the target as its last
+ * child, or next to it below the same parent.
+ */
+function moveInLocalTree(target: Node, source: DropSource<Node>): void {
+    let nodes = localTreeDataSource.getData();
+    for (const dragged of source.element) {
+        const node = nodes.find((n) => n.ref.id === dragged.ref.id);
+        nodes = nodes.filter((n) => n !== node);
+        const position = source.position ?? 'inside';
+        node.parent = position === 'inside' ? { ...target.ref } : target.parent;
+        const targetIndex = nodes.findIndex((n) => n.ref.id === target.ref.id);
+        const index =
+            position === 'before'
+                ? targetIndex
+                : position === 'after'
+                ? targetIndex + 1
+                : nodes.length;
+        nodes.splice(index, 0, node);
+    }
+    localTreeDataSource.setData(nodes);
+}
+
+/**
+ * A draft tree that its data source holds completely, with form fields in its rows: rows are
+ * dragged by their handle, and a drop goes before, after or inside the hovered row.
+ */
+export const EntriesTreeLocalEditable: Story = {
+    args: {
+        displayType: NodeEntriesDisplayType.Tree,
+        dataSource: localTreeDataSource as any,
+        checkbox: false,
+    },
+    beforeEach: () => localTreeDataSource.setData(localTree()),
+    render: (args) => ({
+        props: {
+            ...args,
+            treeConfig: {
+                draftData: true,
+                emitClicks: true,
+                selectOnDrag: false,
+                hasNoOptions: () => true,
+            } as TreeConfig,
+            dragDrop: {
+                dragAllowed: true,
+                dropPositions: true,
+                dragHandle: true,
+                dropAllowed: () => ({ accept: true }),
+                dropped: (target: Node, source: DropSource<Node>) =>
+                    moveInLocalTree(target, source),
+            },
+        },
+        template: `
+<es-node-entries-wrapper
+  [displayType]="displayType"
+  [dataSource]="dataSource"
+  [checkbox]="checkbox"
+  [dragDrop]="dragDrop"
+  [treeConfig]="treeConfig"
+>
+  <ng-template #treeNodeContent let-node>
+    <input [attr.aria-label]="'Titel von ' + node.title" [value]="node.title" />
+  </ng-template>
+</es-node-entries-wrapper>
+`,
+    }),
 };

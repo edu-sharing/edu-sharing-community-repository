@@ -1,4 +1,5 @@
 import { Injectable, TemplateRef } from '@angular/core';
+import { TreeNodeContentContext } from './entries-model';
 
 @Injectable()
 export class NodeEntriesTemplatesService {
@@ -35,6 +36,10 @@ export class NodeEntriesTemplatesService {
      * custom container for showing an own card layout
      */
     customCard: TemplateRef<any>;
+    /**
+     * content of each tree row in place of its title, after the node type badge
+     */
+    treeNodeContent: TemplateRef<TreeNodeContentContext>;
 
     constructor() {}
 }

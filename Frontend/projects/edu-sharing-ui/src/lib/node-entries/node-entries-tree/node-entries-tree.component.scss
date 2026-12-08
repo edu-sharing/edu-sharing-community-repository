@@ -37,6 +37,32 @@ mat-tree-node {
     &.selected-when-dragging {
         opacity: 0.5;
     }
+
+    // where a drag would put the dragged nodes: a line above or below the row replaces the
+    // dashed outline of a drop target, which stays for a drop into the row
+    &.drop-before::after,
+    &.drop-after::after {
+        outline: none;
+    }
+
+    &.drop-before {
+        box-shadow: inset 0 3px 0 0 var(--colorStatusPositive);
+    }
+
+    &.drop-after {
+        box-shadow: inset 0 -3px 0 0 var(--colorStatusPositive);
+    }
+}
+
+.drag-handle {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    cursor: grab;
+
+    &.drag-handle-hidden {
+        visibility: hidden;
+    }
 }
 
 .load-more-container {
@@ -196,6 +222,11 @@ mat-tree-node {
         // take up remaining space
         flex: 1;
         // allow shrinking
+        min-width: 0;
+    }
+
+    .node-content {
+        flex: 1;
         min-width: 0;
     }
 

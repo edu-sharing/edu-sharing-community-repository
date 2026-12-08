@@ -13,7 +13,7 @@ import { takeUntil } from 'rxjs/operators';
 import { CanDrop, DragData, DropTargetState } from '../../types/drag-drop';
 import { NodesDragDropService } from '../../services/nodes-drag-drop.service';
 
-const ACTIVE_DROP_TARGET_ACCEPT_CLASS = 'es-nodes-active-drop-target-accept';
+export const ACTIVE_DROP_TARGET_ACCEPT_CLASS = 'es-nodes-active-drop-target-accept';
 const ACTIVE_DROP_TARGET_DENY_CLASS = 'es-nodes-active-drop-target-deny';
 
 @Directive({

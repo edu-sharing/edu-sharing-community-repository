@@ -30,6 +30,7 @@
       matRipple
       [matRippleDisabled]="
         node.level === 0 ||
+        hasDragHandle() ||
         (selectionMode() === 'source' && !isValidSource(node)) ||
         (selectionMode() === 'target' && !isValidInsertTarget(node))
       "
@@ -37,8 +38,10 @@
       esNodesDrag
       [cdkDragData]="getDragData(node.item)"
       [cdkDragDisabled]="!entriesService.dragDrop?.dragAllowed"
-      (cdkDragStarted)="onDragStarted(node.item)"
+      (cdkDragStarted)="onDragStarted(node.item, $event)"
       (cdkDragEnded)="onDragEnded()"
+      [attr.data-node-id]="node.item.ref.id"
+      [class]="dropClassOf(node)"
       [esNodesDropTarget]="node.item"
       [canDropNodes]="canDrop"
       (nodeDropped)="drop($event)"
@@ -54,6 +57,9 @@
       ></es-drag-preview>
       }
       <div class="child-tree-node-container">
+        <ng-container
+          *ngTemplateOutlet="dragHandleTemplate; context: { node: node }"
+        ></ng-container>
         <ng-container *ngTemplateOutlet="checkboxTemplate; context: { node: node }"></ng-container>
         <div
           class="tree-node-indent"
@@ -96,15 +102,18 @@
       matRipple
       [matRippleDisabled]="
         node.level === 0 ||
+        hasDragHandle() ||
         (selectionMode() === 'source' && !isValidSource(node)) ||
         (selectionMode() === 'target' && !isValidInsertTarget(node))
       "
       cdkDrag
       esNodesDrag
       [cdkDragData]="getDragData(node.item)"
-      [cdkDragDisabled]="!entriesService.dragDrop?.dragAllowed || node.level === 0"
-      (cdkDragStarted)="onDragStarted(node.item)"
+      [cdkDragDisabled]="!canDrag(node)"
+      (cdkDragStarted)="onDragStarted(node.item, $event)"
       (cdkDragEnded)="onDragEnded()"
+      [attr.data-node-id]="node.item.ref.id"
+      [class]="dropClassOf(node)"
       [esNodesDropTarget]="node.item"
       [canDropNodes]="canDrop"
       (nodeDropped)="drop($event)"
@@ -120,6 +129,9 @@
       ></es-drag-preview>
       }
       <div class="parent-tree-node-container">
+        <ng-container
+          *ngTemplateOutlet="dragHandleTemplate; context: { node: node }"
+        ></ng-container>
         <ng-container *ngTemplateOutlet="checkboxTemplate; context: { node: node }"></ng-container>
         <div
           class="tree-node-indent"
@@ -191,6 +203,20 @@
   }
 </ng-template>
 
+<!-- handle that rows are dragged by, leaving the row free for its content; rows that cannot be dragged keep its space -->
+<ng-template #dragHandleTemplate let-flatNode="node">
+  @if (hasDragHandle()) {
+  <span
+    class="drag-handle"
+    [class.drag-handle-hidden]="!canDrag(flatNode)"
+    cdkDragHandle
+    aria-hidden="true"
+  >
+    <i esIcon="drag_handle"></i>
+  </span>
+  }
+</ng-template>
+
 <ng-template #nodeInformation let-flatNode="node">
   <div
     class="node-information"
@@ -221,6 +247,17 @@
   >
     <div class="general-information container">
       <es-node-type-badge [node]="flatNode.item" [collectionIcons]="false"></es-node-type-badge>
+      @if (templatesService?.treeNodeContent; as nodeContent) {
+      <!-- key presses in fields of the content are not tree navigation -->
+      <div class="node-content" (keydown)="$event.stopPropagation()">
+        <ng-container
+          *ngTemplateOutlet="
+            nodeContent;
+            context: { $implicit: flatNode.item, level: flatNode.level }
+          "
+        ></ng-container>
+      </div>
+      } @else {
       <span
         class="node-title"
         [class.font-bold]="flatNode.level === 0"
@@ -237,6 +274,7 @@
           }
         </span>
       </span>
+      }
     </div>
     @if (dropdown && hasDropdownOptions() && hasOptionsFor(flatNode.item)) {
     <div class="node-options">

@@ -51,6 +51,7 @@ import {
     NodeEntriesDisplayType,
     TableConfig,
     TreeConfig,
+    TreeNodeContentContext,
 } from './entries-model';
 import { NodeDataSource } from './node-data-source';
 import { Helper } from '../util/helper';
@@ -134,6 +135,12 @@ export class NodeEntriesWrapperComponent<T extends NodeEntriesDataType>
      * custom card template for each card only for NodeEntriesDisplayType.Grid
      */
     @ContentChild('customCard') customCard: TemplateRef<any>;
+    /**
+     * content of each tree row in place of its title, only for NodeEntriesDisplayType.Tree;
+     * static, so the tree has it before its rows are first rendered
+     */
+    @ContentChild('treeNodeContent', { static: true })
+    treeNodeContentRef: TemplateRef<TreeNodeContentContext>;
     @ViewChild('nodeEntriesComponent') nodeEntriesComponentRef: NodeEntriesComponent<T>;
     @Input() dataSource: NodeDataSource<T>;
     @Input() scope: Scope;
@@ -638,6 +645,7 @@ export class NodeEntriesWrapperComponent<T extends NodeEntriesDataType>
         this.templatesService.actionArea = this.actionAreaRef;
         this.templatesService.overlay = this.overlayRef;
         this.templatesService.customCard = this.customCard;
+        this.templatesService.treeNodeContent = this.treeNodeContentRef;
     }
 
     /**

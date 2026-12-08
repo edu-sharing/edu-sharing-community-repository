@@ -64,16 +64,25 @@ export interface ListSortConfig extends Sort {
 
 export type DropTarget = Node | NodeRoot;
 
+/** where dropped nodes go relative to the target: as its sibling before or after it, or inside it */
+export type DropPosition = 'before' | 'after' | 'inside';
+
 export interface DropSource<T extends NodeEntriesDataType> {
     element: T[];
     // sourceList: ListEventInterface<T>;
     mode: DropAction;
+    /** only reported with `ListDragGropConfig.dropPositions` */
+    position?: DropPosition;
 }
 
 export interface ListDragGropConfig<T extends NodeEntriesDataType> {
     dragAllowed: boolean;
     dropAllowed?: (dragData: DragData<T>) => CanDrop;
     dropped?: (target: Node, source: DropSource<NodeEntriesDataType>) => void;
+    /** whether a drop reports `DropSource.position` (tree only for now) */
+    dropPositions?: boolean;
+    /** whether entries are dragged by a handle only, leaving the row free for its content */
+    dragHandle?: boolean;
 }
 
 export type CtrlClickBehavior = 'multiselect' | 'emit';
@@ -185,6 +194,17 @@ export type TreeConfig = {
     expandAll?: boolean;
     /** nodes that are shown in a subdued colour, e.g. because they only lead to other nodes */
     isMuted?: (node: Node) => boolean;
+    /**
+     * whether the data source holds a draft of the complete tree that does not exist on the
+     * server yet; the tree then follows each emission of the data source
+     */
+    draftData?: boolean;
+};
+
+/** context of the `treeNodeContent` template of a tree: the node of the row and its level */
+export type TreeNodeContentContext = {
+    $implicit: Node;
+    level: number;
 };
 
 export interface ListEventInterface<T extends NodeEntriesDataType> {
