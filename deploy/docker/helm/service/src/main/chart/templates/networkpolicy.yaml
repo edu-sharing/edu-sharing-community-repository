@@ -1,0 +1,9 @@
+{{- /* the library helper is only called if enabled, so charts still render with an older library */}}
+{{- if or .Values.global.cluster.networkPolicy.enabled .Values.networkPolicy.enabled }}
+{{- include "edusharing_common_lib.networkpolicy" (dict "context" . "rules" (list
+  (dict "ports" (list (ternary 6081 8081 .Values.proxy.enabled)) "from" (list "ingress"))
+  (dict "ports" (list 8080) "from" (list "clients" "self"))
+  (dict "ports" (list 5701) "from" (list "self"))
+  (dict "ports" (list 9090 9131) "from" (list "prometheus"))
+)) }}
+{{- end }}

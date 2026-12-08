@@ -163,7 +163,9 @@ rs-root {
                     width: 90%;
                 }
             }
-            &.module-VIDEO {
+            // UniTube embeds an external video player, so it is sized like a native video
+            &.module-VIDEO,
+            &.module-UNITUBE {
                 width: 50%;
                 @media screen and (max-width: ($mobileWidth)) {
                     width: 90%;
@@ -210,6 +212,7 @@ rs-root {
         &.module-HTML,
         &.module-url,
         &.module-VIDEO,
+        &.module-UNITUBE,
         &.module-AUDIO,
         &.module-IMAGE,
         &.module-DDB,
