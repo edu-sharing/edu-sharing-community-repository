@@ -24,7 +24,7 @@ spec:
   {{- end }}
   rules:
   {{- range .Values.ingress.hosts }}
-  - host: {{ . }}
+  - host: {{ . | quote }}
     http:
       paths:
       # the frontend server redirects the bare root to the context path
@@ -55,7 +55,7 @@ spec:
   {{- end }}
   rules:
   {{- range .Values.ingress.hosts }}
-  - host: {{ . }}
+  - host: {{ . | quote }}
     http:
       paths:
       {{- range $.Values.ingress.paths }}
