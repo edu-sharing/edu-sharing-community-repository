@@ -320,8 +320,6 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
         multipleSelection: true,
         // the page decides about the selection, see onTreeClick
         emitClicks: true,
-        // a selection opens the sidebar or the material, which a drag must not do
-        selectOnDrag: false,
         // the stand-in for the root level is no node the options or the sidebar could work on
         hasNoOptions: (node) => node.ref.id === ROOT,
     };
@@ -746,6 +744,8 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
             dragAllowed: false,
             dropAllowed: this.canDropInTree,
             dropped: this.dropInTree,
+            // a selection opens the sidebar or the material, which a drag must not do
+            selectOnDrag: false,
         };
         Object.defineProperty(config, 'dragAllowed', {
             enumerable: true,

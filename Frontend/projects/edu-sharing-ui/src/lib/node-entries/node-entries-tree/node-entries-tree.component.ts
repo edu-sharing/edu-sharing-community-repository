@@ -435,7 +435,7 @@ export class NodeEntriesTreeComponent<T extends NodeEntriesDataType>
                 .subscribe(() => this.dropIndicator.set(null));
         }
         if (
-            this.entriesService.treeConfig?.selectOnDrag !== false &&
+            this.entriesService.dragDrop?.selectOnDrag !== false &&
             !this.entriesService.selection.isSelected(node)
         ) {
             this.entriesService.selection.clear();

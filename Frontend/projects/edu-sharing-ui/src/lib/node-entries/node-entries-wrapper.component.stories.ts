@@ -477,13 +477,13 @@ export const EntriesTreeLocalEditable: Story = {
             treeConfig: {
                 draftData: true,
                 emitClicks: true,
-                selectOnDrag: false,
                 hasNoOptions: () => true,
             } as TreeConfig,
             dragDrop: {
                 dragAllowed: true,
                 dropPositions: true,
                 dragHandle: true,
+                selectOnDrag: false,
                 dropAllowed: () => ({ accept: true }),
                 dropped: (target: Node, source: DropSource<Node>) =>
                     moveInLocalTree(target, source),

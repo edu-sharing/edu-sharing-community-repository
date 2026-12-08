@@ -83,6 +83,8 @@ export interface ListDragGropConfig<T extends NodeEntriesDataType> {
     dropPositions?: boolean;
     /** whether entries are dragged by a handle only, leaving the row free for its content */
     dragHandle?: boolean;
+    /** whether starting a drag selects the dragged node, defaults to true (tree only for now) */
+    selectOnDrag?: boolean;
 }
 
 export type CtrlClickBehavior = 'multiselect' | 'emit';
@@ -152,11 +154,6 @@ export type TreeConfig = {
      * whether multiple selection is allowed
      */
     multipleSelection?: boolean;
-    /**
-     * whether starting to drag a node selects it; defaults to true. A host that reacts to the
-     * selection (e.g. by opening a sidebar) sets this to false so a drag leaves the selection alone.
-     */
-    selectOnDrag?: boolean;
     /**
      * whether to display the file name instead of the title
      */
