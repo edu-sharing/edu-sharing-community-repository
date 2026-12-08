@@ -91,12 +91,14 @@ const COLLECTION_BOUND_OPTIONS: EditorialSidebarOption[] = [
     'COLLECTION_COMPENDIUM',
 ];
 
-/** the options that are offered on the page of `EDIT_COLLECTION_MENU` instead of the overview */
+/** the options that are offered on the page of `EDIT_COLLECTION_MENU` */
 const EDIT_COLLECTION_MENU_ENTRIES = [
     'EDITORIAL.OPTIONS.COLLECTION_EDIT_DESIGN',
     'EDITORIAL.OPTIONS.COLLECTION_EDIT_CONFIGURE',
     'EDITORIAL.OPTIONS.COLLECTION_SHARE',
 ];
+/** the entries of `EDIT_COLLECTION_MENU` that the overview offers as well */
+const OVERVIEW_EDIT_COLLECTION_MENU_ENTRIES = ['EDITORIAL.OPTIONS.COLLECTION_SHARE'];
 
 export const EDITORIAL_SIDEBAR_OPTIONS = {
     VERSION_MANAGEMENT: { selectionMode: 'single' },
@@ -291,7 +293,8 @@ export class EditorialSidebarComponent implements OnInit, OnChanges, OnDestroy {
             .map((custom) => custom.label);
         return this.options()?.filter(
             (option) =>
-                !EDIT_COLLECTION_MENU_ENTRIES.includes(option.name) &&
+                (!EDIT_COLLECTION_MENU_ENTRIES.includes(option.name) ||
+                    OVERVIEW_EDIT_COLLECTION_MENU_ENTRIES.includes(option.name)) &&
                 !subEntries.includes(option.name) &&
                 !emptyMenus.includes(option.name),
         );
@@ -588,23 +591,26 @@ export class EditorialSidebarComponent implements OnInit, OnChanges, OnDestroy {
 
         const shareCollection = new OptionItem(EDIT_COLLECTION_MENU_ENTRIES[2], 'group_add', () => {
             const collection = this.collectionInfoTarget();
+            // offered on the overview and on the page that edits the collection: going back
+            // returns to the page it was opened from
+            const backTo: OptionState<OptionConfig> | undefined =
+                this.enabledOption()?.option === 'EDIT_COLLECTION_MENU'
+                    ? { trap: false, option: 'EDIT_COLLECTION_MENU' }
+                    : undefined;
             // a collection of type editorial is given to groups, which its editor asks for
             this.enabledOption.set(
                 collection.collection?.type === RestConstants.COLLECTIONTYPE_EDITORIAL
                     ? {
                           trap: false,
                           option: 'EDIT_COLLECTION',
-                          backTo: { trap: false, option: 'EDIT_COLLECTION_MENU' },
+                          backTo,
                           optionConfig: { collectionId: collection.ref.id, step: 'PERMISSIONS' },
                       }
-                    : {
-                          trap: false,
-                          option: 'SHARE_COLLECTION',
-                          backTo: { trap: false, option: 'EDIT_COLLECTION_MENU' },
-                      },
+                    : { trap: false, option: 'SHARE_COLLECTION', backTo },
             );
         });
         shareCollection.group = DefaultGroups.Primary;
+        shareCollection.priority = 6;
         shareCollection.elementType = [ElementType.NoneOrUnknown, ElementType.Node];
         shareCollection.scopes = ['collections'];
         shareCollection.toolpermissions = [RestConstants.TOOLPERMISSION_INVITE];
@@ -627,7 +633,7 @@ export class EditorialSidebarComponent implements OnInit, OnChanges, OnDestroy {
             () => this.enabledOption.set({ trap: false, option: 'COLLECTION_COMPENDIUM' }),
         );
         compendium.group = DefaultGroups.Primary;
-        compendium.priority = 6;
+        compendium.priority = 7;
         compendium.elementType = [ElementType.NoneOrUnknown, ElementType.Node];
         compendium.scopes = ['collections'];
         compendium.customShowCallback = async () => {
