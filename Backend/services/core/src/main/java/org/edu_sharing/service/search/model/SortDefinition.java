@@ -187,6 +187,9 @@ public class SortDefinition implements Serializable {
 			SortOrder sortOrder = sortDefintionEntry.ascending ? SortOrder.Asc : SortOrder.Desc;
 			if (sortDefintionEntry.getProperty().equalsIgnoreCase("score")) {
 				builder.sort(sort -> sort.score(score -> score.order(sortOrder)));
+			} else if (sortDefintionEntry.getProperty().equals("_doc")) {
+				// index order: cheapest sort, lets scroll requests continue without re-collecting all hits
+				builder.sort(sort -> sort.field(field -> field.field("_doc")));
 			} else if (sortDefintionEntry.getProperty().equalsIgnoreCase("random")) {
 				builder.sort(sort -> sort.script(script -> script.script(s -> s.source("Math.random()")).type(ScriptSortType.Number)));
 			} else if (sortDefintionEntry.getProperty().equalsIgnoreCase("tree")) {

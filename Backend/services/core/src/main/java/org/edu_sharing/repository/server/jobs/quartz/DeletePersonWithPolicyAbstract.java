@@ -14,6 +14,7 @@ import org.edu_sharing.service.lifecycle.PersonLifecycleService;
 import org.edu_sharing.service.lifecycle.PersonReport;
 import org.edu_sharing.service.search.SearchService;
 import org.edu_sharing.service.search.model.SearchResult;
+import org.edu_sharing.service.search.model.SortDefinition;
 import org.quartz.JobExecutionContext;
 import org.quartz.JobExecutionException;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -47,7 +48,7 @@ public abstract class DeletePersonWithPolicyAbstract extends AbstractInterruptab
 						true,
 						0,
 						Integer.MAX_VALUE,
-						null,
+						new SortDefinition(new SortDefinition.SortDefinitionEntry("_doc", true), false),
 						properties
 				);
 				logger.info(authorities.getData().size() + " persons are waiting for deletion");
