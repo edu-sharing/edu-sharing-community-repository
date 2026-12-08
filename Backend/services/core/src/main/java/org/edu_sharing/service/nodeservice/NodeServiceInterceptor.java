@@ -28,6 +28,7 @@ import org.edu_sharing.service.search.SearchServiceElastic;
 import org.edu_sharing.service.stream.StreamServiceFactory;
 import org.edu_sharing.service.stream.StreamServiceHelper;
 import org.edu_sharing.service.toolpermission.ToolPermissionHelper;
+import org.edu_sharing.service.toolpermission.ToolPermissionServiceFactory;
 import org.springframework.context.ApplicationContext;
 
 import java.io.IOException;
@@ -112,7 +113,11 @@ public class NodeServiceInterceptor implements MethodInterceptor {
                 ));
                 if (remoteId != null) {
                     String tpId = CCConstants.CCM_VALUE_TOOLPERMISSION_REPOSITORY_PREFIX + remoteId;
-                    ToolPermissionHelper.throwIfToolpermissionMissing(tpId);
+                    if (hasSignature(nodeId)) {
+                        checkUsageToolPermission(nodeId, tpId);
+                    } else {
+                        ToolPermissionHelper.throwIfToolpermissionMissing(tpId);
+                    }
                 }
             }
         } catch (ToolPermissionException e) {
@@ -121,6 +126,21 @@ public class NodeServiceInterceptor implements MethodInterceptor {
             logger.debug("InvalidNodeRefException while verifying if object is remote object: " + t.getMessage());
         } catch (Throwable t) {
             logger.info("Unexpected error while verifying if object is remote object (" + nodeId + "): " + t.getMessage());
+        }
+    }
+
+    /**
+     * access via a usage (lms) runs as proxy user, so the toolpermission is checked for the user sent (and signed) by the app.
+     * Without a signed user (older lms plugins) the access stays allowed, the toolpermission was checked when the usage was created
+     */
+    private static void checkUsageToolPermission(String nodeId, String toolPermission) {
+        String user = getRequestingUser();
+        if (user == null) {
+            logger.debug("No signed user for usage access on remote object " + nodeId + ", skipping check of " + toolPermission);
+            return;
+        }
+        if (!ToolPermissionServiceFactory.getInstance().hasToolPermissionForUser(user, toolPermission)) {
+            throw new ToolPermissionException(toolPermission);
         }
     }
 
