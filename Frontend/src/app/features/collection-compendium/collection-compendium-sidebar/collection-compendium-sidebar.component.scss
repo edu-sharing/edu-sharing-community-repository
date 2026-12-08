@@ -1,5 +1,24 @@
+// the area of the text, the preview or the editor: the height left in the tab, which a longer
+// text scrolls within
+@mixin textArea {
+    flex: 1 1 0;
+    min-height: 12rem;
+}
+
+// fills the height of the sidebar, so the text can take the space left by the controls
 :host {
-    display: block;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+}
+
+mat-tab-group {
+    flex: 1 1 auto;
+    min-height: 0;
+    ::ng-deep .mat-mdc-tab-body-wrapper {
+        flex: 1 1 auto;
+    }
 }
 
 .tab-content {
@@ -7,6 +26,13 @@
     flex-direction: column;
     gap: 12px;
     padding: 16px 20px;
+    &.text-tab {
+        box-sizing: border-box;
+        height: 100%;
+        > :not(.markdown-preview, .text-editor) {
+            flex-shrink: 0;
+        }
+    }
 }
 
 .actions {
@@ -18,17 +44,67 @@
 
 // buttons that ask the generator take the colour of the other AI features
 .ai-button {
-    --mdc-outlined-button-label-text-color: var(--aiColor);
-    --mat-button-outlined-label-text-color: var(--aiColor);
-    --mdc-outlined-button-outline-color: var(--aiColor);
-    --mat-button-outlined-outline-color: var(--aiColor);
+    --mdc-outlined-button-label-text-color: var(--aiColorForeground);
+    --mat-button-outlined-label-text-color: var(--aiColorForeground);
+    --mdc-outlined-button-outline-color: var(--aiColorForeground);
+    --mat-button-outlined-outline-color: var(--aiColorForeground);
+}
+
+.speaking {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+// the label on the left, the switch at the right edge of the panel
+.speaking-toggle {
+    ::ng-deep .mdc-form-field {
+        display: flex;
+        justify-content: space-between;
+        width: 100%;
+    }
+    ::ng-deep label {
+        margin-left: 0;
+        margin-right: auto;
+        font-weight: bold;
+        padding-left: 0;
+    }
+}
+
+.speaking-hint {
+    margin: 0;
+    color: var(--textLight);
+    font-size: var(--fontSizeXSmall);
+}
+
+.empty-text {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    p {
+        margin: 0;
+        color: var(--textLight);
+    }
 }
 
 .text-header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+    mat-button-toggle-group {
+        flex-shrink: 0;
+    }
+}
+
+.text-status {
+    flex: 1 1 auto;
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
 }
 
 .badge {
@@ -59,14 +135,45 @@
     color: var(--textLight);
 }
 
+// the editor fills the same area as the preview: the toolbar on top, the field below it
+.text-editor {
+    @include textArea;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
 .text-field {
+    flex: 1 1 0;
+    min-height: 0;
     width: 100%;
+    // stretch the field and its textarea to the height left below the toolbar
+    ::ng-deep {
+        .mat-mdc-text-field-wrapper,
+        .mat-mdc-form-field-flex,
+        .mat-mdc-form-field-infix {
+            height: 100%;
+        }
+        textarea {
+            box-sizing: border-box;
+            height: 100%;
+            resize: none;
+        }
+    }
 }
 
 .markdown-preview {
-    padding: 4px 0;
+    @include textArea;
+    overflow-y: auto;
+    padding: 8px 16px;
+    border: 1px solid var(--borderLight);
+    border-radius: var(--borderRadiusCards);
     color: var(--textMain);
     overflow-wrap: anywhere;
+    &:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 2px;
+    }
 }
 
 .qa-generate {

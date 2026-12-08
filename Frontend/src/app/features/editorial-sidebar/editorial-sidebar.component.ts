@@ -51,6 +51,7 @@ import {
     EditCollectionConfig,
     Step,
 } from './create-collection-sidebar/create-collection-sidebar.component';
+import { CollectionCompendiumService } from '../collection-compendium/collection-compendium.service';
 import { CardDialogRef } from '../dialogs/card-dialog/card-dialog-ref';
 import { DialogsService } from '../dialogs/dialogs.service';
 import {
@@ -202,6 +203,7 @@ export class EditorialSidebarComponent implements OnInit, OnChanges, OnDestroy {
     /** the sidenav of the page that hosts the sidebar, if there is one */
     private readonly sidenav = inject(MatSidenav, { optional: true });
     private loadingScreenService = inject(LoadingScreenService);
+    private readonly compendiumService = inject(CollectionCompendiumService);
     /** hide the toggle tab while the global loading screen covers the app */
     readonly isLoading = toSignal(this.loadingScreenService.observeIsLoading(), {
         initialValue: true,
@@ -617,8 +619,8 @@ export class EditorialSidebarComponent implements OnInit, OnChanges, OnDestroy {
         };
         options.push(shareCollection);
 
-        // the text can always be written by hand; the panel offers generation and the
-        // question/answer pairs only where the repository provides them
+        // the speaking collection rests on the generated compendial text, so it is only offered
+        // where the repository can generate it
         const compendium = new OptionItem(
             'EDITORIAL.OPTIONS.COLLECTION_COMPENDIUM',
             'text_fields',
@@ -633,7 +635,8 @@ export class EditorialSidebarComponent implements OnInit, OnChanges, OnDestroy {
             return (
                 this.isCollectionContext() &&
                 this.isRealCollection(collection) &&
-                RestHelper.hasAccessPermission(collection, RestConstants.PERMISSION_WRITE)
+                RestHelper.hasAccessPermission(collection, RestConstants.PERMISSION_WRITE) &&
+                (await this.compendiumService.getCapabilities()).ai
             );
         };
         options.push(compendium);

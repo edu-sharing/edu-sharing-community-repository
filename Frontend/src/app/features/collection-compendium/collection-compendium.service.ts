@@ -186,14 +186,14 @@ export class CollectionCompendiumService {
     }
 
     /**
-     * Stores the text on the collection. The property is part of no metadata set group, so the
-     * metadata set must not filter the request.
+     * Stores the text on the collection, an empty text removes it. The property is part of no
+     * metadata set group, so the metadata set must not filter the request.
      */
     saveText(collection: Node, text: string): Promise<Node> {
         return firstValueFrom(
             this.nodeService.editNodeMetadata(
                 collection.ref.id,
-                { [RestConstants.CCM_PROP_COLLECTION_COMPENDIUM_TEXT]: [text] },
+                { [RestConstants.CCM_PROP_COLLECTION_COMPENDIUM_TEXT]: text ? [text] : [] },
                 { obeyMds: false },
             ),
         );

@@ -1,6 +1,6 @@
 @if (loading()) {
 <es-spinner></es-spinner>
-} @else if (capabilities().qa) {
+} @else {
 <mat-tab-group
   [selectedIndex]="tab()"
   (selectedIndexChange)="tab.set($event)"
@@ -10,38 +10,73 @@
   <mat-tab [label]="'EDITORIAL.COMPENDIUM.TAB_TEXT' | translate">
     <ng-container *ngTemplateOutlet="textContent"></ng-container>
   </mat-tab>
-  <mat-tab [label]="'EDITORIAL.COMPENDIUM.TAB_QA' | translate">
+  <mat-tab [label]="'EDITORIAL.COMPENDIUM.TAB_QA' | translate" [disabled]="!qaAvailable()">
     <ng-container *ngTemplateOutlet="qaContent"></ng-container>
   </mat-tab>
 </mat-tab-group>
-} @else {
-<!-- without a store for the pairs the text is all there is to edit -->
-<ng-container *ngTemplateOutlet="textContent"></ng-container>
 }
 
 <ng-template #textContent>
-  <div class="tab-content">
+  <div class="tab-content text-tab">
     <es-info-message mode="info">{{
-      (capabilities().ai
-        ? 'EDITORIAL.COMPENDIUM.TEXT_INFO'
-        : 'EDITORIAL.COMPENDIUM.TEXT_INFO_MANUAL'
-      ) | translate
+      'EDITORIAL.COMPENDIUM.TEXT_INFO' | translate
     }}</es-info-message>
 
+    <section class="speaking">
+      <mat-slide-toggle
+        class="speaking-toggle"
+        labelPosition="before"
+        [checked]="speaking()"
+        [disabled]="!!savedText() || generatingText() || savingText()"
+        (change)="toggleSpeaking($event)"
+        [attr.aria-describedby]="speakingHintId"
+        >{{ 'EDITORIAL.COMPENDIUM.SPEAKING' | translate }}</mat-slide-toggle
+      >
+      <p class="speaking-hint" [id]="speakingHintId">
+        {{
+          (!speaking()
+            ? 'EDITORIAL.COMPENDIUM.SPEAKING_HINT_OFF'
+            : savedText()
+            ? 'EDITORIAL.COMPENDIUM.SPEAKING_HINT_SAVED'
+            : generatingText()
+            ? 'EDITORIAL.COMPENDIUM.SPEAKING_HINT_GENERATING'
+            : 'EDITORIAL.COMPENDIUM.SPEAKING_HINT_ACCEPT'
+          ) | translate
+        }}
+      </p>
+    </section>
+
+    @if (generatingText()) {
+    <div class="generating" role="status">
+      <es-spinner-small></es-spinner-small>
+      {{ 'EDITORIAL.COMPENDIUM.GENERATING_TEXT' | translate }}
+    </div>
+    } @else if (!showsText()) {
+    <div class="empty-text">
+      <p>{{ 'EDITORIAL.COMPENDIUM.NO_TEXT' | translate }}</p>
+      <!-- a text can always be written by hand, the switch generates one instead -->
+      <button type="button" mat-stroked-button color="primary" (click)="startWriting()">
+        <i esIcon="edit"></i>{{ 'EDITORIAL.COMPENDIUM.WRITE_TEXT' | translate }}
+      </button>
+    </div>
+    } @else {
     <div class="text-header">
-      @if (showsSuggestion()) {
-      <span class="badge ai">
-        <i esIcon="auto_awesome"></i>{{ 'EDITORIAL.COMPENDIUM.STATUS_SUGGESTION' | translate }}
+      <span class="text-status">
+        {{ 'EDITORIAL.COMPENDIUM.TEXT_STATUS' | translate }}
+        @if (showsSuggestion()) {
+        <span class="badge ai">
+          <i esIcon="auto_awesome"></i>{{ 'EDITORIAL.COMPENDIUM.STATUS_SUGGESTION' | translate }}
+        </span>
+        } @else if (savedText() && text() === savedText()) {
+        <span class="badge saved">
+          <i esIcon="check"></i>{{ 'EDITORIAL.COMPENDIUM.STATUS_SAVED' | translate }}
+        </span>
+        } @else if (text() !== savedText()) {
+        <span class="badge">{{ 'EDITORIAL.COMPENDIUM.STATUS_UNSAVED' | translate }}</span>
+        } @else {
+        <span class="badge">{{ 'EDITORIAL.COMPENDIUM.STATUS_EMPTY' | translate }}</span>
+        }
       </span>
-      } @else if (savedText() && text() === savedText()) {
-      <span class="badge saved">
-        <i esIcon="check"></i>{{ 'EDITORIAL.COMPENDIUM.STATUS_SAVED' | translate }}
-      </span>
-      } @else if (text() !== savedText()) {
-      <span class="badge">{{ 'EDITORIAL.COMPENDIUM.STATUS_UNSAVED' | translate }}</span>
-      } @else {
-      <span class="badge">{{ 'EDITORIAL.COMPENDIUM.STATUS_EMPTY' | translate }}</span>
-      }
       <mat-button-toggle-group
         [value]="textMode()"
         (change)="textMode.set($event.value)"
@@ -57,81 +92,88 @@
       </mat-button-toggle-group>
     </div>
 
-    @if (generatingText()) {
-    <div class="generating" role="status">
-      <es-spinner-small></es-spinner-small>
-      {{ 'EDITORIAL.COMPENDIUM.GENERATING_TEXT' | translate }}
-    </div>
-    } @else if (textMode() === 'preview') {
-    <div class="markdown-preview" [innerHTML]="text() | markdown"></div>
+    @if (textMode() === 'preview') {
+    <!-- a long text scrolls within its own area, focusable so it can be scrolled by keyboard -->
+    <div
+      class="markdown-preview"
+      role="region"
+      tabindex="0"
+      [attr.aria-label]="'EDITORIAL.COMPENDIUM.TAB_TEXT' | translate"
+      [innerHTML]="text() | markdown"
+    ></div>
     } @else {
-    <!-- the toolbar inserts markdown into the textarea named by its "for" attribute; it makes its
+    <!-- takes the same space as the preview, so switching between both keeps the layout -->
+    <div class="text-editor">
+      <!-- the toolbar inserts markdown into the textarea named by its "for" attribute; it makes its
          entries buttons and moves the focus between them with the arrow keys -->
-    <markdown-toolbar
-      class="markdown-toolbar"
-      [attr.for]="textareaId"
-      [attr.aria-label]="'EDITORIAL.COMPENDIUM.FORMAT' | translate"
-      [attr.aria-controls]="textareaId"
-    >
-      <md-bold
-        class="format-button"
-        [attr.aria-label]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.BOLD' | translate"
-        [title]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.BOLD' | translate"
-        ><i esIcon="format_bold" aria-hidden="true"></i
-      ></md-bold>
-      <md-italic
-        class="format-button"
-        [attr.aria-label]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.ITALIC' | translate"
-        [title]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.ITALIC' | translate"
-        ><i esIcon="format_italic" aria-hidden="true"></i
-      ></md-italic>
-      <md-quote
-        class="format-button"
-        [attr.aria-label]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.QUOTE' | translate"
-        [title]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.QUOTE' | translate"
-        ><i esIcon="format_quote" aria-hidden="true"></i
-      ></md-quote>
-      <md-code
-        class="format-button"
-        [attr.aria-label]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.CODE' | translate"
-        [title]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.CODE' | translate"
-        ><i esIcon="code" aria-hidden="true"></i
-      ></md-code>
-      <md-link
-        class="format-button"
-        [attr.aria-label]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.LINK' | translate"
-        [title]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.LINK' | translate"
-        ><i esIcon="link" aria-hidden="true"></i
-      ></md-link>
-      <md-unordered-list
-        class="format-button"
-        [attr.aria-label]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.UNORDERED_LIST' | translate"
-        [title]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.UNORDERED_LIST' | translate"
-        ><i esIcon="format_list_bulleted" aria-hidden="true"></i
-      ></md-unordered-list>
-      <md-ordered-list
-        class="format-button"
-        [attr.aria-label]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.ORDERED_LIST' | translate"
-        [title]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.ORDERED_LIST' | translate"
-        ><i esIcon="format_list_numbered" aria-hidden="true"></i
-      ></md-ordered-list>
-    </markdown-toolbar>
-    <mat-form-field class="text-field" subscriptSizing="dynamic">
-      <mat-label>{{ 'EDITORIAL.COMPENDIUM.TEXT_LABEL' | translate }}</mat-label>
-      <textarea
-        matInput
-        [id]="textareaId"
-        cdkTextareaAutosize
-        cdkAutosizeMinRows="8"
-        [ngModel]="text()"
-        (ngModelChange)="text.set($event)"
-        [disabled]="savingText()"
-      ></textarea>
-    </mat-form-field>
+      <markdown-toolbar
+        class="markdown-toolbar"
+        [attr.for]="textareaId"
+        [attr.aria-label]="'EDITORIAL.COMPENDIUM.FORMAT' | translate"
+        [attr.aria-controls]="textareaId"
+      >
+        <md-bold
+          class="format-button"
+          [attr.aria-label]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.BOLD' | translate"
+          [title]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.BOLD' | translate"
+          ><i esIcon="format_bold" aria-hidden="true"></i
+        ></md-bold>
+        <md-italic
+          class="format-button"
+          [attr.aria-label]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.ITALIC' | translate"
+          [title]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.ITALIC' | translate"
+          ><i esIcon="format_italic" aria-hidden="true"></i
+        ></md-italic>
+        <md-quote
+          class="format-button"
+          [attr.aria-label]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.QUOTE' | translate"
+          [title]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.QUOTE' | translate"
+          ><i esIcon="format_quote" aria-hidden="true"></i
+        ></md-quote>
+        <md-code
+          class="format-button"
+          [attr.aria-label]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.CODE' | translate"
+          [title]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.CODE' | translate"
+          ><i esIcon="code" aria-hidden="true"></i
+        ></md-code>
+        <md-link
+          class="format-button"
+          [attr.aria-label]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.LINK' | translate"
+          [title]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.LINK' | translate"
+          ><i esIcon="link" aria-hidden="true"></i
+        ></md-link>
+        <md-unordered-list
+          class="format-button"
+          [attr.aria-label]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.UNORDERED_LIST' | translate"
+          [title]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.UNORDERED_LIST' | translate"
+          ><i esIcon="format_list_bulleted" aria-hidden="true"></i
+        ></md-unordered-list>
+        <md-ordered-list
+          class="format-button"
+          [attr.aria-label]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.ORDERED_LIST' | translate"
+          [title]="'TOPIC_PAGE.WIDGET.EDITABLE_TEXT.ORDERED_LIST' | translate"
+          ><i esIcon="format_list_numbered" aria-hidden="true"></i
+        ></md-ordered-list>
+      </markdown-toolbar>
+      <mat-form-field class="text-field" subscriptSizing="dynamic">
+        <mat-label>{{ 'EDITORIAL.COMPENDIUM.TEXT_LABEL' | translate }}</mat-label>
+        <textarea
+          matInput
+          [id]="textareaId"
+          [ngModel]="text()"
+          (ngModelChange)="text.set($event)"
+          [disabled]="savingText()"
+        ></textarea>
+      </mat-form-field>
+    </div>
     }
 
     <div class="actions">
-      @if (suggestion()) {
+      @if (writing() && !savedText() && !suggestion()) {
+      <button type="button" mat-button (click)="cancelWriting()" [disabled]="savingText()">
+        {{ 'CANCEL' | translate }}
+      </button>
+      } @if (suggestion()) {
       <button
         type="button"
         mat-button
@@ -140,7 +182,7 @@
       >
         {{ 'EDITORIAL.COMPENDIUM.DISCARD_SUGGESTION' | translate }}
       </button>
-      } @if (capabilities().ai) {
+      } @if (capabilities().ai && (savedText() || suggestion())) {
       <button
         type="button"
         mat-stroked-button
@@ -148,13 +190,7 @@
         (click)="generateText()"
         [disabled]="generatingText() || savingText()"
       >
-        <i esIcon="auto_awesome"></i>
-        {{
-          (savedText() || suggestion()
-            ? 'EDITORIAL.COMPENDIUM.REGENERATE_TEXT'
-            : 'EDITORIAL.COMPENDIUM.GENERATE_TEXT'
-          ) | translate
-        }}
+        <i esIcon="auto_awesome"></i>{{ 'EDITORIAL.COMPENDIUM.REGENERATE_TEXT' | translate }}
       </button>
       }
       <button
@@ -167,6 +203,7 @@
         {{ (showsSuggestion() ? 'EDITORIAL.COMPENDIUM.ACCEPT_AND_SAVE' : 'SAVE') | translate }}
       </button>
     </div>
+    }
   </div>
 </ng-template>
 
@@ -201,20 +238,7 @@
           }
         </mat-select>
       </mat-form-field>
-      @if (!savedText()) {
-      <!-- pairs are generated from the stored text, typing them in needs none -->
-      <es-info-message mode="info">
-        {{
-          (suggestion()
-            ? 'EDITORIAL.COMPENDIUM.QA_NEEDS_ACCEPTED_TEXT'
-            : 'EDITORIAL.COMPENDIUM.QA_NEEDS_TEXT'
-          ) | translate
-        }}
-        <button type="button" mat-button color="primary" (click)="tab.set(TAB_TEXT)">
-          <i esIcon="arrow_forward"></i>{{ 'EDITORIAL.COMPENDIUM.GO_TO_TEXT' | translate }}
-        </button>
-      </es-info-message>
-      } }
+      }
       <div class="actions">
         <button
           type="button"

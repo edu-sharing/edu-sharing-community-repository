@@ -30,6 +30,8 @@
     --aiColorChipRemove: #555;
     --aiColorChipBorder: #ddd;
     --aiColorChipText: var(--aiColor);
+    // the AI colour for text, icons and outlines on the page background
+    --aiColorForeground: var(--aiColor);
     --tableIconSize: 38px;
     --textLight: #585858;
     --textMediumLight: #767676;
@@ -246,6 +248,9 @@ body.isDarkTheme {
     --listItemHoverBackground: color-mix(in srgb, var(--textMain) 10%, transparent);
     // AI chip: invert the light mix toward dark
     --aiColorChipBg: color-mix(in srgb, var(--aiColor), #fff 30%);
+    // the dark AI colour itself is unreadable on dark surfaces
+    --aiColorChipText: #fff;
+    --aiColorForeground: color-mix(in srgb, var(--aiColor), #fff 60%);
     --aiColorChipBorder: #555;
     --aiColorChipRemove: #ccc;
     // promoted surfaces (page background darkest, containers layer lighter on top)

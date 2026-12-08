@@ -116,6 +116,7 @@ class CollectionCompendiumServiceMock implements Partial<CollectionCompendiumSer
     }
 
     async saveText(collection: Node, text: string): Promise<Node> {
+        // an empty text removes the stored one, as on the server
         await delay();
         this.text = text;
         return this.collection(collection.ref.id);
@@ -132,6 +133,7 @@ class CollectionCompendiumServiceMock implements Partial<CollectionCompendiumSer
     }
 
     async setSuggestionStatus(): Promise<void> {
+        await delay(300);
         this.suggestion = null;
     }
 
@@ -262,7 +264,7 @@ const meta: Meta<CollectionCompendiumSidebarComponent> = {
 export default meta;
 type Story = StoryObj<CollectionCompendiumSidebarComponent>;
 
-/** Everything is available: a stored text and pairs across the levels, some not yet reviewed. */
+/** A text is stored, so the collection speaks; the pairs span the levels, some unreviewed. */
 export const Complete: Story = {
     decorators: withState({
         capabilities: ALL,
@@ -272,37 +274,25 @@ export const Complete: Story = {
     }),
 };
 
-/** Without the B-API and the mongo plugin only the text can be written by hand. */
-export const ManualOnly: Story = {
+/**
+ * The collection does not speak yet: switching on generates a first text, which still has to be
+ * accepted, and the text can also be written by hand.
+ */
+export const NotSpeaking: Story = {
+    decorators: withState({ capabilities: ALL, text: '', suggestion: null, qaEntries: [] }),
+};
+
+/** A generated first text waits to be accepted, so the pairs are not offered yet. */
+export const FirstSuggestion: Story = {
     decorators: withState({
-        capabilities: { ai: false, qa: false },
+        capabilities: ALL,
         text: '',
-        suggestion: null,
+        suggestion: GENERATED_TEXT,
         qaEntries: [],
     }),
 };
 
-/** Without the B-API the pairs can still be listed and written by hand. */
-export const WithoutGeneration: Story = {
-    decorators: withState({
-        capabilities: { ai: false, qa: true },
-        text: TEXT,
-        suggestion: null,
-        qaEntries: QA_ENTRIES,
-    }),
-};
-
-/** The text can be generated, but there is no permission to manage pairs. */
-export const TextGenerationOnly: Story = {
-    decorators: withState({
-        capabilities: { ai: true, qa: false },
-        text: '',
-        suggestion: null,
-        qaEntries: [],
-    }),
-};
-
-/** A generated text waits to be saved or discarded. */
+/** A generated text would replace the stored one and waits to be saved or discarded. */
 export const PendingSuggestion: Story = {
     decorators: withState({
         capabilities: ALL,
@@ -312,9 +302,14 @@ export const PendingSuggestion: Story = {
     }),
 };
 
-/** No text was saved yet, so pairs cannot be generated. */
-export const PairsNeedText: Story = {
-    decorators: withState({ capabilities: ALL, text: '', suggestion: null, qaEntries: [] }),
+/** Without the permission to manage pairs only the text can be maintained. */
+export const WithoutPairs: Story = {
+    decorators: withState({
+        capabilities: { ai: true, qa: false },
+        text: TEXT,
+        suggestion: null,
+        qaEntries: [],
+    }),
 };
 
 export const Loading: Story = {

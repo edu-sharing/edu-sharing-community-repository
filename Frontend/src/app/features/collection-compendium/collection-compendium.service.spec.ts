@@ -267,6 +267,33 @@ describe('CollectionCompendiumService', () => {
         });
     });
 
+    describe('saveText', () => {
+        let editNodeMetadata: jasmine.Spy;
+
+        beforeEach(() => {
+            editNodeMetadata = jasmine
+                .createSpy('editNodeMetadata')
+                .and.returnValue(of(collection));
+            (TestBed.inject(NodeService) as any).editNodeMetadata = editNodeMetadata;
+        });
+
+        it('stores the text on the collection, regardless of the metadata set', async () => {
+            await service.saveText(collection, '# Vulkane');
+            expect(editNodeMetadata).toHaveBeenCalledWith(
+                'collection-id',
+                { [RestConstants.CCM_PROP_COLLECTION_COMPENDIUM_TEXT]: ['# Vulkane'] },
+                { obeyMds: false },
+            );
+        });
+
+        it('removes the text when an empty one is saved', async () => {
+            await service.saveText(collection, '');
+            expect(editNodeMetadata.calls.mostRecent().args[1]).toEqual({
+                [RestConstants.CCM_PROP_COLLECTION_COMPENDIUM_TEXT]: [],
+            });
+        });
+    });
+
     describe('generateText', () => {
         const suggestion = { id: 'suggestion-id', value: '# Fractions' };
 

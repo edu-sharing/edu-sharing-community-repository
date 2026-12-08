@@ -1,11 +1,13 @@
 import { TextFieldModule } from '@angular/cdk/text-field';
 import { NgTemplateOutlet } from '@angular/common';
 import {
+    afterNextRender,
     Component,
     computed,
     CUSTOM_ELEMENTS_SCHEMA,
     effect,
     inject,
+    Injector,
     input,
     signal,
 } from '@angular/core';
@@ -15,6 +17,7 @@ import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
+import { MatSlideToggleChange, MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatTabsModule } from '@angular/material/tabs';
 import '@github/markdown-toolbar-element';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -38,7 +41,7 @@ import {
     QaGroup,
 } from '../collection-compendium.types';
 
-/** counter that keeps the ids of the text fields of several sidebars apart */
+/** counter that keeps the ids of the elements of several sidebars apart */
 let nextTextareaId = 0;
 
 /** tab of the text, the tab of the question/answer pairs follows it */
@@ -49,9 +52,12 @@ const TAB_QA = 1;
 const NO_CAPABILITIES: CompendiumCapabilities = { ai: false, qa: false };
 
 /**
- * Sidebar page for the compendial text of a collection: a text summarising the topic of the
- * collection, which can be generated, reviewed and edited, and the question/answer pairs derived
+ * Sidebar page of the speaking collection: the compendial text of a collection, a text summarising
+ * its topic, which can be generated, reviewed and edited, and the question/answer pairs derived
  * from it, grouped by educational level.
+ *
+ * A collection speaks while it has a compendial text, saved or suggested; the switch on top
+ * starts the generation of a first text and offers no state of its own.
  */
 @Component({
     selector: 'es-collection-compendium-sidebar',
@@ -66,6 +72,7 @@ const NO_CAPABILITIES: CompendiumCapabilities = { ai: false, qa: false };
         MatFormFieldModule,
         MatInputModule,
         MatSelectModule,
+        MatSlideToggleModule,
         MatTabsModule,
         NgTemplateOutlet,
         TextFieldModule,
@@ -80,14 +87,15 @@ export class CollectionCompendiumSidebarComponent {
     private readonly localEvents = inject(LocalEventsService);
     private readonly toast = inject(Toast);
     private readonly translate = inject(TranslateService);
+    private readonly injector = inject(Injector);
 
     readonly collection = input.required<Node>();
 
-    protected readonly TAB_TEXT = TAB_TEXT;
-    protected readonly TAB_QA = TAB_QA;
     protected readonly PAIR_COUNTS = [2, 5, 10, 15, 20];
     /** id of the text field, which the markdown toolbar refers to */
-    protected readonly textareaId = `collection-compendium-text-${nextTextareaId++}`;
+    protected readonly textareaId = `collection-compendium-text-${nextTextareaId}`;
+    /** id of the hint that explains the state of the switch */
+    protected readonly speakingHintId = `collection-compendium-speaking-${nextTextareaId++}`;
 
     protected readonly tab = signal(TAB_TEXT);
     protected readonly loading = signal(true);
@@ -110,13 +118,27 @@ export class CollectionCompendiumSidebarComponent {
         const suggestion = this.suggestion();
         return !!suggestion && this.text() === (suggestion.value as string);
     });
+    /** whether the editor is open for a text written by hand, before there is any text */
+    protected readonly writing = signal(false);
     protected readonly canSaveText = computed(
         () =>
-            !!this.text().trim() &&
+            // an empty text is only saved to remove a stored one
+            (!!this.text().trim() || !!this.savedText()) &&
             !this.generatingText() &&
             !this.savingText() &&
             (this.text() !== this.savedText() || !!this.suggestion()),
     );
+
+    /** whether the collection speaks: it has a text, or one is suggested or being generated */
+    protected readonly speaking = computed(
+        () => !!this.savedText() || !!this.suggestion() || this.generatingText(),
+    );
+    /** whether the editor and the status of the text are shown */
+    protected readonly showsText = computed(
+        () => !!this.text() || !!this.savedText() || !!this.suggestion() || this.writing(),
+    );
+    /** the pairs are derived from the stored text, so they are only offered once there is one */
+    protected readonly qaAvailable = computed(() => this.capabilities().qa && !!this.savedText());
 
     protected readonly levels = signal<CompendiumLevel[]>([]);
     /** the name of the property the levels belong to, as the metadata set calls it */
@@ -136,6 +158,42 @@ export class CollectionCompendiumSidebarComponent {
             const collection = this.collection();
             void this.load(collection);
         });
+        effect(() => {
+            if (!this.qaAvailable() && this.tab() === TAB_QA) {
+                this.tab.set(TAB_TEXT);
+            }
+        });
+    }
+
+    /**
+     * Switching on generates a first text if the collection has none; switching off discards a
+     * suggested text that was never saved. A saved text keeps the switch on.
+     */
+    protected async toggleSpeaking(change: MatSlideToggleChange): Promise<void> {
+        if (change.checked) {
+            if (!this.savedText() && !this.suggestion()) {
+                await this.generateText();
+            }
+        } else if (this.suggestion() && !this.savedText()) {
+            await this.discardSuggestion();
+        }
+        // the switch shows whether the collection speaks, whatever the action came to
+        change.source.checked = this.speaking();
+    }
+
+    /** Opens the editor for a text written by hand, which takes the place of the button. */
+    protected startWriting(): void {
+        this.writing.set(true);
+        this.textMode.set('edit');
+        afterNextRender(() => document.getElementById(this.textareaId)?.focus(), {
+            injector: this.injector,
+        });
+    }
+
+    /** Closes the editor of a text written by hand that was never saved. */
+    protected cancelWriting(): void {
+        this.writing.set(false);
+        this.text.set(this.savedText());
     }
 
     protected isUnreviewed(entry: EditableQaEntry): boolean {
@@ -189,6 +247,7 @@ export class CollectionCompendiumSidebarComponent {
             }
             this.loadedCollection.set(updated);
             this.savedText.set(this.text());
+            this.writing.set(false);
             this.localEvents.nodesChanged.emit([updated]);
             this.toast.toast('EDITORIAL.COMPENDIUM.TEXT_SAVED');
         } catch (e) {
@@ -343,6 +402,7 @@ export class CollectionCompendiumSidebarComponent {
     private async load(collection: Node): Promise<void> {
         this.loading.set(true);
         this.editedEntry.set(null);
+        this.writing.set(false);
         try {
             const loaded = await this.compendiumService.getCollection(collection.ref.id);
             if (loaded.ref.id !== this.collection().ref.id) {
@@ -358,15 +418,12 @@ export class CollectionCompendiumSidebarComponent {
                 capabilities.qa ? this.loadQa(loaded) : this.qaEntries.set([]),
             ]);
             this.capabilities.set(capabilities);
-            if (!capabilities.qa) {
-                this.tab.set(TAB_TEXT);
-            }
             const saved = this.compendiumService.getText(loaded);
             this.loadedCollection.set(loaded);
             this.savedText.set(saved);
             this.suggestion.set(suggestion);
             this.text.set(suggestion ? (suggestion.value as string) : saved);
-            this.textMode.set(saved || suggestion ? 'preview' : 'edit');
+            this.textMode.set('preview');
             this.levels.set(levels.levels);
             this.levelLabel.set(levels.label);
             // the levels the collection itself is assigned to are the likely target groups
