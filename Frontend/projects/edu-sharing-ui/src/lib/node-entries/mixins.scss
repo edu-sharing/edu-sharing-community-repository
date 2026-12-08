@@ -1,4 +1,5 @@
 @use '../../../assets/scss/mixins' as *;
+@use '../../../assets/scss/variables-scss' as vars;
 
 @mixin card-top-bar-badge {
     display: flex;
@@ -25,10 +26,14 @@
     }
 }
 
-// row of es-node-entries-tree (height + hover); reusable for custom entries placed next to a tree
-$treeNodeRowMinHeight: 48px;
+// row of es-node-entries-tree (height, separator, hover); reusable for custom entries next to a tree
+// height and separator line match the rows of es-node-entries-table;
+// hosts set --treeNodeRowMinHeight for denser rows
+$treeNodeRowMinHeight: vars.$nodeEntriesTableRowHeight;
 @mixin tree-node-row {
-    min-height: $treeNodeRowMinHeight;
+    min-height: var(--treeNodeRowMinHeight, #{$treeNodeRowMinHeight});
+    border-bottom: var(--mat-table-row-item-outline-width, 1px) solid
+        var(--mat-table-row-item-outline-color, var(--mat-sys-outline, rgba(0, 0, 0, 0.12)));
     transition: background-color 0.15s ease;
 
     &:not(.selected):hover {

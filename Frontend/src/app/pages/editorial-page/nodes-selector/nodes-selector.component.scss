@@ -153,6 +153,7 @@
 
 // "new collection" entry on top of the collections tree, styled like a top-level tree node
 .create-collection-tree-entry {
+    border: none;
     @include entries.tree-node-row;
     display: flex;
     align-items: center;
@@ -160,7 +161,6 @@
     width: 100%;
     // badge column of a top-level tree node: row padding 8px + toggle 28px + gap 8px
     padding: 0 8px 0 44px;
-    border: none;
     background: transparent;
     color: vars.$textMain;
     font: inherit;

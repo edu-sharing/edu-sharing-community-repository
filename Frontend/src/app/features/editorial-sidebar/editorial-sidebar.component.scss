@@ -29,6 +29,8 @@
 :host {
     // unified secondary-bar height
     --editorialHeaderHeight: #{vars.$secondaryBarHeight};
+    // compact tree rows for the narrow sidebar column
+    --treeNodeRowMinHeight: 48px;
     // On mobile the sidebar presents as a modal overlay card — the same mixin the editorial page's
     // filter drawer uses.
     @include mixins.mobileModalOverlay(
