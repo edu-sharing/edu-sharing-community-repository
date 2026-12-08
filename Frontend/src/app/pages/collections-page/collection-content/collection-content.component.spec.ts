@@ -242,8 +242,14 @@ describe('CollectionContentComponent range selection of sub-collections and mate
         return host;
     }
 
-    const click = (host: any, id: string, keys: { shiftKey?: boolean; ctrlKey?: boolean } = {}) =>
+    beforeEach(() => jasmine.clock().install());
+    afterEach(() => jasmine.clock().uninstall());
+
+    // a click on a sub-collection is held for a possible double click
+    const click = (host: any, id: string, keys: { shiftKey?: boolean; ctrlKey?: boolean } = {}) => {
         host.onCollectionClick({ element: shown.find((node) => node.ref.id === id), ...keys });
+        jasmine.clock().tick(150);
+    };
     const clickMaterial = (
         host: any,
         id: string,
@@ -315,6 +321,19 @@ describe('CollectionContentComponent range selection of sub-collections and mate
         clickMaterial(host, 'm3', { ctrlKey: true });
         expect(selected(host)).toEqual(['a']);
         expect(selectedMaterials(host)).toEqual(['m3']);
+    });
+
+    it('enters a double clicked sub-collection without selecting it', () => {
+        const host = createHost();
+        host.nodeHelper.navigateToNode = jasmine.createSpy('navigateToNode');
+        const event = { element: shown[1] };
+        host.onCollectionClick(event);
+        host.onCollectionClick(event);
+        host.openCollection(event);
+        jasmine.clock().tick(150);
+        expect(selected(host)).toEqual([]);
+        expect(host.editorialSidebarService.showEntryList).not.toHaveBeenCalled();
+        expect(host.nodeHelper.navigateToNode).toHaveBeenCalledWith(event);
     });
 });
 

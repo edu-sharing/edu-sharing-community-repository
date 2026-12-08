@@ -476,6 +476,7 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
 
     ngOnDestroy(): void {
         this.breadcrumbsService.clearDropHandler(this.breadcrumbsDropHandler);
+        clearTimeout(this.heldCollectionClick);
         this.destroyed$.next();
         this.destroyed$.complete();
         this.selectionOptions.ngOnDestroy();
@@ -2045,9 +2046,17 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
                 return;
             }
         }
-        this.selectionAnchor = event.element as Node;
-        this.selectClickedNode(event);
+        // a double click enters the collection and drops the held click
+        clearTimeout(this.heldCollectionClick);
+        this.heldCollectionClick = setTimeout(() => {
+            this.selectionAnchor = event.element as Node;
+            this.selectClickedNode(event);
+        }, CollectionContentComponent.DOUBLE_CLICK_MS);
     }
+
+    /** how long a click on a sub-collection waits for a second one */
+    private static readonly DOUBLE_CLICK_MS = 150;
+    private heldCollectionClick?: ReturnType<typeof setTimeout>;
 
     /**
      * A click replaces the selection by the clicked sub-collection or material and shows its
@@ -2185,6 +2194,7 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
 
     openCollection(event: NodeClickEvent<Node | CollectionReference>) {
         if (this.interactionType === InteractionType.DefaultActionLink) {
+            clearTimeout(this.heldCollectionClick);
             void this.nodeHelper.navigateToNode(event);
         }
     }
