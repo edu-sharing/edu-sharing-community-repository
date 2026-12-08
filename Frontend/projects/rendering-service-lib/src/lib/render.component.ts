@@ -409,7 +409,27 @@ export class RenderComponent implements OnChanges, OnInit {
         this.loadData.next();
     }
 
+    /**
+     * Content rendered client side (remote repositories like Pixabay, links, embeds) never passes
+     * the rendering service's ReadAll check, so it is enforced here: a node the user may only read
+     * the metadata of (e.g. restricted access, missing TOOLPERMISSION_REPOSITORY_<id>) gets the
+     * access-denied message instead of its content. Nodes without any access info are left alone.
+     */
+    private hasContentAccess(): boolean {
+        // accessEffective is empty for collection references without any indirect access (e.g. restricted access)
+        const access = this.node?.accessEffective?.length
+            ? this.node.accessEffective
+            : this.node?.access;
+        return !access?.length || access.includes('ReadAll');
+    }
+
     private renderFrontendModule(moduleInfo: ModuleInfoService) {
+        if (!this.hasContentAccess()) {
+            this.handleApiError({
+                error: { userMessage: 'RENDERING.ERROR.GENERIC_ACCESS_DENIED' },
+            });
+            return;
+        }
         const frontendModule: FrontendModuleConfig =
             this.node !== undefined
                 ? moduleInfo.getFrontendModuleSetting(this.node, this.isWebComponent)

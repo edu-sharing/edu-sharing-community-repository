@@ -171,6 +171,66 @@ describe('RenderComponent module selection', () => {
         expect(data!.module).toBe('default');
     });
 
+    it('denies client side rendering when the node grants no ReadAll', async () => {
+        renderService.getRenderDataToken.and.returnValue(
+            of({ deferred: false, jobId: null, supportedByBackend: false }),
+        );
+        const app = createComponent({
+            ref: { id: 'id', repo: 'repo' },
+            properties: {},
+            access: ['Read'],
+            accessEffective: ['Read'],
+        } as unknown as Node);
+        const data = await awaitRenderData(app);
+        expect(data!.module).toBe('ERROR');
+        expect(data!.publicErrorMessage).toBe('RENDERING.ERROR.GENERIC_ACCESS_DENIED');
+    });
+
+    it('denies client side rendering of a reference without any effective access', async () => {
+        // collection reference of a restricted (e.g. remote) object: no indirect access, the reference itself only Read
+        renderService.getRenderDataToken.and.returnValue(
+            of({ deferred: false, jobId: null, supportedByBackend: false }),
+        );
+        const app = createComponent({
+            ref: { id: 'id', repo: 'repo' },
+            properties: {},
+            access: ['Read', 'Write', 'Delete'],
+            accessEffective: [],
+        } as unknown as Node);
+        const data = await awaitRenderData(app);
+        expect(data!.module).toBe('ERROR');
+        expect(data!.publicErrorMessage).toBe('RENDERING.ERROR.GENERIC_ACCESS_DENIED');
+    });
+
+    it('renders client side when the node grants ReadAll', async () => {
+        renderService.getRenderDataToken.and.returnValue(
+            of({ deferred: false, jobId: null, supportedByBackend: false }),
+        );
+        const app = createComponent({
+            ref: { id: 'id', repo: 'repo' },
+            properties: {},
+            access: ['Read', 'ReadAll'],
+        } as unknown as Node);
+        const data = await awaitRenderData(app);
+        expect(data!.module).toBe('default');
+    });
+
+    it('shows the access denied message when the service answers 403', async () => {
+        renderService.getRenderDataToken.and.returnValue(
+            throwError(
+                () =>
+                    new HttpErrorResponse({
+                        status: 403,
+                        error: { userMessage: 'RENDERING.ERROR.GENERIC_ACCESS_DENIED' },
+                    }),
+            ),
+        );
+        const app = createComponent({ ref: { id: 'id', repo: 'repo' }, properties: {} } as Node);
+        const data = await awaitRenderData(app);
+        expect(data!.module).toBe('ERROR');
+        expect(data!.publicErrorMessage).toBe('RENDERING.ERROR.GENERIC_ACCESS_DENIED');
+    });
+
     it('shows the error module on other errors', async () => {
         renderService.getRenderDataToken.and.returnValue(
             throwError(() => new HttpErrorResponse({ status: 500 })),

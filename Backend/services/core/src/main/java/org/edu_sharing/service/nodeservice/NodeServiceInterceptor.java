@@ -111,13 +111,12 @@ public class NodeServiceInterceptor implements MethodInterceptor {
                 String remoteId = (String) serviceRegistry.getNodeService().getProperty(nodeRef, QName.createQName(
                         CCConstants.CCM_PROP_REMOTEOBJECT_REPOSITORYID
                 ));
-                if (remoteId != null) {
-                    String tpId = CCConstants.CCM_VALUE_TOOLPERMISSION_REPOSITORY_PREFIX + remoteId;
-                    if (hasSignature(nodeId)) {
-                        checkUsageToolPermission(nodeId, tpId);
-                    } else {
-                        ToolPermissionHelper.throwIfToolpermissionMissing(tpId);
-                    }
+                // via a usage (lms) or a collection reference, the metadata stays readable (same as for ccm:restricted_access),
+                // the toolpermission restricts all other permissions instead, see isRemoteRepositoryRestricted
+                if (remoteId != null && !hasSignature(nodeId) && !serviceRegistry.getNodeService().hasAspect(nodeRef, QName.createQName(
+                        CCConstants.CCM_ASPECT_COLLECTION_IO_REFERENCE
+                ))) {
+                    ToolPermissionHelper.throwIfToolpermissionMissing(CCConstants.CCM_VALUE_TOOLPERMISSION_REPOSITORY_PREFIX + remoteId);
                 }
             }
         } catch (ToolPermissionException e) {
@@ -130,18 +129,66 @@ public class NodeServiceInterceptor implements MethodInterceptor {
     }
 
     /**
-     * access via a usage (lms) runs as proxy user, so the toolpermission is checked for the user sent (and signed) by the app.
-     * Without a signed user (older lms plugins) the access stays allowed, the toolpermission was checked when the usage was created
+     * Is the node a remote object (e.g. of a licensed external repository) whose toolpermission
+     * TOOLPERMISSION_REPOSITORY_&lt;id&gt; the requesting user lacks, accessed via a usage (lms) or as collection reference?
+     * Then it is handled like ccm:restricted_access without ccm:restricted_access_permissions: only Read (the metadata)
+     * may be granted, neither the preview nor the content - whether the permissions come from the acl (remote objects
+     * are usually readable by everyone), the usage or the collection, see PermissionServiceInterceptor,
+     * getUsagePermissions and NodeServiceHelper#hasRestrictedAccess.
+     * Accessed directly, the remote object stays hidden instead, see checkReadMetadataPermissions.
+     * An access via a usage runs as proxy user, so the toolpermission is checked for the user sent (and signed) by the app.
+     * Without a known user (older lms plugins) the access stays allowed, the toolpermission was checked when the usage was created
      */
-    private static void checkUsageToolPermission(String nodeId, String toolPermission) {
+    public static boolean isRemoteRepositoryRestricted(String nodeId) {
+        if (hasSignature(nodeId)) {
+            return isRemoteRepositoryToolPermissionMissing(nodeId, nodeId);
+        }
+        String remoteId = NodeServiceHelper.getCollectionReferenceRemoteRepositoryId(new NodeRef(StoreRef.STORE_REF_WORKSPACE_SPACESSTORE, nodeId));
+        if (remoteId == null) {
+            return false;
+        }
+        // the current user, the system user is never restricted
+        return !ToolPermissionServiceFactory.getInstance().hasToolPermission(CCConstants.CCM_VALUE_TOOLPERMISSION_REPOSITORY_PREFIX + remoteId);
+    }
+
+    static boolean isRemoteRepositoryToolPermissionMissing(String queriedNodeId, String signedNodeId) {
+        String remoteId = NodeServiceHelper.getRemoteRepositoryId(new NodeRef(StoreRef.STORE_REF_WORKSPACE_SPACESSTORE, queriedNodeId));
+        if (remoteId == null && !queriedNodeId.equals(signedNodeId)) {
+            // e.g. childobject of an embedded node: the restriction of the embedded (parent) node applies
+            remoteId = NodeServiceHelper.getRemoteRepositoryId(new NodeRef(StoreRef.STORE_REF_WORKSPACE_SPACESSTORE, signedNodeId));
+        }
+        if (remoteId == null) {
+            return false;
+        }
+        String toolPermission = CCConstants.CCM_VALUE_TOOLPERMISSION_REPOSITORY_PREFIX + remoteId;
         String user = getRequestingUser();
         if (user == null) {
-            logger.debug("No signed user for usage access on remote object " + nodeId + ", skipping check of " + toolPermission);
-            return;
+            logger.debug("No signed user for usage access on remote object " + queriedNodeId + ", skipping check of " + toolPermission);
+            return false;
         }
-        if (!ToolPermissionServiceFactory.getInstance().hasToolPermissionForUser(user, toolPermission)) {
-            throw new ToolPermissionException(toolPermission);
+        return !ToolPermissionServiceFactory.getInstance().hasToolPermissionForUser(user, toolPermission);
+    }
+
+    /**
+     * the permissions which stay granted if isRemoteRepositoryRestricted: of the usage permissions only the metadata,
+     * permissions to manage the node itself (e.g. Write/Delete of a collection reference by its collection owner) are kept
+     */
+    public static List<String> filterRemoteRepositoryRestricted(Collection<String> permissions) {
+        return permissions.stream().filter(p -> !isRemoteRepositoryRestrictedPermission(p)).collect(Collectors.toList());
+    }
+
+    /**
+     * a permission to access the content (preview, content, download, embed, ...) which is denied if isRemoteRepositoryRestricted
+     */
+    public static boolean isRemoteRepositoryRestrictedPermission(String permission) {
+        return !CCConstants.PERMISSION_READ.equals(permission) && CCConstants.getUsagePermissions().contains(permission);
+    }
+
+    static List<String> filterRemoteRepositoryPermissions(String queriedNodeId, String signedNodeId, List<String> usagePermissions) {
+        if (!isRemoteRepositoryToolPermissionMissing(queriedNodeId, signedNodeId)) {
+            return usagePermissions;
         }
+        return filterRemoteRepositoryRestricted(usagePermissions);
     }
 
     /**
@@ -334,7 +381,8 @@ public class NodeServiceInterceptor implements MethodInterceptor {
     /**
      * permissions granted via a usage (lms, lti, ...) on signedNodeId.
      * If the node has ccm:restricted_access, only Read (metadata), the permissions of ccm:restricted_access_permissions
-     * and the permissions the requesting user has on the node itself are granted (same as for collections)
+     * and the permissions the requesting user has on the node itself are granted (same as for collections).
+     * For a remote object, the content requires the toolpermission of its repository, see filterRemoteRepositoryPermissions
      */
     static List<String> getUsagePermissions(String queriedNodeId, String signedNodeId, List<String> permissions) {
         List<String> usagePermissions = permissions.stream().filter(p -> CCConstants.getUsagePermissions().contains(p)).collect(Collectors.toList());
@@ -342,6 +390,7 @@ public class NodeServiceInterceptor implements MethodInterceptor {
         if (usagePermissions.stream().allMatch(CCConstants.PERMISSION_READ::equals)) {
             return usagePermissions;
         }
+        usagePermissions = filterRemoteRepositoryPermissions(queriedNodeId, signedNodeId, usagePermissions);
         NodeRef queriedNodeRef = new NodeRef(StoreRef.STORE_REF_WORKSPACE_SPACESSTORE, queriedNodeId);
         Set<String> grantedPermissions = NodeServiceHelper.getRestrictedAccessGrantedPermissions(queriedNodeRef);
         if (grantedPermissions == null && !queriedNodeId.equals(signedNodeId)) {

@@ -1518,6 +1518,12 @@ public class NodeDao {
         if (isFromRemoteRepository() && !aspects.contains(CCConstants.CCM_ASPECT_REMOTEREPOSITORY)) {
             return;
         }
+        // a remote object without the toolpermission of its repository: handled like restricted access without
+        // restricted access permissions, only the metadata (checked for the current user, so outside of runAsSystem)
+        boolean remoteRestricted = org.edu_sharing.service.nodeservice.NodeServiceInterceptor.isRemoteRepositoryRestricted(nodeId);
+        if (remoteRestricted && reference.getAccessOriginal() != null) {
+            reference.setAccessOriginal(org.edu_sharing.service.nodeservice.NodeServiceInterceptor.filterRemoteRepositoryRestricted(reference.getAccessOriginal()));
+        }
         AuthenticationUtil.runAsSystem((RunAsWork<Void>) () -> {
             try {
                 NodeDao nodeDaoOriginal = NodeDao.getNode(repoDao, originalId);
@@ -1528,8 +1534,8 @@ public class NodeDao {
                         new org.alfresco.service.cmr.repository.NodeRef(StoreRef.STORE_REF_WORKSPACE_SPACESSTORE, originalId)
                         , CCConstants.CCM_PROP_RESTRICTED_ACCESS_PERMISSIONS);
                 reference.setCreatedBy(nodeDaoOriginal.asNode(false).getCreatedBy());
-                reference.setOriginalRestrictedAccess(originalAccess != null && (Boolean) originalAccess);
-                reference.setAccessEffective(getEffectiveAccess(reference, restrictedPermissions));
+                reference.setOriginalRestrictedAccess(remoteRestricted || (originalAccess != null && (Boolean) originalAccess));
+                reference.setAccessEffective(getEffectiveAccess(reference, remoteRestricted ? Collections.emptyList() : restrictedPermissions));
             } catch (InvalidNodeRefException t) {
                 reference.setOriginalId(null);
                 // original maybe deleted
