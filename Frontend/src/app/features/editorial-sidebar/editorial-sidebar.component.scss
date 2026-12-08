@@ -42,6 +42,10 @@
         --editorialSidebarHeight: var(--mobileModalHeight);
     }
 }
+// small tree badges for the narrow sidebar column
+:host:not(.fullscreen) {
+    --treeNodeBadgeSize: 28px;
+}
 // desktop fullscreen: cover the content area below the top nav (es-main-nav stays visible)
 :host.fullscreen {
     position: fixed;

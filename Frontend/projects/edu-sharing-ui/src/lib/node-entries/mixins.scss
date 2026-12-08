@@ -41,10 +41,19 @@ $treeNodeRowMinHeight: vars.$nodeEntriesTableRowHeight;
     }
 }
 
+// badge size of tree rows, as the table's icon circle; hosts set --treeNodeBadgeSize to shrink it
+$treeNodeBadgeSize: 36px;
+@mixin tree-node-badge-size {
+    width: var(--treeNodeBadgeSize, #{$treeNodeBadgeSize});
+    height: var(--treeNodeBadgeSize, #{$treeNodeBadgeSize});
+    flex-shrink: 0;
+}
+
 // node type badge as shown inside es-node-entries-tree rows
 @mixin tree-node-badge {
     @include card-top-bar-badge;
     @include materialShadowSmall();
+    @include tree-node-badge-size;
 }
 
 // single-line, ellipsized node title of es-node-entries-tree
