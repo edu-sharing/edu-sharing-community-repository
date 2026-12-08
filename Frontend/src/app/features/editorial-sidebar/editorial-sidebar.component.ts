@@ -431,6 +431,13 @@ export class EditorialSidebarComponent implements OnInit, OnChanges, OnDestroy {
         showStatistics.toolpermissions = [RestConstants.TOOLPERMISSION_SELECTIVE_STATISTICS_NODES];
         showStatistics.toolpermissionsMode = HideMode.Hide;
         showStatistics.group = DefaultGroups.View;
+        // a single selected collection gets its views and usages from COLLECTION_USAGE instead
+        showStatistics.customShowCallback = async () =>
+            !(
+                this.optionsHelperDataService.getData()?.scope === 'collections' &&
+                this.isCollectionContext() &&
+                this.isRealCollection(this.collectionInfoTarget())
+            );
         options.push(showStatistics);
         const preview = new OptionItem('EDITORIAL.OPTIONS.PREVIEW', 'preview', () =>
             this.enabledOption.set({
