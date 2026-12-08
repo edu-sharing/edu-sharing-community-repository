@@ -277,7 +277,11 @@
         dropAllowed: canDropOnCollection,
         dropped: dropOnCollection
       }"
-      [elementInteractionType]="InteractionType.Emitter"
+      [elementInteractionType]="
+        collectionsDisplayType() === NodeEntriesDisplayType.Tree
+          ? InteractionType.None
+          : InteractionType.Emitter
+      "
       [treeConfig]="collectionsTreeConfig()"
       (clickItem)="selectOnClick(collectionsWrapperRef, $event)"
       (fetchData)="loadMore($event, true)"

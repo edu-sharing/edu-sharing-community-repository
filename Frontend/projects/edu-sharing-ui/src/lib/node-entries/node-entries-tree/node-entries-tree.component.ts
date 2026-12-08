@@ -26,7 +26,12 @@ import { UIService } from '../../services/ui.service';
 import { TranslationsService } from '../../translations/translations.service';
 import { CanDrop, DragData } from '../../types/drag-drop';
 import { Target } from '../../types/option-item';
-import { ClickSource, DropPosition, NodeEntriesDisplayType } from '../entries-model';
+import {
+    ClickSource,
+    DropPosition,
+    InteractionType,
+    NodeEntriesDisplayType,
+} from '../entries-model';
 import { resolveDropPosition } from './drop-position';
 import { DynamicDataSource } from './dynamic-data-source';
 import { DynamicFlatNode } from './dynamic-flat-node';
@@ -46,6 +51,7 @@ export class NodeEntriesTreeComponent<T extends NodeEntriesDataType>
 {
     private changeDetectorRef = inject(ChangeDetectorRef);
     protected readonly ClickSource = ClickSource;
+    protected readonly InteractionType = InteractionType;
     entriesService = inject<NodeEntriesService<T>>(NodeEntriesService);
     nodeHelper = inject(NodeHelperService);
     private elementRef = inject(ElementRef);

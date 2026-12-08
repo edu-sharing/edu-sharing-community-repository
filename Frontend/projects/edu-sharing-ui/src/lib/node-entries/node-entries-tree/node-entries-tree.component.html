@@ -229,7 +229,7 @@
     [class.insert-not-allowed]="selectionMode() === 'target' && !isValidInsertTarget(flatNode)"
     [class.muted]="entriesService.treeConfig?.isMuted?.(flatNode.item)"
     (click)="
-      entriesService.checkbox || entriesService.treeConfig?.emitClicks
+      entriesService.checkbox || entriesService.elementInteractionType === InteractionType.Emitter
         ? flatNode.level !== 0 &&
           entriesService.clickItem.emit({
             element: flatNode.item,

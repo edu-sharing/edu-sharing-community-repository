@@ -476,7 +476,6 @@ export const EntriesTreeLocalEditable: Story = {
             ...args,
             treeConfig: {
                 draftData: true,
-                emitClicks: true,
                 hasNoOptions: () => true,
             } as TreeConfig,
             dragDrop: {
@@ -496,6 +495,7 @@ export const EntriesTreeLocalEditable: Story = {
   [checkbox]="checkbox"
   [dragDrop]="dragDrop"
   [treeConfig]="treeConfig"
+  [elementInteractionType]="elementInteractionType"
 >
   <ng-template #treeNodeContent let-node>
     <input [attr.aria-label]="'Titel von ' + node.title" [value]="node.title" />

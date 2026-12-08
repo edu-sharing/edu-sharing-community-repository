@@ -318,8 +318,6 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
         isMuted: (node) => this.searchAncestorIds.has(node.ref.id),
         showFiles: true,
         multipleSelection: true,
-        // the page decides about the selection, see onTreeClick
-        emitClicks: true,
         // the stand-in for the root level is no node the options or the sidebar could work on
         hasNoOptions: (node) => node.ref.id === ROOT,
     };
