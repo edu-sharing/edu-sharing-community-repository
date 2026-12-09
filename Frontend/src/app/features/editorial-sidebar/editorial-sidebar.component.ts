@@ -19,7 +19,7 @@ import {
     ViewChild,
     ChangeDetectionStrategy,
 } from '@angular/core';
-import { Node, RestConstants, ROOT, ScopesService } from 'ngx-edu-sharing-api';
+import { Node, NodeService, RestConstants, ROOT, ScopesService } from 'ngx-edu-sharing-api';
 import { RestHelper } from '../../core-module/rest/rest-helper';
 import {
     Constrain,
@@ -36,7 +36,7 @@ import {
     UIConstants,
     UIService,
 } from 'ngx-edu-sharing-ui';
-import { BehaviorSubject, Subject } from 'rxjs';
+import { BehaviorSubject, firstValueFrom, Subject } from 'rxjs';
 import { EditorialSidebarService } from './editorial-sidebar.service';
 import { LoadingScreenService } from '../../main/loading-screen/loading-screen.service';
 import { provideReusableOptionsHelperData } from '../../services/options-helper-data.provider';
@@ -197,6 +197,7 @@ export class EditorialSidebarComponent implements OnInit, OnChanges, OnDestroy {
     private dialogs = inject(DialogsService);
     private uiService = inject(UIService);
     private nodeHelperService = inject(NodeHelperService);
+    private nodeService = inject(NodeService);
     editorialSidebarService = inject(EditorialSidebarService);
     private scopesService = inject(ScopesService);
     private elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -625,6 +626,43 @@ export class EditorialSidebarComponent implements OnInit, OnChanges, OnDestroy {
         };
         options.push(shareCollection);
 
+        // materials of a collection are references: their originals are the nodes that are shared
+        const shareMaterial = new OptionItem(
+            'EDITORIAL.OPTIONS.SHARE_MATERIAL',
+            'group_add',
+            async (node) =>
+                this.dialogs.openShareDialog({
+                    nodes: await Promise.all(
+                        NodeHelperService.getActionbarNodes(
+                            this.editorialSidebarService.nodes() as Node[],
+                            node,
+                        ).map((material) =>
+                            firstValueFrom(
+                                this.nodeService.getNode(
+                                    this.nodeHelperService.getOriginalId(material),
+                                ),
+                            ),
+                        ),
+                    ),
+                }),
+        );
+        // follows the options that view the material, like sharing in the actionbar
+        shareMaterial.group = DefaultGroups.Edit;
+        shareMaterial.priority = 10;
+        shareMaterial.elementType = [ElementType.Node];
+        shareMaterial.scopes = ['collections'];
+        shareMaterial.permissions = [RestConstants.ACCESS_CHANGE_PERMISSIONS];
+        shareMaterial.permissionsMode = HideMode.Hide;
+        shareMaterial.permissionsRightMode = NodesRightMode.Effective;
+        shareMaterial.constrains = [Constrain.HomeRepository, Constrain.User];
+        shareMaterial.toolpermissions = [RestConstants.TOOLPERMISSION_INVITE];
+        shareMaterial.toolpermissionsMode = HideMode.Hide;
+        // a selected collection is shared through the option for collections
+        shareMaterial.customShowCallback = async (nodes) =>
+            !!nodes?.length &&
+            !nodes.some((node) => this.nodeHelperService.isNodeCollection(node as Node));
+        options.push(shareMaterial);
+
         // the speaking collection rests on the generated compendial text, so it is only offered
         // where the repository can generate it
         const compendium = new OptionItem(
@@ -698,6 +736,7 @@ export class EditorialSidebarComponent implements OnInit, OnChanges, OnDestroy {
                 }),
         );
         manageContent.group = DefaultGroups.Edit;
+        manageContent.priority = 20;
         manageContent.elementType = [ElementType.Node];
         manageContent.constrains = [Constrain.Files, Constrain.User];
         // TODO: a customShowCallback should also check the rights on the selected nodes, i.e.
@@ -715,6 +754,7 @@ export class EditorialSidebarComponent implements OnInit, OnChanges, OnDestroy {
                 }),
         );
         scopeEditorial.group = DefaultGroups.Edit;
+        scopeEditorial.priority = 30;
         scopeEditorial.elementType = [ElementType.Node];
         scopeEditorial.constrains = [Constrain.HomeRepository];
         scopeEditorial.toolpermissions = [RestConstants.TOOLPERMISSION_SCOPE_WRITE];

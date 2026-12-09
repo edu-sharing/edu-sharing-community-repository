@@ -226,6 +226,8 @@
       "EDIT_COLLECTION_MENU": "Edit collection",
       "COLLECTION_SHARE": "Share",
       "COLLECTION_SHARE_DESCRIPTION": "Manage access rights",
+      "SHARE_MATERIAL": "Share",
+      "SHARE_MATERIAL_DESCRIPTION": "Manage access rights of the material",
       "COLLECTION_COMPENDIUM": "Speaking collection",
       "COLLECTION_COMPENDIUM_DESCRIPTION": "Maintain a compendial text and question/answer pairs for the chatbot of the collection",
       "SCOPE_EDITORIAL": "Editorial review",

@@ -226,6 +226,8 @@
       "EDIT_COLLECTION_MENU": "Sammlung bearbeiten",
       "COLLECTION_SHARE": "Freigeben",
       "COLLECTION_SHARE_DESCRIPTION": "Zugriffsrechte verwalten",
+      "SHARE_MATERIAL": "Freigeben",
+      "SHARE_MATERIAL_DESCRIPTION": "Zugriffsrechte des Materials verwalten",
       "COLLECTION_COMPENDIUM": "Sprechende Sammlung",
       "COLLECTION_COMPENDIUM_DESCRIPTION": "Einen kompendialen Text und Frage-Antwort-Paare für den Chatbot der Sammlung pflegen",
       "SCOPE_EDITORIAL": "Redaktionell bearbeiten",
