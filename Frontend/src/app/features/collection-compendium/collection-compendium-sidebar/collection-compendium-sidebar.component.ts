@@ -52,7 +52,7 @@ let nextTextareaId = 0;
 const TAB_TEXT = 0;
 const TAB_QA = 1;
 
-/** the buttons of the dialog that confirms switching the speaking collection off */
+/** the buttons of the dialog that confirms dropping unsaved changes when switching off */
 const TURN_OFF = 'EDITORIAL.COMPENDIUM.TURN_OFF';
 const TURN_OFF_OR_CANCEL: GenericDialogButton<typeof TURN_OFF | 'CANCEL'>[] = [
     { label: 'CANCEL', config: { color: 'standard' } },
@@ -67,8 +67,9 @@ const NO_CAPABILITIES: CompendiumCapabilities = { ai: false, qa: false };
  * its topic, which can be generated, reviewed and edited, and the question/answer pairs derived
  * from it, grouped by educational level.
  *
- * A collection speaks while it has a compendial text, saved or suggested; the switch on top
- * starts the generation of a first text and offers no state of its own.
+ * Whether the collection speaks is a property of its own, which the switch on top sets. Switching
+ * on generates a first text if there is none; switching off keeps the text and the pairs: the text
+ * stays visible but can no longer be changed, the pairs are not offered.
  */
 @Component({
     selector: 'es-collection-compendium-sidebar',
@@ -135,29 +136,32 @@ export class CollectionCompendiumSidebarComponent {
         const suggestion = this.suggestion();
         return !!suggestion && this.text() === (suggestion.value as string);
     });
-    /** whether the text and the pairs are being deleted, as the switch was turned off */
-    protected readonly turningOff = signal(false);
+    /** whether the switch is being stored */
+    protected readonly switching = signal(false);
     /** whether the editor is open for a text written by hand, before there is any text */
     protected readonly writing = signal(false);
     protected readonly canSaveText = computed(
         () =>
-            // the text is removed by switching the speaking collection off
-            !!this.text().trim() &&
+            // an empty text is saved as well, it removes the stored one
+            this.speaking() &&
             !this.generatingText() &&
             !this.savingText() &&
             (this.text() !== this.savedText() || !!this.suggestion()),
     );
 
-    /** whether the collection speaks: it has a text, or one is suggested or being generated */
-    protected readonly speaking = computed(
-        () => !!this.savedText() || !!this.suggestion() || this.generatingText(),
-    );
+    /** whether the collection speaks; only then can the text and the pairs be changed */
+    protected readonly speaking = signal(false);
     /** whether the editor and the status of the text are shown */
     protected readonly showsText = computed(
         () => !!this.text() || !!this.savedText() || !!this.suggestion() || this.writing(),
     );
-    /** the pairs are derived from the stored text, so they are only offered once there is one */
-    protected readonly qaAvailable = computed(() => this.capabilities().qa && !!this.savedText());
+    /**
+     * The pairs are derived from the stored text, so they are offered once there is one, and only
+     * while the collection speaks.
+     */
+    protected readonly qaAvailable = computed(
+        () => this.capabilities().qa && this.speaking() && !!this.savedText(),
+    );
 
     protected readonly levels = signal<CompendiumLevel[]>([]);
     /** the name of the property the levels belong to, as the metadata set calls it */
@@ -169,6 +173,17 @@ export class CollectionCompendiumSidebarComponent {
     protected readonly qaBusy = signal(false);
     /** the pair whose question and answer are being edited */
     protected readonly editedEntry = signal<EditableQaEntry | null>(null);
+    /** whether the pairs can be changed: the collection speaks and no change is under way */
+    protected readonly qaLocked = computed(
+        () => this.qaBusy() || !!this.editedEntry() || !this.speaking(),
+    );
+    /** whether there is anything the collection would say if it spoke */
+    protected readonly hasContent = computed(
+        () =>
+            !!this.savedText() ||
+            !!this.suggestion() ||
+            this.qaEntries().some((entry) => !!entry.id),
+    );
     /** the pairs grouped by level, in the order of the vocabulary; pairs without one come last */
     protected readonly qaGroups = computed(() => groupQaEntries(this.qaEntries(), this.levels()));
 
@@ -185,74 +200,58 @@ export class CollectionCompendiumSidebarComponent {
     }
 
     /**
-     * Switching on generates a first text if the collection has none. Switching off discards a
-     * suggested text that was never saved; a saved text and the pairs are deleted once the user
-     * confirmed it.
+     * Stores whether the collection speaks. Switching on generates a first text if the collection
+     * has none; the switch stays on if that fails. Switching off keeps the text, a pending
+     * suggestion and the pairs, and only asks before unsaved changes in the editor are dropped.
      */
     protected async toggleSpeaking(change: MatSlideToggleChange): Promise<void> {
-        if (change.checked) {
-            if (!this.savedText() && !this.suggestion()) {
+        const collection = this.loadedCollection();
+        if (collection && (change.checked || (await this.confirmDropChanges()))) {
+            this.switching.set(true);
+            try {
+                const updated = await this.compendiumService.setSpeaking(
+                    collection,
+                    change.checked,
+                );
+                this.loadedCollection.set(updated);
+                this.speaking.set(change.checked);
+                this.localEvents.nodesChanged.emit([updated]);
+            } catch (e) {
+                this.toast.error(e);
+            } finally {
+                this.switching.set(false);
+            }
+            if (!this.speaking()) {
+                this.stopEditing();
+                const entry = this.editedEntry();
+                if (entry) {
+                    this.cancelEdit(entry);
+                }
+            } else if (!this.savedText() && !this.suggestion()) {
                 await this.generateText();
             }
-        } else if (this.savedText()) {
-            if (await this.confirmTurnOff()) {
-                await this.turnOff();
-            }
-        } else if (this.suggestion()) {
-            await this.discardSuggestion();
         }
         // the switch shows whether the collection speaks, whatever the action came to
         change.source.checked = this.speaking();
     }
 
-    private async confirmTurnOff(): Promise<boolean> {
-        // only the pairs the user may manage are deleted along with the text
-        const pairs = this.capabilities().qa ? this.qaEntries().filter((e) => e.id).length : 0;
+    /** Asks whether unsaved changes in the editor may be dropped, if there are any. */
+    private async confirmDropChanges(): Promise<boolean> {
+        if (this.textMode() !== 'edit' || this.text() === this.shownText()) {
+            return true;
+        }
         const dialog = await this.dialogs.openGenericDialog({
             title: 'EDITORIAL.COMPENDIUM.TURN_OFF_TITLE',
-            message: pairs
-                ? 'EDITORIAL.COMPENDIUM.TURN_OFF_MESSAGE'
-                : 'EDITORIAL.COMPENDIUM.TURN_OFF_MESSAGE_TEXT_ONLY',
-            messageParameters: { count: String(pairs) },
+            message: 'EDITORIAL.COMPENDIUM.TURN_OFF_MESSAGE',
             buttons: TURN_OFF_OR_CANCEL,
             closable: Closable.Casual,
         });
         return (await firstValueFrom(dialog.afterClosed())) === TURN_OFF;
     }
 
-    /** Deletes the text, a pending suggestion and the pairs of the collection. */
-    private async turnOff(): Promise<void> {
-        const collection = this.loadedCollection();
-        if (!collection) {
-            return;
-        }
-        this.turningOff.set(true);
-        try {
-            const suggestion = this.suggestion();
-            if (suggestion) {
-                await this.compendiumService.setSuggestionStatus(
-                    collection,
-                    suggestion,
-                    'DECLINED',
-                );
-                this.suggestion.set(null);
-            }
-            if (this.capabilities().qa && this.qaEntries().some((entry) => entry.id)) {
-                await this.compendiumService.deleteAllQaEntries(collection);
-                this.qaEntries.set([]);
-            }
-            const updated = await this.compendiumService.saveText(collection, '');
-            this.loadedCollection.set(updated);
-            this.savedText.set('');
-            this.text.set('');
-            this.writing.set(false);
-            this.localEvents.nodesChanged.emit([updated]);
-            this.toast.toast('EDITORIAL.COMPENDIUM.TURNED_OFF');
-        } catch (e) {
-            this.toast.error(e);
-        } finally {
-            this.turningOff.set(false);
-        }
+    /** the text the preview shows: the pending suggestion or the stored text */
+    private shownText(): string {
+        return (this.suggestion()?.value as string) ?? this.savedText();
     }
 
     /** Opens the editor for a text written by hand, which takes the place of the button. */
@@ -272,10 +271,15 @@ export class CollectionCompendiumSidebarComponent {
      * stored text again.
      */
     protected cancelEditing(): void {
-        this.writing.set(false);
-        this.text.set((this.suggestion()?.value as string) ?? this.savedText());
-        this.textMode.set('preview');
+        this.stopEditing();
         this.focusAfterRender(this.editButtonId);
+    }
+
+    /** Closes the editor without its changes. */
+    private stopEditing(): void {
+        this.writing.set(false);
+        this.text.set(this.shownText());
+        this.textMode.set('preview');
     }
 
     /** Moves the focus to an element that is only rendered with the next change detection. */
@@ -295,7 +299,7 @@ export class CollectionCompendiumSidebarComponent {
 
     protected async generateText(): Promise<void> {
         const collection = this.loadedCollection();
-        if (!collection || !this.capabilities().ai) {
+        if (!collection || !this.capabilities().ai || !this.speaking()) {
             return;
         }
         this.generatingText.set(true);
@@ -366,7 +370,7 @@ export class CollectionCompendiumSidebarComponent {
 
     protected async generateQa(): Promise<void> {
         const collection = this.loadedCollection();
-        if (!collection || !this.savedText() || !this.capabilities().ai) {
+        if (!collection || !this.savedText() || !this.capabilities().ai || !this.speaking()) {
             return;
         }
         const selected = this.levels().filter((level) =>
@@ -511,6 +515,7 @@ export class CollectionCompendiumSidebarComponent {
             this.capabilities.set(capabilities);
             const saved = this.compendiumService.getText(loaded);
             this.loadedCollection.set(loaded);
+            this.speaking.set(this.compendiumService.isSpeaking(loaded));
             this.savedText.set(saved);
             this.suggestion.set(suggestion);
             this.text.set(suggestion ? (suggestion.value as string) : saved);

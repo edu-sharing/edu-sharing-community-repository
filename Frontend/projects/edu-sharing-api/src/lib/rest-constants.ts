@@ -46,6 +46,7 @@ export class RestConstants {
         'ccm:collectionsubcollectionordermode';
     /** compendial text of a collection (markdown, single value) */
     public static CCM_PROP_COLLECTION_COMPENDIUM_TEXT = 'ccm:collection_compendium_text';
+    public static CCM_PROP_COLLECTION_SPEAKING = 'ccm:collection_speaking';
     public static CCM_PROP_EDUCATIONALCONTEXT = 'ccm:educationalcontext';
     public static CCM_PROP_TAXONID = 'ccm:taxonid';
     public static LICENSE_URLS = {

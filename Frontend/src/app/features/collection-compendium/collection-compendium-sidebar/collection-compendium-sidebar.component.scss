@@ -103,6 +103,21 @@ mat-tab-group {
     }
 }
 
+.empty-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+// what a collection that does not speak keeps: still readable, but visibly out of use
+.inactive {
+    color: var(--textLight);
+    .badge {
+        background: var(--backgroundColor);
+        color: var(--textLight);
+    }
+}
+
 .text-header {
     display: flex;
     flex-wrap: wrap;
@@ -287,4 +302,16 @@ mat-tab-group {
     i {
         font-size: 20px;
     }
+}
+
+// the text of a collection that does not speak is disabled: it cannot be scrolled, selected or
+// focused, and fades like the disabled buttons above it
+.markdown-preview.inactive {
+    overflow: hidden;
+    pointer-events: none;
+    user-select: none;
+    opacity: 0.5;
+    color: var(--textLight);
+    background: var(--backgroundColor);
+    border-style: dashed;
 }

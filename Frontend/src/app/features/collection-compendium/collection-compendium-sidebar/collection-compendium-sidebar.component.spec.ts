@@ -22,10 +22,15 @@ describe('CollectionCompendiumSidebarComponent', () => {
     /** the button the next dialog is closed with */
     let dialogAnswer: string;
 
-    /** creates the sidebar for a collection that stores the given text and suggestion */
-    async function create(text: string, suggestion: SuggestionResponseDto | null) {
+    /** creates the sidebar for a collection that stores the given text, suggestion and switch */
+    async function create(
+        text: string,
+        suggestion: SuggestionResponseDto | null,
+        speaking = false,
+    ) {
         compendium.getCollection.and.resolveTo(COLLECTION);
         compendium.getText.and.returnValue(text);
+        compendium.isSpeaking.and.returnValue(speaking);
         compendium.getPendingSuggestion.and.resolveTo(suggestion);
         const fixture = TestBed.createComponent(CollectionCompendiumSidebarComponent);
         fixture.componentRef.setInput('collection', COLLECTION);
@@ -44,6 +49,8 @@ describe('CollectionCompendiumSidebarComponent', () => {
             'getCapabilities',
             'getCollection',
             'getText',
+            'isSpeaking',
+            'setSpeaking',
             'getPendingSuggestion',
             'getLevels',
             'getQaEntries',
@@ -53,6 +60,7 @@ describe('CollectionCompendiumSidebarComponent', () => {
             'deleteAllQaEntries',
         ]);
         compendium.saveText.and.resolveTo(COLLECTION);
+        compendium.setSpeaking.and.resolveTo(COLLECTION);
         compendium.deleteAllQaEntries.and.resolveTo();
         dialogAnswer = 'CANCEL';
         dialogs = {
@@ -81,16 +89,17 @@ describe('CollectionCompendiumSidebarComponent', () => {
         });
     });
 
-    it('does not speak without a text', async () => {
-        await create('', null);
+    it('does not speak unless the collection says so', async () => {
+        await create('# Stored', null);
         expect(component.speaking()).toBeFalse();
-        expect(component.qaAvailable()).toBeFalse();
+        expect(component.canSaveText()).toBeFalse();
     });
 
-    it('generates a first text as a suggestion when switched on', async () => {
+    it('stores the switch and generates a first text as a suggestion', async () => {
         await create('', null);
         const change = switchTo(true);
         await component.toggleSpeaking(change);
+        expect(compendium.setSpeaking).toHaveBeenCalledOnceWith(COLLECTION, true);
         expect(compendium.generateText).toHaveBeenCalledOnceWith(
             COLLECTION,
             jasmine.any(String),
@@ -103,59 +112,77 @@ describe('CollectionCompendiumSidebarComponent', () => {
         expect(component.qaAvailable()).toBeFalse();
     });
 
-    it('turns back off when the generation fails', async () => {
+    it('stays on when the generation fails', async () => {
         await create('', null);
         compendium.generateText.and.rejectWith(new Error('unavailable'));
         const change = switchTo(true);
         await component.toggleSpeaking(change);
-        expect(component.speaking()).toBeFalse();
-        expect(change.source.checked).toBeFalse();
+        expect(component.speaking()).toBeTrue();
+        expect(component.showsText()).toBeFalse();
+        expect(change.source.checked).toBeTrue();
     });
 
-    it('discards a first suggestion when switched off', async () => {
-        await create('', SUGGESTION);
-        expect(component.speaking()).toBeTrue();
-        const change = switchTo(false);
+    it('turns back off when the switch cannot be stored', async () => {
+        await create('', null);
+        compendium.setSpeaking.and.rejectWith(new Error('forbidden'));
+        const change = switchTo(true);
         await component.toggleSpeaking(change);
-        expect(compendium.setSuggestionStatus).toHaveBeenCalledOnceWith(
-            COLLECTION,
-            SUGGESTION,
-            'DECLINED',
-        );
         expect(component.speaking()).toBeFalse();
+        expect(compendium.generateText).not.toHaveBeenCalled();
         expect(change.source.checked).toBeFalse();
-    });
-
-    it('speaks with a stored text and offers the pairs', async () => {
-        await create('# Stored', null);
-        expect(component.speaking()).toBeTrue();
-        expect(component.qaAvailable()).toBeTrue();
     });
 
     it('keeps a stored text when switched on', async () => {
         await create('# Stored', null);
         await component.toggleSpeaking(switchTo(true));
+        expect(compendium.setSpeaking).toHaveBeenCalledOnceWith(COLLECTION, true);
         expect(compendium.generateText).not.toHaveBeenCalled();
+        expect(component.speaking()).toBeTrue();
+    });
+
+    it('keeps text, suggestion and pairs when switched off', async () => {
+        compendium.getQaEntries.and.resolveTo([{ id: 'qa-1', question: 'Q', answer: 'A' }] as any);
+        await create('# Stored', SUGGESTION, true);
+        const change = switchTo(false);
+        await component.toggleSpeaking(change);
+        expect(compendium.setSpeaking).toHaveBeenCalledOnceWith(COLLECTION, false);
+        expect(dialogs.openGenericDialog).not.toHaveBeenCalled();
+        expect(compendium.saveText).not.toHaveBeenCalled();
+        expect(compendium.setSuggestionStatus).not.toHaveBeenCalled();
+        expect(compendium.deleteAllQaEntries).not.toHaveBeenCalled();
+        expect(component.speaking()).toBeFalse();
+        expect(component.suggestion()).toBe(SUGGESTION);
+        expect(component.qaEntries().length).toBe(1);
+        // the text stays readable, the pairs are not offered
+        expect(component.qaAvailable()).toBeFalse();
+        expect(component.qaLocked()).toBeTrue();
+        expect(change.source.checked).toBeFalse();
+    });
+
+    it('speaks with a stored text and offers the pairs', async () => {
+        await create('# Stored', null, true);
+        expect(component.speaking()).toBeTrue();
+        expect(component.qaAvailable()).toBeTrue();
+        expect(component.qaLocked()).toBeFalse();
     });
 
     it('offers no pairs without the permission to manage them', async () => {
         compendium.getCapabilities.and.resolveTo({ ai: true, qa: false });
-        await create('# Stored', null);
+        await create('# Stored', null, true);
         expect(component.qaAvailable()).toBeFalse();
     });
 
-    it('stays off while a text is written by hand', async () => {
-        await create('', null);
+    it('closes a text written by hand when cancelled', async () => {
+        await create('', null, true);
         component.startWriting();
         component.text.set('# Own text');
         expect(component.showsText()).toBeTrue();
-        expect(component.speaking()).toBeFalse();
         component.cancelEditing();
         expect(component.showsText()).toBeFalse();
     });
 
     it('shows the text and opens the editor on demand', async () => {
-        await create('# Stored', null);
+        await create('# Stored', null, true);
         expect(component.textMode()).toBe('preview');
         component.startEditing();
         component.text.set('# Changed');
@@ -166,7 +193,7 @@ describe('CollectionCompendiumSidebarComponent', () => {
     });
 
     it('returns to the preview once the text is saved', async () => {
-        await create('# Stored', null);
+        await create('# Stored', null, true);
         component.startEditing();
         component.text.set('# Changed');
         await component.saveText();
@@ -175,43 +202,49 @@ describe('CollectionCompendiumSidebarComponent', () => {
         expect(component.textMode()).toBe('preview');
     });
 
+    it('removes the text when it is saved empty', async () => {
+        await create('# Stored', null, true);
+        component.startEditing();
+        component.text.set('');
+        expect(component.canSaveText()).toBeTrue();
+        await component.saveText();
+        expect(compendium.saveText).toHaveBeenCalledOnceWith(COLLECTION, '');
+        expect(component.showsText()).toBeFalse();
+    });
+
     it('drops the changes to a suggestion and shows it again', async () => {
-        await create('', SUGGESTION);
+        await create('', SUGGESTION, true);
         component.startEditing();
         component.text.set('# Changed');
         component.cancelEditing();
         expect(component.text()).toBe('# Generated');
     });
 
-    describe('switched off with a stored text', () => {
+    describe('switched off while the text is edited', () => {
         beforeEach(async () => {
-            compendium.getQaEntries.and.resolveTo([
-                { id: 'qa-1', question: 'Q', answer: 'A' },
-            ] as any);
-            await create('# Stored', null);
+            await create('# Stored', null, true);
+            component.startEditing();
+            component.text.set('# Changed');
         });
 
-        it('asks before deleting and keeps everything when cancelled', async () => {
+        it('stays on when the changes are kept', async () => {
             const change = switchTo(false);
             await component.toggleSpeaking(change);
             expect(dialogs.openGenericDialog).toHaveBeenCalledTimes(1);
-            expect(dialogs.openGenericDialog.calls.mostRecent().args[0].messageParameters).toEqual({
-                count: '1',
-            });
-            expect(compendium.saveText).not.toHaveBeenCalled();
-            expect(compendium.deleteAllQaEntries).not.toHaveBeenCalled();
+            expect(compendium.setSpeaking).not.toHaveBeenCalled();
             expect(component.speaking()).toBeTrue();
+            expect(component.text()).toBe('# Changed');
             expect(change.source.checked).toBeTrue();
         });
 
-        it('deletes the text and the pairs once confirmed', async () => {
+        it('drops the changes once confirmed', async () => {
             dialogAnswer = 'EDITORIAL.COMPENDIUM.TURN_OFF';
             const change = switchTo(false);
             await component.toggleSpeaking(change);
-            expect(compendium.deleteAllQaEntries).toHaveBeenCalledOnceWith(COLLECTION);
-            expect(compendium.saveText).toHaveBeenCalledOnceWith(COLLECTION, '');
-            expect(component.speaking()).toBeFalse();
-            expect(component.qaEntries()).toEqual([]);
+            expect(compendium.setSpeaking).toHaveBeenCalledOnceWith(COLLECTION, false);
+            expect(compendium.saveText).not.toHaveBeenCalled();
+            expect(component.text()).toBe('# Stored');
+            expect(component.textMode()).toBe('preview');
             expect(change.source.checked).toBeFalse();
         });
     });

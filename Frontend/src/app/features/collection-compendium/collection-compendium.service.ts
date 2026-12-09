@@ -185,6 +185,25 @@ export class CollectionCompendiumService {
         );
     }
 
+    /** whether the collection speaks; a collection that never set it does not */
+    isSpeaking(collection: Node): boolean {
+        return collection.properties?.[RestConstants.CCM_PROP_COLLECTION_SPEAKING]?.[0] === 'true';
+    }
+
+    /**
+     * Stores whether the collection speaks. The text and the pairs are kept either way. The
+     * property is part of no metadata set group, so the metadata set must not filter the request.
+     */
+    setSpeaking(collection: Node, speaking: boolean): Promise<Node> {
+        return firstValueFrom(
+            this.nodeService.editNodeMetadata(
+                collection.ref.id,
+                { [RestConstants.CCM_PROP_COLLECTION_SPEAKING]: [String(speaking)] },
+                { obeyMds: false },
+            ),
+        );
+    }
+
     /**
      * Stores the text on the collection, an empty text removes it. The property is part of no
      * metadata set group, so the metadata set must not filter the request.

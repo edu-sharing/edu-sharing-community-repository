@@ -73,6 +73,8 @@ const QA_ENTRIES: EditableQaEntry[] = [
 /** what the mocked repository holds and offers for the collection of a story */
 interface CompendiumState {
     capabilities: CompendiumCapabilities;
+    /** whether the collection speaks */
+    speaking: boolean;
     text: string;
     suggestion: string | null;
     qaEntries: EditableQaEntry[];
@@ -88,12 +90,14 @@ const delay = (ms = 600) => new Promise((resolve) => setTimeout(resolve, ms));
  */
 class CollectionCompendiumServiceMock implements Partial<CollectionCompendiumService> {
     private text: string;
+    private speaking: boolean;
     private suggestion: SuggestionResponseDto | null;
     private qaEntries: EditableQaEntry[];
     private nextId = 1;
 
     constructor(private readonly state: CompendiumState) {
         this.text = state.text;
+        this.speaking = state.speaking;
         this.suggestion = state.suggestion ? this.createSuggestion(state.suggestion) : null;
         this.qaEntries = state.qaEntries.map((entry) => ({ ...entry }));
     }
@@ -113,6 +117,16 @@ class CollectionCompendiumServiceMock implements Partial<CollectionCompendiumSer
         return (
             collection.properties?.[RestConstants.CCM_PROP_COLLECTION_COMPENDIUM_TEXT]?.[0] ?? ''
         );
+    }
+
+    isSpeaking(collection: Node): boolean {
+        return collection.properties?.[RestConstants.CCM_PROP_COLLECTION_SPEAKING]?.[0] === 'true';
+    }
+
+    async setSpeaking(collection: Node, speaking: boolean): Promise<Node> {
+        await delay(300);
+        this.speaking = speaking;
+        return this.collection(collection.ref.id);
     }
 
     async saveText(collection: Node, text: string): Promise<Node> {
@@ -203,6 +217,7 @@ class CollectionCompendiumServiceMock implements Partial<CollectionCompendiumSer
             aspects: [RestConstants.CCM_ASPECT_COLLECTION],
             properties: {
                 [RestConstants.CCM_PROP_COLLECTION_COMPENDIUM_TEXT]: this.text ? [this.text] : [],
+                [RestConstants.CCM_PROP_COLLECTION_SPEAKING]: [String(this.speaking)],
                 [RestConstants.CCM_PROP_EDUCATIONALCONTEXT]: ['sekundarstufe_1'],
                 [RestConstants.CCM_PROP_TAXONID + RestConstants.DISPLAYNAME_SUFFIX]: ['Geographie'],
             },
@@ -221,7 +236,7 @@ class CollectionCompendiumServiceMock implements Partial<CollectionCompendiumSer
     }
 }
 
-/** confirms every dialog with its last button, so deleting can be tried out */
+/** confirms every dialog with its last button, so the confirmed paths can be tried out */
 class DialogsServiceMock {
     async openGenericDialog(config: { buttons: { label: string }[] }) {
         return { afterClosed: () => of(config.buttons[config.buttons.length - 1].label) };
@@ -264,10 +279,11 @@ const meta: Meta<CollectionCompendiumSidebarComponent> = {
 export default meta;
 type Story = StoryObj<CollectionCompendiumSidebarComponent>;
 
-/** A text is stored, so the collection speaks; the pairs span the levels, some unreviewed. */
+/** The collection speaks with a stored text; the pairs span the levels, some unreviewed. */
 export const Complete: Story = {
     decorators: withState({
         capabilities: ALL,
+        speaking: true,
         text: TEXT,
         suggestion: null,
         qaEntries: QA_ENTRIES,
@@ -276,16 +292,34 @@ export const Complete: Story = {
 
 /**
  * The collection does not speak yet: switching on generates a first text, which still has to be
- * accepted, and the text can also be written by hand.
+ * accepted, or lets the text be written by hand.
  */
 export const NotSpeaking: Story = {
-    decorators: withState({ capabilities: ALL, text: '', suggestion: null, qaEntries: [] }),
+    decorators: withState({
+        capabilities: ALL,
+        speaking: false,
+        text: '',
+        suggestion: null,
+        qaEntries: [],
+    }),
+};
+
+/** The collection was switched off: its text and pairs are kept, readable but not changeable. */
+export const SwitchedOff: Story = {
+    decorators: withState({
+        capabilities: ALL,
+        speaking: false,
+        text: TEXT,
+        suggestion: null,
+        qaEntries: QA_ENTRIES,
+    }),
 };
 
 /** A generated first text waits to be accepted, so the pairs are not offered yet. */
 export const FirstSuggestion: Story = {
     decorators: withState({
         capabilities: ALL,
+        speaking: true,
         text: '',
         suggestion: GENERATED_TEXT,
         qaEntries: [],
@@ -296,6 +330,7 @@ export const FirstSuggestion: Story = {
 export const PendingSuggestion: Story = {
     decorators: withState({
         capabilities: ALL,
+        speaking: true,
         text: TEXT,
         suggestion: GENERATED_TEXT,
         qaEntries: [],
@@ -306,6 +341,7 @@ export const PendingSuggestion: Story = {
 export const WithoutPairs: Story = {
     decorators: withState({
         capabilities: { ai: true, qa: false },
+        speaking: true,
         text: TEXT,
         suggestion: null,
         qaEntries: [],
@@ -315,6 +351,7 @@ export const WithoutPairs: Story = {
 export const Loading: Story = {
     decorators: withState({
         capabilities: ALL,
+        speaking: false,
         text: '',
         suggestion: null,
         qaEntries: [],

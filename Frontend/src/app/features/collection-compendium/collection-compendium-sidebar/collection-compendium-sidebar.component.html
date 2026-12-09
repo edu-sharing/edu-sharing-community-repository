@@ -35,12 +35,16 @@
           <p class="speaking-hint" [id]="speakingHintId">
             {{
               (!speaking()
-                ? 'EDITORIAL.COMPENDIUM.SPEAKING_HINT_OFF'
-                : savedText()
-                ? 'EDITORIAL.COMPENDIUM.SPEAKING_HINT_SAVED'
+                ? hasContent()
+                  ? 'EDITORIAL.COMPENDIUM.SPEAKING_HINT_OFF_KEPT'
+                  : 'EDITORIAL.COMPENDIUM.SPEAKING_HINT_OFF'
                 : generatingText()
                 ? 'EDITORIAL.COMPENDIUM.SPEAKING_HINT_GENERATING'
-                : 'EDITORIAL.COMPENDIUM.SPEAKING_HINT_ACCEPT'
+                : savedText()
+                ? 'EDITORIAL.COMPENDIUM.SPEAKING_HINT_SAVED'
+                : suggestion()
+                ? 'EDITORIAL.COMPENDIUM.SPEAKING_HINT_ACCEPT'
+                : 'EDITORIAL.COMPENDIUM.SPEAKING_HINT_EMPTY'
               ) | translate
             }}
           </p>
@@ -48,7 +52,7 @@
         <mat-slide-toggle
           [id]="speakingToggleId"
           [checked]="speaking()"
-          [disabled]="generatingText() || savingText() || turningOff() || qaBusy()"
+          [disabled]="generatingText() || savingText() || switching() || qaBusy()"
           (change)="toggleSpeaking($event)"
           [aria-labelledby]="speakingLabelId"
           [aria-describedby]="speakingHintId"
@@ -61,16 +65,35 @@
         {{ 'EDITORIAL.COMPENDIUM.GENERATING_TEXT' | translate }}
       </div>
       } @else if (!showsText()) {
-      <div class="empty-text">
+      <div class="empty-text" [class.inactive]="!speaking()">
         <p>{{ 'EDITORIAL.COMPENDIUM.NO_TEXT' | translate }}</p>
-        <!-- a text can always be written by hand, the switch generates one instead -->
-        <button type="button" mat-stroked-button color="primary" (click)="startWriting()">
-          <i esIcon="edit"></i>{{ 'EDITORIAL.COMPENDIUM.WRITE_TEXT' | translate }}
-        </button>
+        <!-- a text is generated or written by hand once the collection speaks -->
+        <div class="empty-actions">
+          @if (capabilities().ai) {
+          <button
+            type="button"
+            mat-stroked-button
+            class="ai-button"
+            (click)="generateText()"
+            [disabled]="!speaking()"
+          >
+            <i esIcon="auto_awesome"></i>{{ 'EDITORIAL.COMPENDIUM.GENERATE_TEXT' | translate }}
+          </button>
+          }
+          <button
+            type="button"
+            mat-stroked-button
+            color="primary"
+            (click)="startWriting()"
+            [disabled]="!speaking()"
+          >
+            <i esIcon="edit"></i>{{ 'EDITORIAL.COMPENDIUM.WRITE_TEXT' | translate }}
+          </button>
+        </div>
       </div>
       } @else {
       <div class="text-header">
-        <span class="text-status">
+        <span class="text-status" [class.inactive]="!speaking()">
           {{ 'EDITORIAL.COMPENDIUM.TEXT_STATUS' | translate }}
           @if (showsSuggestion()) {
           <span class="badge ai">
@@ -93,7 +116,7 @@
           color="primary"
           [id]="editButtonId"
           (click)="startEditing()"
-          [disabled]="generatingText() || savingText()"
+          [disabled]="generatingText() || savingText() || !speaking()"
         >
           <i esIcon="edit"></i>{{ 'EDITORIAL.COMPENDIUM.EDIT_TEXT' | translate }}
         </button>
@@ -104,7 +127,7 @@
           mat-stroked-button
           class="ai-button"
           (click)="generateText()"
-          [disabled]="generatingText() || savingText()"
+          [disabled]="generatingText() || savingText() || !speaking()"
         >
           <i esIcon="auto_awesome"></i>{{ 'EDITORIAL.COMPENDIUM.REGENERATE_TEXT' | translate }}
         </button>
@@ -112,11 +135,15 @@
       </div>
 
       @if (textMode() === 'preview') {
-      <!-- a long text scrolls within its own area, focusable so it can be scrolled by keyboard -->
+      <!-- a long text scrolls within its own area, focusable so it can be scrolled by keyboard;
+           while the collection does not speak, the area is disabled like the buttons above it -->
       <div
         class="markdown-preview"
+        [class.inactive]="!speaking()"
         role="region"
-        tabindex="0"
+        [attr.tabindex]="speaking() ? 0 : null"
+        [attr.aria-disabled]="speaking() ? null : 'true'"
+        [attr.inert]="speaking() ? null : ''"
         [attr.aria-label]="'EDITORIAL.COMPENDIUM.TAB_TEXT' | translate"
         [innerHTML]="text() | markdown"
       ></div>
@@ -187,7 +214,8 @@
       </div>
       } }
     </div>
-    @if (showsText() && !generatingText() && (textMode() === 'edit' || suggestion())) {
+    @if (speaking() && showsText() && !generatingText() && (textMode() === 'edit' || suggestion()))
+    {
     <!-- the actions on the text, in the bar the other pages of the sidebar end with: the editor
          is left by cancelling or saving, a suggestion by discarding or accepting it -->
     <es-sidebar-sticky-footer>
@@ -267,7 +295,7 @@
           mat-button
           color="primary"
           (click)="addEntryForSelection()"
-          [disabled]="qaBusy() || !!editedEntry()"
+          [disabled]="qaLocked()"
         >
           <i esIcon="add"></i>{{ 'EDITORIAL.COMPENDIUM.QA_ADD' | translate }}
         </button>
@@ -277,7 +305,7 @@
           mat-stroked-button
           class="ai-button"
           (click)="generateQa()"
-          [disabled]="qaBusy() || !!editedEntry() || !savedText()"
+          [disabled]="qaLocked() || !savedText()"
         >
           <i esIcon="auto_awesome"></i>{{ 'EDITORIAL.COMPENDIUM.GENERATE_QA' | translate }}
         </button>
@@ -310,7 +338,7 @@
             type="button"
             mat-icon-button
             (click)="editedEntry.set(entry)"
-            [disabled]="qaBusy() || !!editedEntry()"
+            [disabled]="qaLocked()"
             [attr.aria-label]="'EDITORIAL.COMPENDIUM.QA_EDIT' | translate"
           >
             <i esIcon="edit"></i>
@@ -319,7 +347,7 @@
             type="button"
             mat-icon-button
             (click)="deleteEntry(entry)"
-            [disabled]="qaBusy() || !!editedEntry()"
+            [disabled]="qaLocked()"
             [attr.aria-label]="'EDITORIAL.COMPENDIUM.QA_DELETE' | translate"
           >
             <i esIcon="delete"></i>
@@ -365,7 +393,7 @@
           mat-button
           color="primary"
           (click)="addEntry(group.level)"
-          [disabled]="qaBusy() || !!editedEntry()"
+          [disabled]="qaLocked()"
         >
           <i esIcon="add"></i>{{ 'EDITORIAL.COMPENDIUM.QA_ADD' | translate }}
         </button>
@@ -375,7 +403,7 @@
           mat-stroked-button
           color="primary"
           (click)="confirmGroup(group)"
-          [disabled]="qaBusy() || !!editedEntry()"
+          [disabled]="qaLocked()"
         >
           <i esIcon="check"></i>{{ 'EDITORIAL.COMPENDIUM.QA_CONFIRM_GROUP' | translate }}
         </button>
@@ -389,7 +417,7 @@
         mat-button
         color="warn"
         (click)="deleteAllEntries()"
-        [disabled]="qaBusy() || !!editedEntry()"
+        [disabled]="qaLocked()"
       >
         <i esIcon="delete"></i>{{ 'EDITORIAL.COMPENDIUM.QA_DELETE_ALL' | translate }}
       </button>

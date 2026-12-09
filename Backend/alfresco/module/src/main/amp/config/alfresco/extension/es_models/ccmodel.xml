@@ -2260,6 +2260,12 @@
                 <property name="ccm:collection_compendium_text">
                     <type>d:text</type>
                 </property>
+                <!-- whether the collection speaks: only then are its compendial text and its
+                     question/answer pairs used; both are kept while it does not -->
+                <property name="ccm:collection_speaking">
+                    <type>d:boolean</type>
+                    <default>false</default>
+                </property>
             </properties>
         </aspect>
         <aspect name="ccm:collection_pinned">
