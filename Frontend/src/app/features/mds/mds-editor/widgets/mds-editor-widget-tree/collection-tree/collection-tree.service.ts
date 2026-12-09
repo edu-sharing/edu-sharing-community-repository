@@ -9,8 +9,8 @@ import {
     SearchService,
 } from 'ngx-edu-sharing-api';
 import { NodeHelperService } from 'ngx-edu-sharing-ui';
-import { from, MonoTypeOperatorFunction, Observable, of, throwError } from 'rxjs';
-import { catchError, map, mergeMap, shareReplay, switchMap, tap, toArray } from 'rxjs/operators';
+import { MonoTypeOperatorFunction, Observable, throwError } from 'rxjs';
+import { catchError, map, shareReplay, tap } from 'rxjs/operators';
 import { RestConstants } from '../../../../../../core-module/rest/rest-constants';
 import { CollectionScope } from '../../../../../../services/collection-scopes.service';
 
@@ -45,41 +45,31 @@ export interface SearchCriterion {
     values: string[];
 }
 
-/** A collection with the id of the collection above it, `null` for a top-level collection. */
-export interface PlacedCollection {
-    node: Node;
-    parentId: string | null;
-}
-
-/** Property holding the id of a collection's parent, requested with each search hit. */
-export const PARENT_ID_PROPERTY = 'virtual:primaryparent_nodeid';
-
-/** Properties requested for every collection: the order of its children, its parent and owner. */
+/** properties requested for every collection: order of its children and owner */
 const PROPERTY_FILTER = [
     RestConstants.CCM_PROP_COLLECTION_SUBCOLLECTION_ORDER_MODE,
-    PARENT_ID_PROPERTY,
     RestConstants.CM_OWNER,
 ];
-/** Parameters of the collections query limiting it to a subtree, given collections and titles. */
+/** parameters of the collections query limiting it to a subtree and to titles */
 const PARENT_RECURSIVE_PARAMETER = 'virtual:parent_recursive';
-const NODE_ID_PARAMETER = 'virtual:node_id';
 const TITLE_CONTAINS_PARAMETER = 'virtual:title_contains';
 /** Query of the collections search that accepts metadata criteria beside the search term. */
 const COLLECTION_SEARCH_QUERY = 'collection_search';
 /** A node id, which the search matches against ids rather than titles. */
 const NODE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ANCESTORS_CACHE_DURATION_MS = 5 * 60 * 1000;
-const PARALLEL_PATH_REQUESTS = 4;
-/** Guards against a cycle in the parent links of corrupt data. */
-const MAX_DEPTH = 50;
 
 export function getCollectionTitle(node: Node): string {
     return node.title || node.name;
 }
 
-/** The id of the collection above `node`, `null` for a top-level collection. */
-export function getParentIdOf(node: Node): string | null {
-    return node.collection?.level0 ? null : node.properties?.[PARENT_ID_PROPERTY]?.[0] ?? null;
+/**
+ * collections directly above a search hit, top-most first, up to the first one the user cannot read
+ */
+export function getReadableParents(node: Node): Node[] {
+    // the search lists a collection the user cannot read as `null`
+    const parents = (node.parents ?? []) as (Node | null)[];
+    return parents.slice(parents.lastIndexOf(null) + 1) as Node[];
 }
 
 /** Marks a failed request as handled, so the application shows no error message for it. */
@@ -135,96 +125,6 @@ export class CollectionTreeService {
             );
         this.ancestorsCache.set(id, { created: Date.now(), ancestors });
         return ancestors;
-    }
-
-    /**
-     * The collections with the given ids the user can read, each carrying its parent's id. The path
-     * is loaded for each one the metadata set cannot look up by id or leaves out of its query.
-     */
-    getCollections(ids: string[], mdsId: string): Observable<Node[]> {
-        const metadataset = mdsId || DEFAULT;
-        if (!ids.length) {
-            return of([]);
-        }
-        if (this.unsupportedParameters.has(`${metadataset}|${NODE_ID_PARAMETER}`)) {
-            return this.getCollectionsWithPaths(ids);
-        }
-        return this.searchService
-            .requestSearch({
-                repository: HOME_REPOSITORY,
-                metadataset,
-                query: RestConstants.QUERY_NAME_COLLECTIONS,
-                contentType: 'COLLECTIONS',
-                propertyFilter: PROPERTY_FILTER,
-                skipCount: 0,
-                maxItems: ids.length,
-                body: { criteria: [{ property: NODE_ID_PARAMETER, values: ids }] },
-            })
-            .pipe(
-                map((result) => (result.nodes ?? []) as Node[]),
-                switchMap((found) => {
-                    const foundIds = new Set(found.map((node) => node.ref.id));
-                    const left = ids.filter((id) => !foundIds.has(id));
-                    return left.length
-                        ? this.getCollectionsWithPaths(left).pipe(
-                              map((paths) => [...found, ...paths]),
-                          )
-                        : of(found);
-                }),
-                catchError((error: unknown) => {
-                    markAsHandled(error);
-                    console.warn('Collection lookup failed, loading paths instead', error);
-                    this.rememberUnsupported(error, metadataset, NODE_ID_PARAMETER);
-                    return this.getCollectionsWithPaths(ids);
-                }),
-            );
-    }
-
-    /**
-     * The given collections and all readable collections above them, by id. The collections
-     * above are looked up level by level, all of one level in one request.
-     */
-    getWithAncestors(nodes: Node[], mdsId: string): Observable<Map<string, PlacedCollection>> {
-        const known = new Map<string, PlacedCollection>();
-        // collections the user cannot read are not returned, which ends the way up
-        const unreachable = new Set<string>();
-        const remember = (node: Node) => {
-            if (!known.has(node.ref.id)) {
-                known.set(node.ref.id, { node, parentId: getParentIdOf(node) });
-            }
-        };
-        const getFirstUnknown = (id: string): string | null => {
-            let current: string | null = id;
-            for (let depth = 0; current && depth < MAX_DEPTH; depth++) {
-                if (unreachable.has(current)) {
-                    return null;
-                }
-                const placed = known.get(current);
-                if (!placed) {
-                    return current;
-                }
-                current = placed.parentId;
-            }
-            return null;
-        };
-        const lookUpMissing = (): Observable<Map<string, PlacedCollection>> => {
-            const missing = [
-                ...new Set(nodes.map((node) => getFirstUnknown(node.ref.id)).filter((id) => !!id)),
-            ];
-            if (!missing.length) {
-                return of(known);
-            }
-            return this.getCollections(missing, mdsId).pipe(
-                catchError(() => of([] as Node[])),
-                tap((found) => {
-                    found.forEach(remember);
-                    missing.filter((id) => !known.has(id)).forEach((id) => unreachable.add(id));
-                }),
-                switchMap(() => lookUpMissing()),
-            );
-        };
-        nodes.forEach(remember);
-        return lookUpMissing();
     }
 
     /**
@@ -337,26 +237,6 @@ export class CollectionTreeService {
         );
     }
 
-    /** Loads the path of each collection, which brings the collections above it along. */
-    private getCollectionsWithPaths(ids: string[]): Observable<Node[]> {
-        return from(ids).pipe(
-            mergeMap(
-                (id) =>
-                    this.getAncestors(id).pipe(
-                        map((path) =>
-                            path.filter((node) =>
-                                node.aspects?.includes(RestConstants.CCM_ASPECT_COLLECTION),
-                            ),
-                        ),
-                        catchError(() => of([] as Node[])),
-                    ),
-                PARALLEL_PATH_REQUESTS,
-            ),
-            toArray(),
-            map((paths) => paths.flat()),
-        );
-    }
-
     /** A rejected request (400) means the metadata set lacks the parameter. */
     private rememberUnsupported(error: unknown, mdsId: string, parameter: string): void {
         if ((error as { status?: number })?.status === 400) {
@@ -402,7 +282,7 @@ export class CollectionTreeService {
                 sortAscending: options.sortAscending,
                 skipCount: options.skipCount ?? 0,
                 maxItems: options.maxItems,
-                body: { criteria },
+                body: { criteria, resolveParents: true },
             })
             .pipe(
                 map((result) => {

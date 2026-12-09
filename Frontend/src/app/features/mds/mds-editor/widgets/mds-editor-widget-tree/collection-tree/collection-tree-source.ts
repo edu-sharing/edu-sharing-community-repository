@@ -3,7 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { DEFAULT, Node } from 'ngx-edu-sharing-api';
-import { firstValueFrom, forkJoin, from, Observable, of } from 'rxjs';
+import { firstValueFrom, from, Observable, of } from 'rxjs';
 import { map, switchMap } from 'rxjs/operators';
 import { Tree, TreeNode } from '../tree';
 import { TreeSource, TreeSourceValue } from '../tree-source';
@@ -21,11 +21,9 @@ import {
 import {
     CollectionTreeService,
     getCollectionTitle,
-    PlacedCollection,
+    getReadableParents,
 } from './collection-tree.service';
 
-/** Guards against a cycle in the parent links of corrupt data. */
-const MAX_DEPTH = 50;
 /** The row loading the next page of search hits. */
 const SEARCH_MORE_ID = 'more:search';
 
@@ -111,7 +109,6 @@ export class CollectionTreeSource implements TreeSource {
                               filter,
                               rootId,
                               hits: [],
-                              placed: new Map(),
                               topLevelIds: new Map(),
                               loaded: 0,
                               total: 0,
@@ -289,16 +286,12 @@ export class CollectionTreeSource implements TreeSource {
                     ) {
                         hits.unshift(root);
                     }
-                    return forkJoin([
-                        this.collectionTreeService.getWithAncestors(hits, DEFAULT),
-                        from(this.loadCategoryTopLevelIds(search.rootId)),
-                    ]).pipe(
-                        map(([placed, topLevelIds]) => {
+                    return from(this.loadCategoryTopLevelIds(search.rootId)).pipe(
+                        map((topLevelIds) => {
                             const loaded = search.loaded + page.nodes.length;
                             this.search = {
                                 ...search,
                                 hits: [...search.hits, ...hits],
-                                placed: new Map([...search.placed, ...placed]),
                                 topLevelIds,
                                 loaded,
                                 // an empty page ends the list, e.g. when hits became unreadable
@@ -336,14 +329,7 @@ export class CollectionTreeSource implements TreeSource {
      * every category holding their top-level collection. A hit's own sub-collections are loaded
      * once it is expanded.
      */
-    private createSearchTree({
-        hits,
-        placed,
-        topLevelIds,
-        rootId,
-        loaded,
-        total,
-    }: SearchState): Tree {
+    private createSearchTree({ hits, topLevelIds, rootId, loaded, total }: SearchState): Tree {
         for (const [node, source] of this.lazyNodes) {
             if (source.tree === this.searchTree) {
                 this.lazyNodes.delete(node);
@@ -352,18 +338,19 @@ export class CollectionTreeSource implements TreeSource {
         const tree = Tree.generateTree([]);
         this.searchTree = tree;
         for (const hit of hits) {
-            const path = getPath(hit.ref.id, placed);
-            const offset = path && rootId ? path.indexOf(rootId) : 0;
-            // only a repository that cannot search below a collection returns hits outside of it
-            if (offset < 0) {
+            const path = [...getReadableParents(hit), hit];
+            const offset = rootId ? path.findIndex((node) => node.ref.id === rootId) : 0;
+            // only a repository that cannot search below a collection returns hits outside of it;
+            // a hit below an unreadable collection is listed on its own
+            if (offset < 0 && !hit.parents?.includes(null)) {
                 continue;
             }
             // no category holds a hit below an unreadable collection or another user's private one
             const scopes = rootId
                 ? [undefined]
-                : this.categories.filter((scope) => path && topLevelIds.get(scope)?.has(path[0]));
+                : this.categories.filter((scope) => topLevelIds.get(scope)?.has(path[0].ref.id));
             for (const scope of scopes) {
-                this.addSearchHit(tree, hit, path?.slice(offset) ?? [hit.ref.id], placed, scope);
+                this.addSearchHit(tree, hit, offset < 0 ? [hit] : path.slice(offset), scope);
             }
         }
         const categories = this.categories.map((scope) => `category:${scope}`);
@@ -377,22 +364,14 @@ export class CollectionTreeSource implements TreeSource {
     }
 
     /** Adds `hit` below the collections of `path` leading to it, within the category `scope`. */
-    private addSearchHit(
-        tree: Tree,
-        hit: Node,
-        path: string[],
-        placed: Map<string, PlacedCollection>,
-        scope?: CollectionScope,
-    ): void {
+    private addSearchHit(tree: Tree, hit: Node, path: Node[], scope?: CollectionScope): void {
         let parent = scope ? this.getSearchCategory(tree, scope) : undefined;
-        for (const id of path) {
+        for (const collection of path) {
+            const id = collection.ref.id;
             const siblings = parent ? parent.children : tree.rootNodes;
             parent =
                 siblings?.find((node) => node.id === id) ??
-                tree.addNode(
-                    { id, caption: getCollectionTitle(placed.get(id)?.node ?? hit) },
-                    parent,
-                );
+                tree.addNode({ id, caption: getCollectionTitle(collection) }, parent);
         }
         // a hit leading to other hits lists only those
         if (parent && !parent.children && (hit.collection?.childCollectionsCount ?? 0) > 0) {
@@ -410,13 +389,12 @@ export class CollectionTreeSource implements TreeSource {
     }
 }
 
-/** A search with the hits of the pages loaded so far and the collections leading to them. */
+/** a search with the hits of the pages loaded so far */
 interface SearchState {
     key: string;
     filter: string;
     rootId: string | null;
     hits: Node[];
-    placed: Map<string, PlacedCollection>;
     /** The top-level collections of each listed category, none below a start collection. */
     topLevelIds: Map<CollectionScope, Set<string>>;
     /** Hits loaded so far, including those dropped for not matching the title. */
@@ -435,19 +413,4 @@ function matchesTitle(collection: Node, filter: string): boolean {
 
 function normalize(text: string): string {
     return text.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
-}
-
-/** The ids from the top-most collection down to `id`, `null` while a collection is unknown. */
-function getPath(id: string, placed: Map<string, PlacedCollection>): string[] | null {
-    const path: string[] = [];
-    let current: string | null = id;
-    while (current) {
-        const collection = placed.get(current);
-        if (!collection || path.length >= MAX_DEPTH) {
-            return null;
-        }
-        path.unshift(current);
-        current = collection.parentId;
-    }
-    return path;
 }

@@ -11,14 +11,12 @@ import { SearchHelperService, Values } from 'ngx-edu-sharing-ui';
 import { firstValueFrom, from, Observable } from 'rxjs';
 import {
     CollectionTreeService,
-    PARENT_ID_PROPERTY,
+    getReadableParents,
 } from '../../features/mds/mds-editor/widgets/mds-editor-widget-tree/collection-tree/collection-tree.service';
 import { CollectionScope, CollectionScopesService } from '../../services/collection-scopes.service';
 
 /** Most hits requested at once; the hits are filtered by category afterwards, so no paging. */
 export const COLLECTION_SEARCH_MAX_HITS = 500;
-/** Guards against a cycle in the parent links of corrupt data. */
-const MAX_DEPTH = 50;
 
 export interface CollectionSearchRequest {
     /** Category (tab) whose top-level collections the hits have to belong to. */
@@ -91,33 +89,31 @@ export class CollectionSearchService {
                 rootId: request.parentId ?? null,
                 mdsId: DEFAULT,
                 maxItems: COLLECTION_SEARCH_MAX_HITS,
-                propertyFilter: [PROPERTY_FILTER_ALL, PARENT_ID_PROPERTY],
+                propertyFilter: [PROPERTY_FILTER_ALL],
                 sortProperties: request.sortProperties,
                 sortAscending: request.sortAscending,
             }),
         );
-        const placed = await firstValueFrom(this.treeService.getWithAncestors(page.nodes, ''));
-        const getParentId = (id: string) => placed?.get(id)?.parentId ?? null;
+        // each hit with the readable collections above it, top-most first
+        const chains = new Map(
+            page.nodes.map((node) => [node.ref.id, [...getReadableParents(node), node]]),
+        );
+        const getParentId = (id: string) => chains.get(id)?.at(-2)?.ref.id ?? null;
         // A metadata set that cannot limit the search to a subtree is searched without the limit,
         // so the hits are checked against the collections above them as well.
-        const isBelow = (id: string, ancestorId: string): boolean => {
-            let current = getParentId(id);
-            for (let depth = 0; current && depth < MAX_DEPTH; depth++) {
-                if (current === ancestorId) {
-                    return true;
-                }
-                current = getParentId(current);
-            }
-            return false;
-        };
         const hits = page.nodes.filter(
-            (node) => !request.parentId || isBelow(node.ref.id, request.parentId),
+            (node) =>
+                !request.parentId ||
+                chains
+                    .get(node.ref.id)
+                    .slice(0, -1)
+                    .some((parent) => parent.ref.id === request.parentId),
         );
         const parents = new Map<string, Node>();
         for (const hit of hits) {
-            const parent = placed?.get(getParentId(hit.ref.id));
+            const parent = chains.get(hit.ref.id).at(-2);
             if (parent) {
-                parents.set(hit.ref.id, parent.node);
+                parents.set(hit.ref.id, parent);
             }
         }
         let filtered = hits;
@@ -126,18 +122,8 @@ export class CollectionSearchService {
         // on the collections search) to get exact paging and totals and to drop the extra requests.
         if (!request.parentId && request.scope) {
             const topLevel = await this.getTopLevelIds(request.scope);
-            filtered = hits.filter((hit) => {
-                let current = hit.ref.id;
-                for (let depth = 0; depth < MAX_DEPTH; depth++) {
-                    const parentId = getParentId(current);
-                    if (!parentId) {
-                        // a collection above that is not readable ends the chain without a top
-                        return !!placed?.has(current) && topLevel.has(current);
-                    }
-                    current = parentId;
-                }
-                return false;
-            });
+            // a collection above that is not readable ends the chain without a top
+            filtered = hits.filter((hit) => topLevel.has(chains.get(hit.ref.id)[0].ref.id));
         }
         if (request.includeSubLevels === false) {
             const topLevel =
@@ -154,18 +140,15 @@ export class CollectionSearchService {
         const ancestors = new Map<string, Node>();
         const parentIds = new Map<string, string>();
         for (const hit of filtered) {
-            let id = hit.ref.id;
-            for (let depth = 0; depth < MAX_DEPTH; depth++) {
-                const parentId = getParentId(id);
-                const parent = parentId ? placed?.get(parentId) : null;
-                if (!parent || parentId === request.parentId) {
-                    break;
+            const chain = chains.get(hit.ref.id);
+            // the collections from the searched level down to the hit
+            const start = chain.findIndex((node) => node.ref.id === request.parentId) + 1;
+            for (let index = chain.length - 1; index > start; index--) {
+                const parent = chain[index - 1];
+                parentIds.set(chain[index].ref.id, parent.ref.id);
+                if (!hitIds.has(parent.ref.id)) {
+                    ancestors.set(parent.ref.id, parent);
                 }
-                parentIds.set(id, parentId);
-                if (!hitIds.has(parentId)) {
-                    ancestors.set(parentId, parent.node);
-                }
-                id = parentId;
             }
         }
         return {

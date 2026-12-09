@@ -10,16 +10,15 @@ import {
 } from 'ngx-edu-sharing-api';
 import { NodeHelperService } from 'ngx-edu-sharing-ui';
 import { Observable, of, throwError } from 'rxjs';
-import { CollectionTreeService } from './collection-tree.service';
+import { CollectionTreeService, getReadableParents } from './collection-tree.service';
 
-function collection(id: string, parentId: string | null = null): Node {
+function collection(id: string): Node {
     return {
         ref: { id },
         title: id,
         name: id,
         aspects: ['ccm:collection'],
-        collection: { level0: !parentId },
-        properties: parentId ? { 'virtual:primaryparent_nodeid': [parentId] } : {},
+        properties: {},
     } as unknown as Node;
 }
 
@@ -97,7 +96,7 @@ describe('CollectionTreeService', () => {
             { property: 'virtual:title_contains', values: ['phys'] },
             { property: 'virtual:parent_recursive', values: ['root'] },
         ]);
-        void expect(params.propertyFilter).toContain('virtual:primaryparent_nodeid');
+        void expect(params.body.resolveParents).toBeTrue();
         void expect(hits).toEqual([collection('a')]);
     });
 
@@ -169,11 +168,7 @@ describe('CollectionTreeService', () => {
         void expect(nodeService.getParents).toHaveBeenCalledOnceWith({
             repository: '-home-',
             node: 'c',
-            propertyFilter: [
-                'ccm:collectionsubcollectionordermode',
-                'virtual:primaryparent_nodeid',
-                'cm:owner',
-            ],
+            propertyFilter: ['ccm:collectionsubcollectionordermode', 'cm:owner'],
         });
     });
 
@@ -186,60 +181,6 @@ describe('CollectionTreeService', () => {
         const path = result(service.getAncestors('c'));
         void expect(path.map((node) => node.ref.id)).toEqual(['c']);
         void expect(nodeService.getParents).toHaveBeenCalledTimes(2);
-    });
-
-    it('looks up several collections by id in one search', () => {
-        searchService.requestSearch.and.returnValue(of({ nodes: [collection('a')] } as never));
-        nodeService.getParents.and.returnValue(throwError(() => ({ status: 403 })));
-        const found = result(service.getCollections(['a', 'b'], DEFAULT));
-        const params = searchService.requestSearch.calls.mostRecent().args[0];
-        void expect(params.metadataset).toBe(DEFAULT);
-        void expect(params.query).toBe('collections');
-        void expect(params.maxItems).toBe(2);
-        void expect(params.body.criteria).toEqual([
-            { property: 'virtual:node_id', values: ['a', 'b'] },
-        ]);
-        void expect(found).toEqual([collection('a')]);
-    });
-
-    it('loads the path of a collection the search leaves out', () => {
-        searchService.requestSearch.and.returnValue(of({ nodes: [collection('a')] } as never));
-        nodeService.getParents.and.returnValue(
-            of({ nodes: [collection('b', 'top'), collection('top')] } as never),
-        );
-        const found = result(service.getCollections(['a', 'b'], DEFAULT));
-        void expect(found.map((node) => node.ref.id)).toEqual(['a', 'top', 'b']);
-        void expect(searchService.requestSearch).toHaveBeenCalledTimes(1);
-    });
-
-    it('loads paths instead where the metadata set cannot look collections up by id', () => {
-        spyOn(console, 'warn');
-        const folder = { ...collection('folder'), aspects: [] } as unknown as Node;
-        searchService.requestSearch.and.returnValue(throwError(() => ({ status: 400 })));
-        nodeService.getParents.and.returnValue(
-            of({ nodes: [collection('a'), collection('top'), folder] } as never),
-        );
-        const found = result(service.getCollections(['a'], DEFAULT));
-        void expect(found.map((node) => node.ref.id)).toEqual(['top', 'a']);
-        result(service.getCollections(['b'], DEFAULT));
-        void expect(searchService.requestSearch).toHaveBeenCalledTimes(1);
-    });
-
-    it('looks up the collections above search hits one level per request', () => {
-        searchService.requestSearch.and.returnValues(
-            of({ nodes: [collection('b', 'a')] } as never),
-            of({ nodes: [collection('a')] } as never),
-        );
-        const placed = result(
-            service.getWithAncestors([collection('c', 'b'), collection('d', 'b')], DEFAULT),
-        );
-        const lookups = searchService.requestSearch.calls
-            .allArgs()
-            .map(([params]) => params.body.criteria[0].values);
-        void expect(lookups).toEqual([['b'], ['a']]);
-        void expect([...placed.keys()].sort()).toEqual(['a', 'b', 'c', 'd']);
-        void expect(placed.get('c').parentId).toBe('b');
-        void expect(placed.get('a').parentId).toBeNull();
     });
 
     it('searches unrestricted right away once the subtree search was rejected', () => {
@@ -321,5 +262,18 @@ describe('CollectionTreeService', () => {
             ['ngsearchword'],
             ['ngsearchword'],
         ]);
+    });
+
+    it('returns the readable collections above a hit, top-most first', () => {
+        const withParents = (parents: Node[]) => ({ ...collection('hit'), parents } as Node);
+        const ids = (nodes: Node[]) => nodes.map((node) => node.ref.id);
+        void expect(getReadableParents(collection('hit'))).toEqual([]);
+        void expect(
+            ids(getReadableParents(withParents([collection('a'), collection('b')]))),
+        ).toEqual(['a', 'b']);
+        void expect(
+            ids(getReadableParents(withParents([collection('a'), null, collection('c')]))),
+        ).toEqual(['c']);
+        void expect(getReadableParents(withParents([collection('a'), null]))).toEqual([]);
     });
 });

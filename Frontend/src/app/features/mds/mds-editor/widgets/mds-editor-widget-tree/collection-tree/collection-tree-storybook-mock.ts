@@ -7,13 +7,7 @@ import {
     CollectionScope,
     CollectionScopesService,
 } from '../../../../../../services/collection-scopes.service';
-import {
-    CollectionPage,
-    CollectionTreeService,
-    getParentIdOf,
-    PARENT_ID_PROPERTY,
-    PlacedCollection,
-} from './collection-tree.service';
+import { CollectionPage, CollectionTreeService } from './collection-tree.service';
 
 interface FixtureCollection {
     id: string;
@@ -63,7 +57,7 @@ function toNode(collection: FixtureCollection): Node {
         title: collection.title,
         type: 'ccm:map',
         aspects: ['ccm:collection'],
-        properties: collection.parent ? { [PARENT_ID_PROPERTY]: [collection.parent] } : {},
+        properties: {},
         collection: {
             childCollectionsCount: FIXTURE.filter((child) => child.parent === collection.id).length,
             level0: !collection.parent,
@@ -92,15 +86,6 @@ export class CollectionTreeServiceMock implements Partial<CollectionTreeService>
             );
         }
         return of(path.map(toNode)).pipe(delay(RESPONSE_DELAY_MS));
-    }
-
-    getWithAncestors(nodes: Node[]): Observable<Map<string, PlacedCollection>> {
-        const placed = new Map<string, PlacedCollection>();
-        for (const collection of nodes.flatMap((node) => getPath(node.ref.id))) {
-            const node = toNode(collection);
-            placed.set(collection.id, { node, parentId: getParentIdOf(node) });
-        }
-        return of(placed).pipe(delay(RESPONSE_DELAY_MS));
     }
 
     getChildren(
@@ -133,7 +118,11 @@ export class CollectionTreeServiceMock implements Partial<CollectionTreeService>
                         .some((ancestor) => ancestor.id === options.rootId)),
         );
         const skipCount = options.skipCount ?? 0;
-        const nodes = hits.slice(skipCount, skipCount + options.maxItems).map(toNode);
+        // hits come with their parent collections, as the search resolves them
+        const nodes = hits.slice(skipCount, skipCount + options.maxItems).map((hit) => ({
+            ...toNode(hit),
+            parents: getPath(hit.id).slice(0, -1).map(toNode),
+        }));
         return of({ nodes, total: hits.length }).pipe(delay(RESPONSE_DELAY_MS));
     }
 }
