@@ -1574,6 +1574,7 @@
     "DEFAULT_MODULE_DOWNLOAD": "Téléchargez le matériel pour l'utiliser.",
     "DEFAULT_MODULE_OPEN": "Ouvrez le matériel pour l'utiliser.",
     "DEFAULT_MODULE_OPEN_OR_DOWNLOAD": "Ouvrez ou téléchargez le matériel pour l'utiliser.",
+    "MEDIA_UNAVAILABLE": "Le fichier n'a pas pu être chargé depuis le fournisseur externe. Il a peut-être été supprimé.",
     "DOWNLOAD": "Télécharger",
     "GO_TO_COURSE": "Aller au cours",
     "OPEN": "Ouvrir",

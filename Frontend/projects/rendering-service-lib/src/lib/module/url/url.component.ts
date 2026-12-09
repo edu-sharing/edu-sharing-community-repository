@@ -21,7 +21,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { RenderData } from '../../dto/RenderData';
 import { UrlEmbeddings } from '../../dto/FrontendModuleConfig';
-import { AccessibilityService, EduSharingUiModule } from 'ngx-edu-sharing-ui';
+import { AccessibilityService, EduSharingUiModule, InfoMessageComponent } from 'ngx-edu-sharing-ui';
 import { TrackingService } from '../../../tracking.service';
 import { GdprService } from '../../../gdpr.service';
 import { GdprConfig } from '../../dto/GdprConfig';
@@ -37,6 +37,7 @@ import { GlobalStateService } from 'ngx-rendering-service-api';
         MatIconModule,
         MatProgressSpinnerModule,
         EduSharingUiModule,
+        InfoMessageComponent,
     ],
     templateUrl: './url.component.html',
     styleUrl: './url.component.scss',
@@ -71,6 +72,10 @@ export class UrlComponent implements RenderModule, OnInit, OnChanges, OnDestroy 
     // True while a fresh link is being fetched for the Sodix "to original page" button: shows a
     // spinner, disables the button, and marks that the fetched link should be opened once it lands.
     loading = false;
+    // True when a directly embedded external image/audio/video failed to load (e.g. the provider
+    // removed the file and answers with 404). The template then falls back to the link view with
+    // a notice instead of leaving a broken or collapsed media element.
+    mediaUnavailable = false;
     static readonly LTI_QUERY = '&editMode=false&launchPresentation=iframe';
 
     async ngOnInit() {
@@ -125,7 +130,14 @@ export class UrlComponent implements RenderModule, OnInit, OnChanges, OnDestroy 
         this.reload.emit();
     }
 
+    /** Error handler of the directly embedded external media elements. */
+    onMediaError(): void {
+        this.mediaUnavailable = true;
+    }
+
     private setupContent(): void {
+        // A (re)computed link gets a fresh chance to load.
+        this.mediaUnavailable = false;
         if (this.data?.module === 'SODIX') {
             this.processSodix();
         } else if (this.data?.module === 'OMEGA') {

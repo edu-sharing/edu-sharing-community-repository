@@ -49,26 +49,28 @@
     </div>
     } @if (embedding === UrlEmbeddings.VIMEO && externalId !== '') {
     <iframe [title]="node?.title ?? 'Vimeo'" class="vimeoFrame" [src]="sanitizedUrl"></iframe>
-    } @if (embedding === UrlEmbeddings.AUDIO && url !== '') {
+    } @if (embedding === UrlEmbeddings.AUDIO && url !== '' && !mediaUnavailable) {
     <div class="audio-wrapper">
       <video
         controls
         style="max-width: 100%"
         [src]="url"
         poster="themes/default/images/common/mime-types/previews/file-audio.svg"
+        (error)="onMediaError()"
       ></video>
     </div>
-    } @if (embedding === UrlEmbeddings.IMAGE && url !== '') {
+    } @if (embedding === UrlEmbeddings.IMAGE && url !== '' && !mediaUnavailable) {
     <div class="image-wrapper">
       <img
         [src]="url"
         [alt]="node?.title ?? 'Edu-Sharing image'"
         [title]="node?.title ?? 'Edu-Sharing image'"
+        (error)="onMediaError()"
       />
     </div>
-    } @if (embedding === UrlEmbeddings.VIDEO && url !== '') {
+    } @if (embedding === UrlEmbeddings.VIDEO && url !== '' && !mediaUnavailable) {
     <div class="video-wrapper">
-      <video controls [src]="url"></video>
+      <video controls [src]="url" (error)="onMediaError()"></video>
     </div>
     } @if ((embedding === UrlEmbeddings.PREZI || embedding === UrlEmbeddings.LEARNINGAPPS) && url
     !== '') {
@@ -127,10 +129,18 @@
       [src]="sanitizedUrl"
       allowfullscreen
     ></iframe>
-    } @if (data?.module !== 'SODIX' && (embedding === UrlEmbeddings.LINK || embedding ===
-    UrlEmbeddings.PIXABAY || embedding === UrlEmbeddings.OERSI || embedding ===
+    } @if (data?.module !== 'SODIX' && (mediaUnavailable || embedding === UrlEmbeddings.LINK ||
+    embedding === UrlEmbeddings.PIXABAY || embedding === UrlEmbeddings.OERSI || embedding ===
     UrlEmbeddings.BROCKHAUS)) {
     <div class="link-wrapper">
+      @if (mediaUnavailable) {
+      <es-info-message
+        class="media-unavailable"
+        mode="warning"
+        role="status"
+        message="RENDERING.MEDIA_UNAVAILABLE"
+      ></es-info-message>
+      }
       <!-- Pixabay previews show the image itself, the other link types only a decorative teaser. -->
       <img
         [src]="previewUrl"
