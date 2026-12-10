@@ -2,6 +2,7 @@ package org.edu_sharing.repository.update;
 
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.codec.binary.Base64;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.time.DateUtils;
 import org.bouncycastle.x509.X509V3CertificateGenerator;
 import org.edu_sharing.repository.client.tools.CCConstants;
@@ -66,6 +67,8 @@ public class KeyGenerator {
 				}
 
 			}
+
+			ensureOAuth2PrivateKey(homeRepo.getOauth2PrivateKey(), file, test);
 
 			if(homeRepo.getCertificate() == null){
 				//on first startup the private key / pub key would be null
@@ -138,6 +141,32 @@ public class KeyGenerator {
 
 	}
 
+
+	/**
+	 * Creates the private key of the OAuth2 authorization server ({@link ApplicationInfo#KEY_OAUTH2_PRIVATE_KEY}) if the entry is
+	 * missing or blank. It is stored like {@link ApplicationInfo#KEY_PRIVATE_KEY}, as base64 of the PKCS#8 encoded RSA private key.
+	 * <p>
+	 * The entry lives in the home application properties, which are shared by all nodes of a cluster (config/cluster). The first node
+	 * that starts creates it, the nodes starting later (pods of a StatefulSet start one after another) find it and use the same key.
+	 * Rotation: delete the entry and restart all nodes.
+	 *
+	 * @param currentValue the current value of the entry, may be null
+	 * @return true if a new key was generated (and written, unless test is set)
+	 */
+	static boolean ensureOAuth2PrivateKey(String currentValue, String file, boolean test) {
+		if (StringUtils.isNotBlank(currentValue)) {
+			return false;
+		}
+		log.info("will set oauth2 private key");
+		if (!test) {
+			// Signing.generateKeys() creates a 2048 bit RSA key pair
+			KeyPair kp = new Signing().generateKeys();
+			PropertiesHelper.setProperty(ApplicationInfo.KEY_OAUTH2_PRIVATE_KEY,
+					new String(new Base64().encode(kp.getPrivate().getEncoded())),
+					file, PropertiesHelper.XML);
+		}
+		return true;
+	}
 
 	public X509Certificate generateCertificate(ApplicationInfo homeApp, PrivateKey privateKey, PublicKey publicKey) throws Exception {
 		X509V3CertificateGenerator certGenerator = new X509V3CertificateGenerator();

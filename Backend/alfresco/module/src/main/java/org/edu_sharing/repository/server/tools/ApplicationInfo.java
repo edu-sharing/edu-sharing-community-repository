@@ -125,6 +125,11 @@ public class ApplicationInfo implements Comparable<ApplicationInfo>, Serializabl
 
     public static final String KEY_PUBLIC_KEY = "public_key";
     public static final String KEY_PRIVATE_KEY = "private_key";
+    /**
+     * Private key of the OAuth2 authorization server (base64 of the PKCS#8 encoded RSA private key, like {@link #KEY_PRIVATE_KEY}).
+     * Kept apart from {@link #KEY_PRIVATE_KEY} so that rotating one does not affect the other.
+     */
+    public static final String KEY_OAUTH2_PRIVATE_KEY = "oauth2_private_key";
 
     public static final String KEY_CERTIFICATE = "certificate";
 
@@ -402,6 +407,8 @@ public class ApplicationInfo implements Comparable<ApplicationInfo>, Serializabl
     @Getter
     private final String privateKey;
     @Getter
+    private final String oauth2PrivateKey;
+    @Getter
     private final String certificate;
     @Getter
     private final String signatureAlgorithm;
@@ -634,6 +641,8 @@ public class ApplicationInfo implements Comparable<ApplicationInfo>, Serializabl
         publicKey = properties.getProperty(KEY_PUBLIC_KEY);
 
         privateKey = properties.getProperty(KEY_PRIVATE_KEY);
+
+        oauth2PrivateKey = properties.getProperty(KEY_OAUTH2_PRIVATE_KEY);
 
         certificate = properties.getProperty(KEY_CERTIFICATE);
 

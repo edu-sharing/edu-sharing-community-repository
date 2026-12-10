@@ -1,5 +1,6 @@
 package org.edu_sharing.spring.security.server.oauth2.config;
 
+import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.source.JWKSource;
@@ -12,28 +13,21 @@ import org.edu_sharing.alfresco.lightbend.LightbendConfigLoader;
 import org.edu_sharing.repository.client.tools.CCConstants;
 import org.edu_sharing.repository.server.tools.ApplicationInfo;
 import org.edu_sharing.repository.server.tools.ApplicationInfoList;
-import org.edu_sharing.repository.server.tools.security.KeyStoreService;
-import org.edu_sharing.repository.update.KeyGenerator;
+import org.edu_sharing.repository.server.tools.security.Signing;
 import org.springframework.stereotype.Component;
 
-import java.nio.file.Path;
-import java.security.Key;
-import java.security.KeyPair;
-import java.security.KeyPairGenerator;
-import java.security.KeyStore;
-import java.security.interfaces.RSAPrivateKey;
+import java.security.GeneralSecurityException;
+import java.security.KeyFactory;
+import java.security.PrivateKey;
+import java.security.interfaces.RSAPrivateCrtKey;
 import java.security.interfaces.RSAPublicKey;
-import java.util.UUID;
+import java.security.spec.RSAPublicKeySpec;
 
 @Slf4j
 @Component
 public class OAuth2ConfigService {
 
-    public static final String OAUTH2_RSA =  "oauth2-rsa";
-
     public static final String CONFIG_PATH = "security.authentication.oauth2";
-
-    KeyStoreService keyStoreService = new KeyStoreService();
 
     public OAuth2Config getDefaultConfig() {
         Config config = LightbendConfigLoader.get().getConfig(CONFIG_PATH);
@@ -41,59 +35,35 @@ public class OAuth2ConfigService {
     }
 
 
+    /**
+     * The signing key of the authorization server: the private key {@link ApplicationInfo#KEY_OAUTH2_PRIVATE_KEY} of the home
+     * application. It lives in the properties shared by all nodes, so every node signs and verifies with the same key and the
+     * DPoP nonce key derived from it is the same everywhere. It is created at startup by
+     * {@link org.edu_sharing.repository.update.KeyGenerator}.
+     */
     public JWKSource<SecurityContext> getJwkSource() throws Exception {
-        String signingKey = getDefaultConfig().getSigningKey();
-        if (StringUtils.isNotBlank(signingKey)) {
-            // the same key on every node, handed in as a secret: nothing is generated or written to the keystore
-            log.info("loading the shared signing key from {}", signingKey);
-            JWKSet jwkSet = new JWKSet(SigningKeyLoader.load(Path.of(signingKey.trim())));
-            return (jwkSelector, securityContext) -> jwkSelector.select(jwkSet);
-        }
         ApplicationInfo homeRepo = ApplicationInfoList.getHomeRepository();
-        KeyStore keyStore = keyStoreService.getKeyStore(CCConstants.EDU_PASSWORD_KEYSTORE_NAME, homeRepo.getKeyStorePassword());
-        RSAKey rsaKey;
-        if(keyStore.containsAlias(OAUTH2_RSA)){
-            log.info("loading jwk keyset");
-            Key key = keyStore.getKey(OAUTH2_RSA, homeRepo.getKeyStorePassword().toCharArray());
-            if (!(key instanceof RSAPrivateKey)) {
-                throw new IllegalStateException("Stored key is not an RSA private key");
-            }
-            java.security.cert.Certificate cert = keyStore.getCertificate(OAUTH2_RSA);
-            RSAPublicKey publicKey = (RSAPublicKey) cert.getPublicKey();
-
-            rsaKey = new RSAKey.Builder(publicKey)
-                    .privateKey((RSAPrivateKey)key)
-                    .keyID(OAUTH2_RSA)
-                    .build();
-        }else {
-            log.info("generating jwk keyset");
-            // Generate once
-            rsaKey = generateRsa();
-
-            // Store in keystore
-            KeyPair kp = new KeyPair(rsaKey.toRSAPublicKey(), rsaKey.toRSAPrivateKey());
-
-            java.security.cert.Certificate cert = new KeyGenerator().generateCertificate(homeRepo,kp.getPrivate(), kp.getPublic());
-            keyStore.setKeyEntry(OAUTH2_RSA, kp.getPrivate(), homeRepo.getKeyStorePassword().toCharArray(), new java.security.cert.Certificate[]{cert});
-            keyStoreService.storeKeyStore(keyStore,CCConstants.EDU_PASSWORD_KEYSTORE_NAME, homeRepo.getKeyStorePassword());
-        }
-
-        JWKSet jwkSet = new JWKSet(rsaKey);
+        log.info("loading the signing key of the authorization server");
+        JWKSet jwkSet = new JWKSet(toRsaKey(homeRepo.getOauth2PrivateKey()));
         return (jwkSelector, securityContext) -> jwkSelector.select(jwkSet);
     }
 
-    private static RSAKey generateRsa() {
-        try {
-            KeyPairGenerator keyPairGenerator = KeyPairGenerator.getInstance("RSA");
-            keyPairGenerator.initialize(2048);
-            KeyPair keyPair = keyPairGenerator.generateKeyPair();
-            return new RSAKey.Builder((RSAPublicKey) keyPair.getPublic())
-                    .privateKey(keyPair.getPrivate())
-                    .keyID(UUID.randomUUID().toString())
-                    .build();
-        } catch (Exception ex) {
-            throw new IllegalStateException(ex);
+    /**
+     * @param b64PrivateKey base64 of the PKCS#8 encoded RSA private key, as stored by the KeyGenerator
+     * @return the key pair as JWK, the key id is the RFC 7638 thumbprint of the public key
+     */
+    static RSAKey toRsaKey(String b64PrivateKey) throws GeneralSecurityException, JOSEException {
+        if (StringUtils.isBlank(b64PrivateKey)) {
+            throw new IllegalStateException("the home application has no " + ApplicationInfo.KEY_OAUTH2_PRIVATE_KEY
+                    + " (it is created at startup by the KeyGenerator), the authorization server cannot sign");
         }
+        PrivateKey privateKey = new Signing().getPemPrivateKey(b64PrivateKey.trim(), CCConstants.SECURITY_KEY_ALGORITHM);
+        if (!(privateKey instanceof RSAPrivateCrtKey crtKey)) {
+            throw new IllegalStateException(ApplicationInfo.KEY_OAUTH2_PRIVATE_KEY + " is not an RSA private key with public parts");
+        }
+        RSAPublicKey publicKey = (RSAPublicKey) KeyFactory.getInstance(CCConstants.SECURITY_KEY_ALGORITHM)
+                .generatePublic(new RSAPublicKeySpec(crtKey.getModulus(), crtKey.getPublicExponent()));
+        return new RSAKey.Builder(publicKey).privateKey(crtKey).keyIDFromThumbprint().build();
     }
 
 }

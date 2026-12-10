@@ -93,7 +93,7 @@ public class AdminApi {
     static Map<String, String[]> XML_FILTER = new HashMap<>();
 
     static {
-        XML_FILTER.put(CCConstants.REPOSITORY_FILE_HOME, new String[]{"private_key", "password"});
+        XML_FILTER.put(CCConstants.REPOSITORY_FILE_HOME, new String[]{ApplicationInfo.KEY_PRIVATE_KEY, ApplicationInfo.KEY_OAUTH2_PRIVATE_KEY, "password"});
     }
 
     private static Logger logger = Logger.getLogger(AdminApi.class);

@@ -21,14 +21,6 @@ public class OAuth2Config {
     @Optional
     List<TrustedIssuer> trustedIssuers = new ArrayList<>();
 
-    /**
-     * path of a file (mounted as a secret) holding the signing key of the authorization server, a PKCS#8 PEM
-     * or a JWK with an RSA private key. empty: the key is generated once and kept in the keystore of this
-     * repository, see {@code security.authentication.oauth2.signingKey} in edu-sharing.reference.conf
-     */
-    @Optional
-    String signingKey = "";
-
     @Data
     public static final class Client {
 

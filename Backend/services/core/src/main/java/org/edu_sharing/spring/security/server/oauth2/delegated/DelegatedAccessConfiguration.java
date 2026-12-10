@@ -31,7 +31,7 @@ public class DelegatedAccessConfiguration {
         return ReplayStoreFactory.create(ReplayStoreFactory.defaultRedissonConfig());
     }
 
-    /** The nonce key is derived from the signing key of the authorization server, which is the same on all nodes when {@code signingKey} is set. */
+    /** The nonce key is derived from the signing key of the authorization server, which is the same on all nodes ({@code oauth2_private_key} of the home application, shared by the cluster). */
     @Bean
     public DPoPNonceService dPoPNonceService(JWKSource<SecurityContext> jwkSource) throws JOSEException {
         JWKSelector selector = new JWKSelector(new JWKMatcher.Builder().keyType(KeyType.RSA).privateOnly(true).build());
