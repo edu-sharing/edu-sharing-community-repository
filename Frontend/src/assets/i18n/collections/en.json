@@ -130,9 +130,29 @@
   "collectionNew_preview": "preview of the collection",
   "collectionNew_setColor": "color of the collection:",
   "collectionNew_colorIndex": "color {{ index }}",
+  "collectionNew_colorIndexName": "color {{ index }}: {{ name }}",
   "collectionNew_createCollection": "create",
   "collectionNew_storeChanges": "save changes",
 
   "collectionNew_placeholderTitle": "title of your collection",
-  "collectionNew_placeholderDescription": "Whats is your collection about?"
+  "collectionNew_placeholderDescription": "Whats is your collection about?",
+  "COLOR_NAME": {
+    "BLACK": "black",
+    "WHITE": "white",
+    "GRAY": "gray",
+    "DARK": "dark {{ color }}",
+    "LIGHT": "light {{ color }}",
+    "RED": "red",
+    "ORANGE": "orange",
+    "YELLOW": "yellow",
+    "GREEN": "green",
+    "TURQUOISE": "turquoise",
+    "BLUE": "blue",
+    "VIOLET": "violet",
+    "PURPLE": "purple",
+    "PINK": "pink",
+    "BROWN": "brown",
+    "OLIVE": "olive",
+    "PETROL": "teal"
+  }
 }

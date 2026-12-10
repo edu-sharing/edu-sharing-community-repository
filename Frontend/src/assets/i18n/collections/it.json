@@ -126,10 +126,30 @@
   "collectionNew_preview": "anteprima della collezione",
   "collectionNew_setColor": "colore della collezione:",
   "collectionNew_colorIndex": "colore {{ index }}",
+  "collectionNew_colorIndexName": "colore {{ index }}: {{ name }}",
   "collectionNew_createCollection": "creare",
   "collectionNew_storeChanges": "salvare le modifiche",
   "collectionNew_placeholderTitle": "titolo della collezione",
   "collectionNew_placeholderDescription": "Di cosa parla la tua collezione?",
   "collections_noCollections": "Non sono disponibili collezioni pubbliche.",
-  "collections_noOrgaCollections": "Non sei ancora stato invitato a nessuna collezione."
+  "collections_noOrgaCollections": "Non sei ancora stato invitato a nessuna collezione.",
+  "COLOR_NAME": {
+    "BLACK": "nero",
+    "WHITE": "bianco",
+    "GRAY": "grigio",
+    "DARK": "{{ color }} scuro",
+    "LIGHT": "{{ color }} chiaro",
+    "RED": "rosso",
+    "ORANGE": "arancione",
+    "YELLOW": "giallo",
+    "GREEN": "verde",
+    "TURQUOISE": "turchese",
+    "BLUE": "blu",
+    "VIOLET": "viola",
+    "PURPLE": "lilla",
+    "PINK": "rosa",
+    "BROWN": "marrone",
+    "OLIVE": "oliva",
+    "PETROL": "blu petrolio"
+  }
 }

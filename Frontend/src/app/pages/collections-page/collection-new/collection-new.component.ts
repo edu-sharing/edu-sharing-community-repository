@@ -10,6 +10,7 @@ import {
     viewChild,
 } from '@angular/core';
 import { NgModel } from '@angular/forms';
+import { TranslateService } from '@ngx-translate/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
     AuthorityNamePipe,
@@ -21,6 +22,7 @@ import {
     NodeEntriesDisplayType,
     NodeEntriesWrapperComponent,
     OptionsHelperDataService,
+    ColorHelper,
     TranslationsService,
     UIConstants,
 } from 'ngx-edu-sharing-ui';
@@ -105,6 +107,7 @@ export class CollectionNewComponent implements OnInit, OnDestroy {
     private loadingScreen = inject(LoadingScreenService);
     private mainNav = inject(MainNavService);
     private authorityNamePipe = inject(AuthorityNamePipe);
+    private translate = inject(TranslateService);
 
     @ViewChild('mds') mds: MdsEditorWrapperComponent;
     @ViewChild('organizations') organizationsRef: NodeEntriesWrapperComponent<Group>;
@@ -113,6 +116,11 @@ export class CollectionNewComponent implements OnInit, OnDestroy {
     readonly NodeEntriesDisplayType = NodeEntriesDisplayType;
     public hasCustomScope: boolean;
     public COLORS: string[];
+    /**
+     * Readable name of each entry of `COLORS` (same index): i18n `key` of the name and, if set,
+     * i18n key of the shade (`COLOR_NAME.DARK`/`COLOR_NAME.LIGHT`) wrapping it; `null` if unnamed
+     */
+    colorNames: ({ key: string; shadeKey: string | null } | null)[] = [];
     public isLoading = true;
     currentCollection: EduData.Node;
     public newCollectionType: string;
@@ -264,6 +272,7 @@ export class CollectionNewComponent implements OnInit, OnDestroy {
                         'collections.colors',
                         RestConstants.DEFAULT_COLLECTION_COLORS,
                     );
+                    this.colorNames = this.COLORS.map((color) => this.getColorNameKeys(color));
                     if (data.statusCode != RestConstants.STATUS_CODE_OK) {
                         this.toast.error(
                             { message: 'loginData.statusCode was not ok', data },
@@ -465,6 +474,29 @@ export class CollectionNewComponent implements OnInit, OnDestroy {
         let id = this.parentId;
         if (id == null) id = this.editId;
         this.navigateToCollectionId(id);
+    }
+
+    /**
+     * i18n keys of a readable name for a palette color. An installation specific name
+     * (`COLOR_NAME.CUSTOM.<rrggbb>`, lower case hex without `#`) takes precedence over the name
+     * derived from hue and lightness (see `ColorHelper.getColorName`).
+     */
+    private getColorNameKeys(color: string): { key: string; shadeKey: string | null } | null {
+        const rgb = color ? ColorHelper.cssColorToRgb(color) : null;
+        if (rgb && !rgb.some((v) => isNaN(v))) {
+            const customKey =
+                'COLOR_NAME.CUSTOM.' + ColorHelper.rgbToHex(rgb).substring(1).toLowerCase();
+            if (this.translate.instant(customKey) !== customKey) {
+                return { key: customKey, shadeKey: null };
+            }
+        }
+        const colorName = ColorHelper.getColorName(color);
+        return colorName
+            ? {
+                  key: 'COLOR_NAME.' + colorName.name,
+                  shadeKey: colorName.shade ? 'COLOR_NAME.' + colorName.shade : null,
+              }
+            : null;
     }
 
     setColor(color: string): void {
