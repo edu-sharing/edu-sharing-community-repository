@@ -2,7 +2,12 @@ package org.edu_sharing.service.lifecycle;
 
 
 import org.alfresco.model.ContentModel;
+import org.alfresco.repo.cache.SimpleCache;
 import org.alfresco.repo.policy.BehaviourFilter;
+import org.alfresco.repo.security.authentication.AuthenticationException;
+import org.alfresco.repo.security.authentication.InMemoryTicketComponentImpl;
+import org.alfresco.repo.security.authentication.TicketComponent;
+import org.alfresco.repo.security.permissions.PermissionServiceSPI;
 import org.alfresco.repo.transaction.RetryingTransactionHelper;
 import org.alfresco.service.ServiceRegistry;
 import org.alfresco.service.cmr.repository.*;
@@ -135,6 +140,13 @@ public class PersonLifecycleService {
 
 	BehaviourFilter policyBehaviourFilter = (BehaviourFilter)applicationContext.getBean("policyBehaviourFilter");
 
+	/**
+	 * user name -> ids of all its tickets (a user can have several), collected once by the caller (e.g. the delete job).
+	 * If set, the tickets are invalidated by id instead of PersonService.deletePerson(ref, true), which scans the whole
+	 * ticketsCache for every deleted person.
+	 */
+	private Map<String, List<String>> ticketIdsByUser;
+
 
 	int maxItems = 20;
 
@@ -163,6 +175,10 @@ public class PersonLifecycleService {
 		}
 	}
     */
+
+	public void setTicketIdsByUser(Map<String, List<String>> ticketIdsByUser) {
+		this.ticketIdsByUser = ticketIdsByUser;
+	}
 
 	public PersonReport deletePersons(List<String> usernames, PersonDeleteOptions options) {
 		List<PersonDeleteResult> results=new ArrayList<>();
@@ -229,12 +245,57 @@ public class PersonLifecycleService {
 
 			logger.info("deleting person");
 			nodeService.addAspect(personNodeRef, ContentModel.ASPECT_TEMPORARY, null);
-			personService.deletePerson(personNodeRef,true);
+			if(ticketIdsByUser != null) {
+				deletePersonAndAuthentication(personNodeRef, userName);
+			} else {
+				personService.deletePerson(personNodeRef, true);
+			}
 			return result;
 		}
 		else{
 			throw new IllegalArgumentException("Person "+userName+" is not marked for deletion. Cancelling");
 		}
+	}
+
+	/**
+	 * Same steps and order as PersonServiceImpl.deletePersonAndAuthenticationImpl (PersonService.deletePerson(ref, true)),
+	 * in one transaction, but the tickets are invalidated via {@link #ticketIdsByUser} instead of scanning the whole ticketsCache.
+	 */
+	private void deletePersonAndAuthentication(NodeRef personNodeRef, String userName) {
+		transactionService.getRetryingTransactionHelper().doInTransaction(() -> {
+			if (userName != null) {
+				// remove internally-stored password information, if any
+				try {
+					serviceRegistry.getAuthenticationService().deleteAuthentication(userName);
+				} catch (AuthenticationException e) {
+					// ignore this - externally authenticated user
+				}
+				// invalidate all that user's tickets
+				invalidateTickets(userName);
+				// remove any user permissions
+				((PermissionServiceSPI) applicationContext.getBean("permissionServiceImpl")).deletePermissions(userName);
+			}
+			personService.deletePerson(personNodeRef, false);
+			return null;
+		});
+		// consumed, the tickets of this user are gone
+		ticketIdsByUser.remove(userName);
+	}
+
+	@SuppressWarnings("unchecked")
+	private void invalidateTickets(String userName) {
+		List<String> ticketIds = new ArrayList<>(ticketIdsByUser.getOrDefault(userName, Collections.emptyList()));
+		// latest ticket of the user, also covers a login after the tickets were collected
+		String latestTicketId = ((SimpleCache<String, String>) applicationContext.getBean("usernameToTicketIdCache", SimpleCache.class)).get(userName);
+		if (latestTicketId != null && !ticketIds.contains(latestTicketId)) {
+			ticketIds.add(latestTicketId);
+		}
+		TicketComponent ticketComponent = applicationContext.getBean("ticketComponent", TicketComponent.class);
+		for (String ticketId : ticketIds) {
+			// no-op if the ticket is already gone (e.g. on a transaction retry)
+			ticketComponent.invalidateTicketById(InMemoryTicketComponentImpl.GRANTED_AUTHORITY_TICKET_PREFIX + ticketId);
+		}
+		logger.info("invalidated " + ticketIds.size() + " tickets");
 	}
 
 	public String generateDeletedUsername() {
