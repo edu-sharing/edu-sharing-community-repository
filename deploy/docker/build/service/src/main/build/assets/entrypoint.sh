@@ -302,9 +302,15 @@ xmlstarlet ed -L \
   -i '$external2' -t attr -n "packetSize" -v "${my_proxy_buffer_size}" \
   ${catSConf}
 
+# Always remove a previously configured Redisson session manager and its config, because the container filesystem
+# survives restarts and stale state would otherwise point to a missing or outdated redisson.yaml.
+xmlstarlet ed -L \
+  -d '/Context/Manager[@className="org.redisson.tomcat.RedissonSessionManager"]' \
+  ${catCConf}
+rm -f tomcat/conf/redisson.yaml
+
 [[ -n "${cache_host}" && -n "${cache_port}" ]] && {
   xmlstarlet ed -L \
-    -d '/Context/Manager[@className="org.redisson.tomcat.RedissonSessionManager"]' \
     -s '/Context' -t elem -n "Manager" -v "" \
     --var redis '$prev' \
     -i '$redis' -t attr -n "className" -v "org.redisson.tomcat.RedissonSessionManager" \
@@ -315,20 +321,19 @@ xmlstarlet ed -L \
     -i '$redis' -t attr -n "broadcastSessionUpdates" -v "false" \
     ${catCConf}
 
-  if [[ "${cache_cluster}" == "true" ]]; then
-    {
+  # Write the file in one go (single redirect), never append
+  {
+    if [[ "${cache_cluster}" == "true" ]]; then
       echo "clusterServersConfig:"
       echo "  nodeAddresses:"
       echo "    - \"redis://${cache_host}:${cache_port}\""
-    } >>tomcat/conf/redisson.yaml
-  else
-    {
+    else
       echo "singleServerConfig:"
-      echo "  address: \"redis://${CACHE_HOST}:${CACHE_PORT}\""
+      echo "  address: \"redis://${cache_host}:${cache_port}\""
       echo "  database: ${cache_database}"
-    } >>tomcat/conf/redisson.yaml
-  fi
-  echo "codec: !<org.edu_sharing.redisson.Kryo5Codec> {}" >>tomcat/conf/redisson.yaml
+    fi
+    echo "codec: !<org.edu_sharing.redisson.Kryo5Codec> {}"
+  } >tomcat/conf/redisson.yaml
 }
 
 ### Alfresco platform ##################################################################################################
