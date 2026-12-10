@@ -33,6 +33,11 @@ export class NodeDataSource<T extends NodeEntriesDataType> extends DataSource<T>
         return this._itemsCap;
     }
     set itemsCap(value: ItemsCap<T> | null) {
+        // Reconnecting emits a new capped array, which makes list consumers refresh and assign
+        // the same instance again, so the same instance must not reconnect.
+        if (value === this._itemsCap) {
+            return;
+        }
         this._itemsCap = value;
         this.connectRenderData();
     }

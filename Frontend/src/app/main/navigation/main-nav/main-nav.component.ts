@@ -1,3 +1,4 @@
+import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { trigger } from '@angular/animations';
 import {
     AfterViewInit,
@@ -13,6 +14,7 @@ import {
     inject,
 } from '@angular/core';
 import { ActivatedRoute, Params, Router } from '@angular/router';
+import { TranslateService } from '@ngx-translate/core';
 import {
     About,
     AboutService,
@@ -55,6 +57,7 @@ import { MainMenuEntriesService } from '../main-menu-entries.service';
 import { MainNavConfig, MainNavService } from '../main-nav.service';
 import { SearchFieldService } from '../search-field/search-field.service';
 import { TopBarComponent } from '../top-bar/top-bar.component';
+import { getSessionExpiryWarningLeadTime } from './session-expiry-warning';
 import { ImprintPrivacyService } from '../../../shared/components/imprint-privacy-footer/imprint-privacy-service';
 import { OptionsHelperService } from '../../../services/options-helper.service';
 
@@ -97,6 +100,8 @@ export class MainNavComponent implements OnInit, AfterViewInit, OnDestroy {
     private licenseAgreement = inject(LicenseAgreementService);
     private searchField = inject(SearchFieldService);
     private imprintPrivacy = inject(ImprintPrivacyService);
+    private translate = inject(TranslateService);
+    private announcer = inject(LiveAnnouncer);
 
     // FIXME: This component contains a lot of business logic, that does not need to be exposed to
     // the rest of the application, but should live in a service. Refactoring into an internal
@@ -150,6 +155,7 @@ export class MainNavComponent implements OnInit, AfterViewInit, OnDestroy {
         this.registerSearchField();
         this.registerCurrentUser();
         this.registerAutoLogoutDialog();
+        this.registerSessionExpiryWarning();
         this.registerAutoLogoutTimeout();
         this.registerHandleScroll();
         this.showLicenseAgreement();
@@ -732,6 +738,73 @@ export class MainNavComponent implements OnInit, AfterViewInit, OnDestroy {
         }
     }
 
+    /** Warns before the automatic logout and offers to extend the session (WCAG 2.2.1). */
+    private registerSessionExpiryWarning(): void {
+        if (!this.showTimeout()) {
+            return;
+        }
+        rxjs.combineLatest([
+            this.authentication.observeAutoLogoutTime(),
+            this.authentication.observeLoginInfo(),
+        ])
+            .pipe(
+                takeUntil(this.destroyed$),
+                // Every API request moves the logout time.
+                switchMap(([logoutTime, loginInfo]) => {
+                    const leadTime = getSessionExpiryWarningLeadTime(
+                        loginInfo.sessionTimeout * 1000,
+                    );
+                    if (!logoutTime || leadTime === null) {
+                        return rxjs.EMPTY;
+                    }
+                    const delayMs = Math.max(0, logoutTime.getTime() - leadTime - Date.now());
+                    return rxjs.timer(delayMs).pipe(map(() => logoutTime));
+                }),
+                filter((logoutTime) => logoutTime.getTime() > Date.now()),
+            )
+            .subscribe((logoutTime) => void this.showSessionExpiryWarning(logoutTime));
+    }
+
+    private async showSessionExpiryWarning(logoutTime: Date): Promise<void> {
+        const time = logoutTime.toLocaleTimeString(this.translate.currentLang, {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+        });
+        const dialogRef = await this.dialogs.openGenericDialog({
+            title: 'WORKSPACE.SESSION_EXPIRY_WARNING',
+            message: 'WORKSPACE.SESSION_EXPIRY_WARNING_INFO',
+            messageParameters: { time },
+            buttons: [{ label: 'WORKSPACE.SESSION_EXTEND', config: { color: 'primary' } }],
+            closable: Closable.Standard,
+        });
+        this.focusPrimaryDialogButton(dialogRef);
+        // The dialog itself only announces its title and the focused button.
+        void this.announcer.announce(
+            this.translate.instant('WORKSPACE.SESSION_EXPIRY_WARNING_INFO', { time }),
+            'assertive',
+        );
+        // Obsolete once the logout time moved or the user was logged out.
+        this.authentication
+            .observeAutoLogoutTime()
+            .pipe(
+                filter((time) => time?.getTime() !== logoutTime.getTime()),
+                take(1),
+                takeUntil(dialogRef.afterClosed()),
+            )
+            .subscribe(() => dialogRef.close());
+        const result = await rxjs.firstValueFrom(dialogRef.afterClosed());
+        if (result === 'WORKSPACE.SESSION_EXTEND') {
+            // validateSession resets the backend's inactivity timer.
+            this.authentication.forceLoginInfoRefresh();
+            const loginInfo = await rxjs.firstValueFrom(this.authentication.observeLoginInfo());
+            // The backend may have ended the session already (e.g. clock offset).
+            if (loginInfo.statusCode !== RestConstants.STATUS_CODE_OK) {
+                void this.showAutoLogoutDialog();
+            }
+        }
+    }
+
     private async showAutoLogoutDialog(): Promise<void> {
         const next = window.location.href;
         this.topBar?.mainMenuSidebar?.hide();
@@ -749,11 +822,38 @@ export class MainNavComponent implements OnInit, AfterViewInit, OnDestroy {
             buttons: [{ label: 'WORKSPACE.RELOGIN', config: { color: 'primary' } }],
             closable: Closable.Disabled,
         });
+        this.focusPrimaryDialogButton(dialogRef);
         await dialogRef.afterClosed().toPromise();
         // hard reload: the app DOM is gone and all in-memory data must be cleared as well
         this.uiService.goToLogin(this.isSafe() ? RestConstants.SAFE_SCOPE : null, next, {
             hardReload: true,
         });
+    }
+
+    /**
+     * Focuses the primary button of a generic dialog. Its buttons render after the initial focus,
+     * which otherwise stays on the dialog container.
+     */
+    private focusPrimaryDialogButton(dialogRef: CardDialogRef<unknown, unknown>): void {
+        dialogRef
+            .observeConfig()
+            .pipe(
+                filter((config) => !!config.buttons?.length),
+                take(1),
+                delay(0),
+                takeUntil(dialogRef.afterClosed()),
+            )
+            .subscribe(() => {
+                const containers = document.querySelectorAll<HTMLElement>(
+                    'es-card-dialog-container',
+                );
+                const container = containers[containers.length - 1];
+                if (container?.contains(document.activeElement)) {
+                    container
+                        .querySelector<HTMLElement>('es-card-actions button:last-of-type')
+                        ?.focus();
+                }
+            });
     }
 
     private formatTimeout(num: number, size: number) {
