@@ -7,6 +7,7 @@ import com.nimbusds.jose.proc.SecurityContext;
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigBeanFactory;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.edu_sharing.alfresco.lightbend.LightbendConfigLoader;
 import org.edu_sharing.repository.client.tools.CCConstants;
 import org.edu_sharing.repository.server.tools.ApplicationInfo;
@@ -15,6 +16,7 @@ import org.edu_sharing.repository.server.tools.security.KeyStoreService;
 import org.edu_sharing.repository.update.KeyGenerator;
 import org.springframework.stereotype.Component;
 
+import java.nio.file.Path;
 import java.security.Key;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
@@ -40,6 +42,13 @@ public class OAuth2ConfigService {
 
 
     public JWKSource<SecurityContext> getJwkSource() throws Exception {
+        String signingKey = getDefaultConfig().getSigningKey();
+        if (StringUtils.isNotBlank(signingKey)) {
+            // the same key on every node, handed in as a secret: nothing is generated or written to the keystore
+            log.info("loading the shared signing key from {}", signingKey);
+            JWKSet jwkSet = new JWKSet(SigningKeyLoader.load(Path.of(signingKey.trim())));
+            return (jwkSelector, securityContext) -> jwkSelector.select(jwkSet);
+        }
         ApplicationInfo homeRepo = ApplicationInfoList.getHomeRepository();
         KeyStore keyStore = keyStoreService.getKeyStore(CCConstants.EDU_PASSWORD_KEYSTORE_NAME, homeRepo.getKeyStorePassword());
         RSAKey rsaKey;

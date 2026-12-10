@@ -16,7 +16,7 @@ import java.util.UUID;
  *   <li>JOSE header: {@code alg}, {@code typ} = {@link #TYP}, {@code kid} (see {@link HomeRepositorySigner#signJws}).</li>
  *   <li>Claims: {@code iss} (app id of this repository), {@code aud} (app id of the connector), {@code sub} (user name), {@code iat},
  *       {@code exp} ({@link #LIFETIME_SECONDS} later), {@code jti} (random UUID), {@code node}, {@code tool}, {@code mimetype}, {@code lang},
- *       {@code act} ({@code ["read"]} or {@code ["read","write"]}, depending on the write permission of the user only).</li>
+ *       {@code actions} ({@code ["read"]} or {@code ["read","write"]}, depending on the write permission of the user only).</li>
  * </ul>
  */
 @Component
@@ -68,7 +68,7 @@ public class ConnectorLaunchSigner {
         if (language != null) {
             claims.put("lang", language);
         }
-        claims.put("act", write ? List.of(ACT_READ, ACT_WRITE) : List.of(ACT_READ));
+        claims.put("actions", write ? List.of(ACT_READ, ACT_WRITE) : List.of(ACT_READ));
         return signer.signJws(TYP, claims);
     }
 }

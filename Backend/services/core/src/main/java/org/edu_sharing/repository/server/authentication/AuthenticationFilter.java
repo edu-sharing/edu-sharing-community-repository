@@ -21,6 +21,7 @@ import org.edu_sharing.service.config.ConfigServiceFactory;
 import org.edu_sharing.service.nodeservice.CallSourceHelper;
 import org.edu_sharing.service.toolpermission.ToolPermissionServiceFactory;
 import org.edu_sharing.spring.security.server.oauth2.OAuth2TokenService;
+import org.edu_sharing.spring.security.server.oauth2.delegated.DelegatedAccessAuthenticator;
 import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 import org.springframework.context.ApplicationContext;
 
@@ -47,6 +48,8 @@ public class AuthenticationFilter implements jakarta.servlet.Filter {
 
     private OAuth2TokenService oAuth2TokenService;
 
+    private DelegatedAccessAuthenticator delegatedAccessAuthenticator;
+
 	List<String> unprotectedPaths = Arrays.asList("components/sharing");
 
 	@Override
@@ -59,6 +62,11 @@ public class AuthenticationFilter implements jakarta.servlet.Filter {
         }catch (NoSuchBeanDefinitionException e){
             log.info("Oauth2TokenService not found");
         }
+        try {
+            delegatedAccessAuthenticator = eduApplicationContext.getBean(DelegatedAccessAuthenticator.class);
+        }catch (NoSuchBeanDefinitionException e){
+            log.info("DelegatedAccessAuthenticator not found");
+        }
 		
 	}
 	
@@ -70,6 +78,18 @@ public class AuthenticationFilter implements jakarta.servlet.Filter {
 	public void doFilter(ServletRequest req, ServletResponse res, FilterChain chain) throws IOException, ServletException {
 		HttpServletRequest httpReq = (HttpServletRequest) req;
 	    HttpServletResponse httpRes = (HttpServletResponse) res;
+
+		if (DelegatedAccessAuthenticator.isDPoPRequest(httpReq)) {
+			// a DPoP bound access token (EDUC-5): authenticated for this request only, restricted to what the token covers
+			if (delegatedAccessAuthenticator == null) {
+				httpRes.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+				httpRes.setHeader("WWW-Authenticate", "DPoP error=\"invalid_token\"");
+				httpRes.flushBuffer();
+			} else if (delegatedAccessAuthenticator.handleDPoPRequest(httpReq, httpRes)) {
+				chain.doFilter(req, res);
+			}
+			return;
+		}
 	        
 	    //alfresco WEBDAV fix (was done in index.jsp before but this is protected by this filter)
 	    if (httpReq.getMethod().equalsIgnoreCase("PROPFIND") ||
@@ -131,6 +151,11 @@ public class AuthenticationFilter implements jakarta.servlet.Filter {
                 try {
                     OAuth2TokenService.AuthenticatedToken authenticated = oAuth2TokenService.extractUsername(accessToken);
                     String userName = authenticated == null ? null : authenticated.username();
+                    // a token bound to a key or restricted to a node is only valid with its DPoP proof, not as Bearer or accesstoken parameter
+                    if (delegatedAccessAuthenticator != null
+                            && delegatedAccessAuthenticator.rejectIfDelegated(authenticated, httpRes, HttpServletResponse.SC_UNAUTHORIZED)) {
+                        return;
+                    }
                     if(userName != null) {
                         AuthenticationToolAPI.getInstance().authenticateUser(userName, ((HttpServletRequest) req).getSession(), CCConstants.AUTH_TYPE_OAUTH);
                     }

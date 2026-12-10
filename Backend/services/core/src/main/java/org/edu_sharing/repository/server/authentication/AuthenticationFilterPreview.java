@@ -32,6 +32,7 @@ import org.edu_sharing.service.usage.Usage2Service;
 import org.edu_sharing.spring.web.SpringFilter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.edu_sharing.spring.security.server.oauth2.OAuth2TokenService;
+import org.edu_sharing.spring.security.server.oauth2.delegated.DelegatedAccessAuthenticator;
 import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 import org.springframework.context.ApplicationContext;
 
@@ -49,6 +50,9 @@ public class AuthenticationFilterPreview extends SpringFilter {
     @Autowired(required = false)
     private OAuth2TokenService oAuth2TokenService;
 
+    @Autowired(required = false)
+    private DelegatedAccessAuthenticator delegatedAccessAuthenticator;
+
     @Autowired
     private LightbendConfigLoader configLoader;
 
@@ -58,6 +62,12 @@ public class AuthenticationFilterPreview extends SpringFilter {
 
         HttpServletRequest httpServletRequest = (HttpServletRequest) req;
         HttpServletResponse httpServletResponse = (HttpServletResponse) resp;
+
+        // the preview is not covered by a delegated access token (EDUC-5), whichever way it is presented
+        if (DelegatedAccessAuthenticator.isDPoPRequest(httpServletRequest)) {
+            httpServletResponse.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
 
         // If we didn't have a session, a fallback guest session might have been created, so a
         // ticket provided via request parameter takes precedence.
@@ -174,6 +184,10 @@ public class AuthenticationFilterPreview extends SpringFilter {
             try {
                 OAuth2TokenService.AuthenticatedToken authenticated = oAuth2TokenService.extractUsername(accessToken);
                 String userName = authenticated == null ? null : authenticated.username();
+                if (delegatedAccessAuthenticator != null
+                        && delegatedAccessAuthenticator.rejectIfDelegated(authenticated, httpServletResponse, HttpServletResponse.SC_FORBIDDEN)) {
+                    return;
+                }
                 if(userName != null) {
                     AuthenticationToolAPI.getInstance().authenticateUser(userName, ((HttpServletRequest) req).getSession(), CCConstants.AUTH_TYPE_OAUTH);
                 }

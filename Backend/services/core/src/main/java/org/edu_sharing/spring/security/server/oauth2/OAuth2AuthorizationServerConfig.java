@@ -9,6 +9,11 @@ import org.edu_sharing.spring.security.basic.GuestCleanupFilter;
 import org.edu_sharing.spring.security.context.SecurityContextStrategySwitchFilter;
 import org.edu_sharing.spring.security.oauth2.SecurityConfigurationOAuth2;
 import org.edu_sharing.spring.security.saml2.SecurityConfigurationSaml;
+import org.edu_sharing.spring.security.server.oauth2.delegated.ConnectorLaunchTokenExchangeAuthenticationProvider;
+import org.edu_sharing.spring.security.server.oauth2.delegated.DPoPProofValidator;
+import org.edu_sharing.spring.security.server.oauth2.delegated.DelegatedRefreshTokenAuthenticationProvider;
+import org.edu_sharing.spring.security.server.oauth2.delegated.LaunchTokenVerifier;
+import org.edu_sharing.spring.security.server.oauth2.delegated.ReplayStore;
 import org.edu_sharing.spring.security.server.oauth2.config.OAuth2Config;
 import org.edu_sharing.spring.security.server.oauth2.config.OAuth2ConfigService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,8 +23,15 @@ import org.springframework.core.env.Environment;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
-import org.springframework.security.oauth2.core.AuthorizationGrantType;
-import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.authorization.authentication.JwtClientAssertionAuthenticationProvider;
+import org.springframework.security.oauth2.server.authorization.authentication.JwtClientAssertionDecoderFactory;
 import org.springframework.security.oauth2.core.OAuth2Token;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeAuthenticationProvider;
@@ -48,6 +60,7 @@ import org.springframework.security.web.util.matcher.RequestMatcherEntry;
 import org.springframework.http.HttpStatus;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -68,7 +81,8 @@ public class OAuth2AuthorizationServerConfig {
 
     @Bean
     //@Order(1)
-    public SecurityFilterChain authServerSecurityFilterChain(HttpSecurity http, LoginUrlAuthenticationEntryPoint loginUrlAuthenticationEntryPoint, GuestCleanupFilter guestCleanupFilter, RegisteredClientRepository registeredClientRepository) throws Exception {
+    public SecurityFilterChain authServerSecurityFilterChain(HttpSecurity http, LoginUrlAuthenticationEntryPoint loginUrlAuthenticationEntryPoint, GuestCleanupFilter guestCleanupFilter, RegisteredClientRepository registeredClientRepository,
+                                                          ReplayStore replayStore, DPoPProofValidator dPoPProofValidator, LaunchTokenVerifier launchTokenVerifier) throws Exception {
         log.info("SecurityFilterChain server oauth2 config");
 
 
@@ -129,7 +143,15 @@ public class OAuth2AuthorizationServerConfig {
                 // code_verifier before ours ever sees it
                 .clientAuthentication(c -> c
                         .authenticationConverter(new PublicClientRefreshTokenAuthenticationConverter())
-                        .authenticationProvider(new PublicClientRefreshTokenAuthenticationProvider(registeredClientRepository)))
+                        .authenticationProvider(new PublicClientRefreshTokenAuthenticationProvider(registeredClientRepository))
+                        // private_key_jwt (the connectors of EDUC-5) is handled by spring's own
+                        // JwtClientAssertionAuthenticationProvider, which is part of the defaults. what it does
+                        // not do is refuse a second use of the same assertion
+                        .authenticationProviders(providers -> providers.forEach(provider -> {
+                            if (provider instanceof JwtClientAssertionAuthenticationProvider assertionProvider) {
+                                assertionProvider.setJwtDecoderFactory(clientAssertionDecoderFactory(replayStore));
+                            }
+                        })))
                 .tokenEndpoint(t -> t.authenticationProviders(providers -> {
                     OAuth2TokenGenerator<? extends OAuth2Token> defaultTokenGenerator =
                             http.getSharedObject(OAuth2TokenGenerator.class);
@@ -141,10 +163,42 @@ public class OAuth2AuthorizationServerConfig {
                             (provider instanceof OAuth2AuthorizationCodeAuthenticationProvider)
                                     ? new OAuth2AuthorizationCodeAuthenticationProvider(authorizationService, tokenGenerator)
                                     : provider);
+                    // in front of the default providers: they take what is theirs (a launch token exchange, the
+                    // refresh of a delegated access) and return null for everything else
+                    providers.add(0, new DelegatedRefreshTokenAuthenticationProvider(
+                            authorizationService, defaultTokenGenerator, dPoPProofValidator));
+                    providers.add(0, new ConnectorLaunchTokenExchangeAuthenticationProvider(
+                            authorizationService, defaultTokenGenerator, launchTokenVerifier, dPoPProofValidator));
                 }));
         return http.build();
     }
 
+
+    /**
+     * the decoder of spring for the assertion of a private_key_jwt client, with its validation extended by a
+     * single use of the {@code jti} (rfc 7523 leaves it open, but an assertion that can be replayed for as long
+     * as it is valid is no proof of anything)
+     */
+    static JwtClientAssertionDecoderFactory clientAssertionDecoderFactory(ReplayStore replayStore) {
+        JwtClientAssertionDecoderFactory factory = new JwtClientAssertionDecoderFactory();
+        factory.setJwtValidatorFactory(client -> new DelegatingOAuth2TokenValidator<>(
+                JwtClientAssertionDecoderFactory.DEFAULT_JWT_VALIDATOR_FACTORY.apply(client),
+                singleUseValidator(replayStore, client.getClientId())));
+        return factory;
+    }
+
+    static OAuth2TokenValidator<Jwt> singleUseValidator(ReplayStore replayStore, String clientId) {
+        return jwt -> {
+            if (StringUtils.isBlank(jwt.getId()) || jwt.getExpiresAt() == null) {
+                return OAuth2TokenValidatorResult.failure(new OAuth2Error(OAuth2ErrorCodes.INVALID_CLIENT, "the assertion needs a jti and an exp", null));
+            }
+            Duration ttl = Duration.between(Instant.now(), jwt.getExpiresAt()).plusSeconds(60);
+            if (replayStore.markUsed("client-assertion", clientId + ":" + jwt.getId(), ttl.isNegative() || ttl.isZero() ? Duration.ofSeconds(1) : ttl)) {
+                return OAuth2TokenValidatorResult.success();
+            }
+            return OAuth2TokenValidatorResult.failure(new OAuth2Error(OAuth2ErrorCodes.INVALID_CLIENT, "the assertion was already used", null));
+        };
+    }
 
     /**
      * the endpoints a user agent is sent to and where a redirect to the login page is the right answer,
@@ -175,14 +229,12 @@ public class OAuth2AuthorizationServerConfig {
     }
 
 
-    @RefreshScope
-    @Bean
-    public RegisteredClientRepository registeredClientRepository() {
+    private RegisteredClientRepository staticRegisteredClients() {
         List<RegisteredClient> clients = new ArrayList<>();
         try {
             for (OAuth2Config.Client client : oAuth2ConfigService.getDefaultConfig().getClients()) {
                 try {
-                    clients.add(toRegisteredClient(client));
+                    clients.add(RegisteredClientMapper.toRegisteredClient(client));
                 } catch (Throwable e) {
                     // one bad entry used to take every other client down with it, because the whole
                     // mapping ran inside a single try block
@@ -198,6 +250,16 @@ public class OAuth2AuthorizationServerConfig {
             return EMPTY_REGISTERED_CLIENT_REPOSITORY;
         }
         return new InMemoryRegisteredClientRepository(clients);
+    }
+
+    /**
+     * The clients of the configuration first, then further sources (none yet; Client ID Metadata Documents are meant to come here).
+     * Rebuilt on a refresh of the configuration, like the static clients it wraps.
+     */
+    @RefreshScope
+    @Bean
+    public RegisteredClientRepository registeredClientRepository() {
+        return new CompositeRegisteredClientRepository(staticRegisteredClients(), List.of());
     }
 
     /**
@@ -226,86 +288,6 @@ public class OAuth2AuthorizationServerConfig {
             return null;
         }
     };
-
-    private RegisteredClient toRegisteredClient(OAuth2Config.Client c) {
-        RegisteredClient.Builder builder = RegisteredClient.withId(c.getClientId())
-                .clientId(c.getClientId())
-                .clientAuthenticationMethod(new ClientAuthenticationMethod(c.getClientAuthenticationMethod()));
-        if (!c.getClientSecret().isEmpty()) {
-            if (c.isPublicClient()) {
-                log.warn("client {} authenticates with \"none\" but has a clientSecret configured, ignoring "
-                        + "the secret - a public client cannot keep one", c.getClientId());
-            } else {
-                builder.clientSecret(c.getClientSecret());
-            }
-        }
-
-        // a public client holds no secret, so the code verifier is the only thing tying the token request
-        // back to whoever started the flow. the same goes for a client matching its redirect uri by
-        // pattern: pkce is what keeps a code that reached the wrong url from being worth anything
-        boolean requireProofKey = c.isRequireProofKey() || c.isPublicClient() || !c.getRedirectUriPatterns().isEmpty();
-        if (requireProofKey && !c.isRequireProofKey()) {
-            log.info("enforcing pkce for oauth2 client {} ({})", c.getClientId(),
-                    c.isPublicClient() ? "public client" : "uses redirectUriPatterns");
-        }
-        ClientSettings.Builder clientSettings = ClientSettings.builder()
-                .requireAuthorizationConsent(c.isRequireConsent())
-                .requireProofKey(requireProofKey);
-        if (!c.getRedirectUriPatterns().isEmpty()) {
-            clientSettings.setting(RedirectUriPatternValidator.SETTING_REDIRECT_URI_PATTERNS,
-                    List.copyOf(c.getRedirectUriPatterns()));
-        }
-        boolean forceRefreshToken = resolveForceRefreshToken(c);
-        if (forceRefreshToken) {
-            clientSettings.setting(PublicClientRefreshTokenGenerator.SETTING_FORCE_REFRESH_TOKEN, true);
-        }
-        builder.clientSettings(clientSettings.build());
-
-        Set<String> redirectUris = c.getAllRedirectUris();
-        if (redirectUris.isEmpty() && !c.getRedirectUriPatterns().isEmpty()) {
-            redirectUris = Set.of(RedirectUriPatternValidator.PATTERN_ONLY_REDIRECT_URI);
-        }
-        redirectUris.forEach(builder::redirectUri);
-
-        TokenSettings.Builder tokenSettings = TokenSettings.builder();
-        if (forceRefreshToken) {
-            // rfc 9700 allows a refresh token for a public client only when it is rotated or sender
-            // constrained, so rotation comes with the opt-in instead of being a knob that can be left off
-            tokenSettings.reuseRefreshTokens(false);
-        }
-        if (!c.getAccessTokenExpires().isEmpty()) {
-            tokenSettings.accessTokenTimeToLive(Duration.parse(c.getAccessTokenExpires()));
-        }
-        if (!c.getRefreshTokenExpires().isEmpty()) {
-            tokenSettings.refreshTokenTimeToLive(Duration.parse(c.getRefreshTokenExpires()));
-        }
-        builder.tokenSettings(tokenSettings.build());
-        c.getAuthorizationGrantTypes().forEach(gt -> builder.authorizationGrantType(new AuthorizationGrantType(gt)));
-        c.getScopes().forEach(builder::scope);
-        return builder.build();
-    }
-
-    /**
-     * Whether {@code forceRefreshToken} actually takes effect, warning about the combinations where it
-     * does nothing. Resolved once so that the opt-in and the rotation that belongs to it cannot drift
-     * apart.
-     */
-    private boolean resolveForceRefreshToken(OAuth2Config.Client c) {
-        if (!c.isForceRefreshToken()) {
-            return false;
-        }
-        if (!c.isPublicClient()) {
-            log.warn("oauth2 client {} sets forceRefreshToken but is not public, the setting has no effect "
-                    + "- a client authenticating with a secret already receives one", c.getClientId());
-            return false;
-        }
-        if (!c.getAuthorizationGrantTypes().contains(AuthorizationGrantType.REFRESH_TOKEN.getValue())) {
-            log.warn("oauth2 client {} sets forceRefreshToken but does not list refresh_token in "
-                    + "authorizationGrantTypes, so no refresh token is ever requested", c.getClientId());
-            return false;
-        }
-        return true;
-    }
 
     @Bean
     public JWKSource<SecurityContext> jwkSource() throws Exception {

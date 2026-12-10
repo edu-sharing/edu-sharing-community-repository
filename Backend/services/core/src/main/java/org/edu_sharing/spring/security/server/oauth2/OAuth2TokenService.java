@@ -43,8 +43,15 @@ public class OAuth2TokenService {
      */
     static final String OWN_ISSUER_PATH = "/edu-sharing";
 
-    /** An authenticated bearer token: the verified token and the edu-sharing user it stands for. */
-    public record AuthenticatedToken(Jwt jwt, String username) {
+    /**
+     * An authenticated bearer token: the verified token and the edu-sharing user it stands for.
+     *
+     * @param own whether the token was issued by the authorization server of this repository (as opposed to a trusted issuer)
+     */
+    public record AuthenticatedToken(Jwt jwt, String username, boolean own) {
+        public AuthenticatedToken(Jwt jwt, String username) {
+            this(jwt, username, false);
+        }
     }
 
     private volatile JwtDecoder ownDecoder;
@@ -110,7 +117,7 @@ public class OAuth2TokenService {
             return null;
         }
         Jwt jwt = decode(own, token, issuer, "the local authorization server");
-        return jwt == null ? null : new AuthenticatedToken(jwt, jwt.getSubject());
+        return jwt == null ? null : new AuthenticatedToken(jwt, jwt.getSubject(), true);
     }
 
     /**

@@ -21,6 +21,14 @@ public class OAuth2Config {
     @Optional
     List<TrustedIssuer> trustedIssuers = new ArrayList<>();
 
+    /**
+     * path of a file (mounted as a secret) holding the signing key of the authorization server, a PKCS#8 PEM
+     * or a JWK with an RSA private key. empty: the key is generated once and kept in the keystore of this
+     * repository, see {@code security.authentication.oauth2.signingKey} in edu-sharing.reference.conf
+     */
+    @Optional
+    String signingKey = "";
+
     @Data
     public static final class Client {
 
@@ -29,6 +37,12 @@ public class OAuth2Config {
          * secret (browser extension, mobile app, single page app). Such a client is only safe with PKCE.
          */
         public static final String CLIENT_AUTHENTICATION_METHOD_NONE = "none";
+
+        /**
+         * value of {@code clientAuthenticationMethod} for a client that signs a jwt with its own key (rfc 7523),
+         * see {@link #jwkSetUrl}
+         */
+        public static final String CLIENT_AUTHENTICATION_METHOD_PRIVATE_KEY_JWT = "private_key_jwt";
 
         String clientId;
         @Optional
@@ -86,12 +100,30 @@ public class OAuth2Config {
          */
         @Optional
         boolean forceRefreshToken = false;
+        /**
+         * url of the public keys of the client, required for {@code private_key_jwt}: the client proves itself
+         * at the token endpoint with a jwt signed by the matching private key
+         */
+        @Optional
+        String jwkSetUrl = "";
+        /**
+         * jws algorithm the jwt of a {@code private_key_jwt} client is signed with, defaults to ES256
+         */
+        @Optional
+        String tokenEndpointAuthenticationSigningAlgorithm = "";
 
         /**
          * a client that authenticates with {@code none}, i.e. one that holds no secret
          */
         public boolean isPublicClient() {
             return CLIENT_AUTHENTICATION_METHOD_NONE.equals(clientAuthenticationMethod);
+        }
+
+        /**
+         * a client that authenticates with a jwt signed by its own key
+         */
+        public boolean isPrivateKeyJwtClient() {
+            return CLIENT_AUTHENTICATION_METHOD_PRIVATE_KEY_JWT.equals(clientAuthenticationMethod);
         }
 
         /**

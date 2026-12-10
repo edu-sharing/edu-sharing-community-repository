@@ -26,6 +26,7 @@ import org.edu_sharing.service.config.ConfigServiceFactory;
 import org.edu_sharing.service.toolpermission.ToolPermissionServiceFactory;
 import org.edu_sharing.spring.security.basic.CSRFConfig;
 import org.edu_sharing.spring.security.server.oauth2.OAuth2TokenService;
+import org.edu_sharing.spring.security.server.oauth2.delegated.DelegatedAccessAuthenticator;
 import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 import org.springframework.context.ApplicationContext;
 
@@ -87,6 +88,8 @@ public class ApiAuthenticationFilter implements jakarta.servlet.Filter {
 
     private OAuth2TokenService oAuth2TokenService;
 
+    private DelegatedAccessAuthenticator delegatedAccessAuthenticator;
+
     @Override
     public void doFilter(ServletRequest req, ServletResponse resp,
                          FilterChain chain) throws IOException, ServletException {
@@ -96,6 +99,20 @@ public class ApiAuthenticationFilter implements jakarta.servlet.Filter {
 
         if ("OPTIONS".equals(httpReq.getMethod())) {
             chain.doFilter(req, resp);
+            return;
+        }
+
+        if (DelegatedAccessAuthenticator.isDPoPRequest(httpReq)) {
+            // a DPoP bound access token (EDUC-5): authenticated for this request only, restricted to what the token covers
+            if (delegatedAccessAuthenticator == null) {
+                httpResp.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                httpResp.setHeader("WWW-Authenticate", "DPoP error=\"invalid_token\"");
+                httpResp.flushBuffer();
+            } else if (delegatedAccessAuthenticator.handleDPoPRequest(httpReq, httpResp)) {
+                httpResp.addHeader("Access-Control-Expose-Headers", HEADER_AUTHENTICATED);
+                httpResp.setHeader(HEADER_AUTHENTICATED, "true");
+                chain.doFilter(req, resp);
+            }
             return;
         }
 
@@ -134,6 +151,11 @@ public class ApiAuthenticationFilter implements jakarta.servlet.Filter {
                         String userName = authenticated == null ? null : authenticated.username();
                         if(userName == null) {
                             rejectBearerToken(httpResp, "Could not verify access token");
+                            return;
+                        }
+                        // a token bound to a key or restricted to a node is only valid with its DPoP proof
+                        if (delegatedAccessAuthenticator != null
+                                && delegatedAccessAuthenticator.rejectIfDelegated(authenticated, httpResp, HttpServletResponse.SC_UNAUTHORIZED)) {
                             return;
                         }
 
@@ -460,6 +482,11 @@ public class ApiAuthenticationFilter implements jakarta.servlet.Filter {
             oAuth2TokenService = eduApplicationContext.getBean(OAuth2TokenService.class);
         }catch (NoSuchBeanDefinitionException e){
             logger.info("Oauth2TokenService not found");
+        }
+        try {
+            delegatedAccessAuthenticator = eduApplicationContext.getBean(DelegatedAccessAuthenticator.class);
+        }catch (NoSuchBeanDefinitionException e){
+            logger.info("DelegatedAccessAuthenticator not found");
         }
 
     }

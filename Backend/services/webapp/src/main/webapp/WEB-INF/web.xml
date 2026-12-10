@@ -98,6 +98,12 @@
     <filter-class>org.edu_sharing.repository.server.authentication.ContextManagementFilter</filter-class>
   </filter>
 
+  <!-- a call with Authorization: DPoP (EDUC-5) must not use or change the session of the caller: it gets a session that lives for the request only -->
+  <filter>
+    <filter-name>DPoP Session Filter</filter-name>
+    <filter-class>org.edu_sharing.spring.security.server.oauth2.delegated.DPoPSessionFilter</filter-class>
+  </filter>
+
   <filter>
     <filter-name>Edu Global Header Filter</filter-name>
     <filter-class>org.edu_sharing.repository.server.GlobalHeaderFilter</filter-class>
@@ -158,6 +164,28 @@
     <filter-name>JobQueueContextCleanupFilter</filter-name>
     <filter-class>org.edu_sharing.repository.server.jobs.JobQueueContextCleanupFilter</filter-class>
   </filter>
+
+  <!-- must be the first mapping: no other filter may touch the session of a DPoP call before it -->
+  <filter-mapping>
+    <filter-name>DPoP Session Filter</filter-name>
+    <url-pattern>/rest/*</url-pattern>
+  </filter-mapping>
+  <filter-mapping>
+    <filter-name>DPoP Session Filter</filter-name>
+    <url-pattern>/graphql</url-pattern>
+  </filter-mapping>
+  <filter-mapping>
+    <filter-name>DPoP Session Filter</filter-name>
+    <url-pattern>/graphql/*</url-pattern>
+  </filter-mapping>
+  <filter-mapping>
+    <filter-name>DPoP Session Filter</filter-name>
+    <url-pattern>/eduservlet/*</url-pattern>
+  </filter-mapping>
+  <filter-mapping>
+    <filter-name>DPoP Session Filter</filter-name>
+    <url-pattern>/preview</url-pattern>
+  </filter-mapping>
 
     <filter-mapping>
         <filter-name>SecurityHeadersFilter</filter-name>

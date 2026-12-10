@@ -68,13 +68,13 @@ class ConnectorLaunchSignerTest {
     }
 
     @Test
-    void actDependsOnTheWritePermissionOnly() throws Exception {
+    void actionsDependOnTheWritePermissionOnly() throws Exception {
         // Arrange
         // (none)
 
         // Act
-        JsonNode readOnly = part(underTest.sign("c", "u", "n", "t", "m", "de", false), 1).get("act");
-        JsonNode writable = part(underTest.sign("c", "u", "n", "t", "m", "de", true), 1).get("act");
+        JsonNode readOnly = part(underTest.sign("c", "u", "n", "t", "m", "de", false), 1).get("actions");
+        JsonNode writable = part(underTest.sign("c", "u", "n", "t", "m", "de", true), 1).get("actions");
 
         // Assert
         assertEquals("[\"read\"]", readOnly.toString());

@@ -14,6 +14,7 @@ import org.edu_sharing.service.config.ConfigServiceFactory;
 import org.edu_sharing.service.tracking.ActivityEventService;
 import org.edu_sharing.service.tracking.UserActivityEventType;
 import org.edu_sharing.spring.ApplicationContextFactory;
+import org.edu_sharing.spring.security.server.oauth2.delegated.RequestLocalSession;
 import org.springframework.context.ApplicationContext;
 
 public abstract class AuthenticationToolAbstract implements AuthenticationTool {
@@ -33,9 +34,12 @@ public abstract class AuthenticationToolAbstract implements AuthenticationTool {
         }
         if (username != null && !username.equals(session.getAttribute(CCConstants.AUTH_USERNAME))) {
             session.setAttribute(CCConstants.AUTH_USERNAME, username);
-            ApplicationContext applicationContext = ApplicationContextFactory.getApplicationContext();
-            ActivityEventService activityEventService = applicationContext.getBean(ActivityEventService.class);
-            activityEventService.trackActivityOnUser(username, UserActivityEventType.LOGIN_USER_SESSION);
+            // a DPoP request always gets a fresh request-local session, so it would be tracked as a login on every call
+            if (!(session instanceof RequestLocalSession)) {
+                ApplicationContext applicationContext = ApplicationContextFactory.getApplicationContext();
+                ActivityEventService activityEventService = applicationContext.getBean(ActivityEventService.class);
+                activityEventService.trackActivityOnUser(username, UserActivityEventType.LOGIN_USER_SESSION);
+            }
         }
 
         session.setAttribute(CCConstants.AUTH_TICKET, ticket);

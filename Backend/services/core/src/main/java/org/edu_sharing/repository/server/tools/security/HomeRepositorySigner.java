@@ -11,9 +11,12 @@ import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.security.KeyFactory;
 import java.security.MessageDigest;
 import java.security.PrivateKey;
 import java.security.interfaces.RSAPrivateCrtKey;
+import java.security.interfaces.RSAPublicKey;
+import java.security.spec.RSAPublicKeySpec;
 import java.security.Signature;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -156,6 +159,22 @@ public class HomeRepositorySigner {
             // the members in lexicographic order, no blanks, as RFC 7638 says
             String json = "{\"e\":\"" + unsigned(key.getPublicExponent()) + "\",\"kty\":\"RSA\",\"n\":\"" + unsigned(key.getModulus()) + "\"}";
             return Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(json.getBytes(StandardCharsets.UTF_8)));
+        } catch (GeneralSecurityException e) {
+            throw new SigningFailedException("could not read the key of this repository", e);
+        }
+    }
+
+    /**
+     * The public key that belongs to the private key of this repository, derived from it, so that it is always the key that really signs. What a
+     * verifier of a token signed here (see {@link #signJws}) has to check the signature with.
+     */
+    public RSAPublicKey publicKey() {
+        try {
+            if (!(privateKey() instanceof RSAPrivateCrtKey)) {
+                throw new SigningFailedException("the key of this repository is no RSA key with its public parts");
+            }
+            RSAPrivateCrtKey key = (RSAPrivateCrtKey) privateKey();
+            return (RSAPublicKey) KeyFactory.getInstance("RSA").generatePublic(new RSAPublicKeySpec(key.getModulus(), key.getPublicExponent()));
         } catch (GeneralSecurityException e) {
             throw new SigningFailedException("could not read the key of this repository", e);
         }
