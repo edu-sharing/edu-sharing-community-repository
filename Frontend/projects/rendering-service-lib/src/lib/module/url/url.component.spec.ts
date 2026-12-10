@@ -192,6 +192,72 @@ describe('UrlComponent', () => {
             expect(reload).toHaveBeenCalled();
             expect(component.loading).toBeTrue();
         });
+
+        describe('player size', () => {
+            function renderPlayer(mimetype = 'video/mp4') {
+                const node = sodixNode(mimetype, 'activated');
+                (node as unknown as { mediatype: string }).mediatype = mimetype.startsWith('audio/')
+                    ? 'file-audio'
+                    : 'file-video';
+                render(
+                    {
+                        module: 'SODIX',
+                        items: [
+                            {
+                                link: 'https://playout.sodix.de/show/x',
+                                progress: 100,
+                                height: 0,
+                                width: 0,
+                                status: 'FINISHED',
+                                additionalData: { playoutMimetypes: '^(audio|video)/' },
+                            },
+                        ],
+                    },
+                    node,
+                );
+                return fixture.nativeElement.querySelector(
+                    '.sodixFrame iframe',
+                ) as HTMLIFrameElement;
+            }
+
+            beforeEach(() => {
+                (fixture.nativeElement as HTMLElement).style.width = '400px';
+                (fixture.nativeElement as HTMLElement).style.display = 'block';
+            });
+
+            // A host without component_height (Moodle course page) left the player 0px high.
+            it('shows the player in 16:9 when the host sets no container height', () => {
+                const iframe = renderPlayer();
+
+                expect(component.embedding).toBe(UrlEmbeddings.SODIX);
+                expect(iframe.getBoundingClientRect().width).toBe(400);
+                expect(iframe.getBoundingClientRect().height).toBeCloseTo(225, 0);
+            });
+
+            it('fills the container height the host sets, below it the link', () => {
+                (fixture.nativeElement as HTMLElement).style.setProperty(
+                    '--containerHeight',
+                    '500px',
+                );
+                const iframe = renderPlayer();
+                const link = fixture.nativeElement.querySelector(
+                    '.sodix-origin-link',
+                ) as HTMLElement;
+                const frame = fixture.nativeElement.querySelector('.sodixFrame') as HTMLElement;
+
+                expect(frame.getBoundingClientRect().height).toBe(500);
+                expect(iframe.getBoundingClientRect().height).toBeGreaterThan(225);
+                expect(link.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+                    frame.getBoundingClientRect().bottom + 0.5,
+                );
+            });
+
+            it('keeps the audio player at its fixed height', () => {
+                const iframe = renderPlayer('audio/mpeg');
+
+                expect(iframe.getBoundingClientRect().height).toBe(30);
+            });
+        });
     });
 
     describe('gdpr notice', () => {
