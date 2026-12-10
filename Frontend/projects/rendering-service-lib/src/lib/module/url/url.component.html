@@ -172,7 +172,7 @@
         @if (isGdprGeneric()) {
         <div class="external-embed-content">
           <h2>{{ 'RENDERING.GDPR.EXTERNAL_SITE' | translate }}</h2>
-          <span>{{ gdprInfoText }}</span>
+          <span>{{ 'RENDERING.GDPR.EXTERNAL_SITE_INFO' | translate }}</span>
           <a
             mat-button="outlined"
             [href]="gdpr.ref"
@@ -190,7 +190,10 @@
         } @if (!isGdprGeneric()) {
         <div class="external-embed-content">
           <h2>{{ 'RENDERING.GDPR.EXTERNAL_CONTENT' | translate }}</h2>
-          <span>{{ gdprInfoText }}</span>
+          <span>{{
+            'RENDERING.GDPR.EXTERNAL_CONTENT_INFO'
+              | translate : { EXTERNAL_RESOURCE: (gdprResourceName() | translate) }
+          }}</span>
           <span>{{ 'RENDERING.GDPR.FURTHER_INFORMATION' | translate }}</span>
           <a
             mat-button="outlined"

@@ -25,8 +25,7 @@ import { AccessibilityService, EduSharingUiModule, InfoMessageComponent } from '
 import { TrackingService } from '../../../tracking.service';
 import { GdprService } from '../../../gdpr.service';
 import { GdprConfig } from '../../dto/GdprConfig';
-import { TranslateService } from '@ngx-translate/core';
-import { firstValueFrom, Subscription } from 'rxjs';
+import { Subscription } from 'rxjs';
 import { GlobalStateService } from 'ngx-rendering-service-api';
 
 @Component({
@@ -46,7 +45,6 @@ export class UrlComponent implements RenderModule, OnInit, OnChanges, OnDestroy 
     private sanitizer = inject(DomSanitizer);
     private trackingService = inject(TrackingService);
     private gdprService = inject(GdprService);
-    private translate = inject(TranslateService);
     private accessibilityService = inject(AccessibilityService);
     private globalStateService = inject(GlobalStateService);
     private elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -65,7 +63,6 @@ export class UrlComponent implements RenderModule, OnInit, OnChanges, OnDestroy 
     sanitizedUrl: SafeResourceUrl | null = null;
     url: string = '';
     previewUrl: string = '';
-    gdprInfoText: string = '';
     isContrastMode: boolean = false;
     private hasBeenClicked: boolean = false;
     private contrastModeSubscription?: Subscription;
@@ -91,7 +88,6 @@ export class UrlComponent implements RenderModule, OnInit, OnChanges, OnDestroy 
             });
         if (this.node) {
             this.gdpr = await this.gdprService.getGdprConfig(this.node);
-            await this.getGdprText();
         }
     }
 
@@ -278,23 +274,15 @@ export class UrlComponent implements RenderModule, OnInit, OnChanges, OnDestroy 
         return this.embedding === UrlEmbeddings.LINK;
     }
 
-    async getGdprText() {
-        if (this.gdpr !== null) {
-            if (this.isGdprGeneric()) {
-                this.gdprInfoText = await firstValueFrom(
-                    this.translate.get('RENDERING.GDPR.EXTERNAL_SITE_INFO'),
-                );
-            } else {
-                const name =
-                    this.gdpr.name === 'EXTERNAL_SOURCES'
-                        ? await firstValueFrom(this.translate.get('RENDERING.GDPR.EXTERNAL_SOURCE'))
-                        : this.gdpr.name;
-                const template = await firstValueFrom(
-                    this.translate.get('RENDERING.GDPR.EXTERNAL_CONTENT_INFO'),
-                );
-                this.gdprInfoText = template.replace('{{EXTERNAL_RESOURCE}}', name);
-            }
-        }
+    /**
+     * The name of the external resource in the consent notice. Translated in the template (as is the
+     * whole notice), so the text follows the language once it is loaded - a one-off lookup on init
+     * could run before that and leave the raw translation key on screen.
+     */
+    gdprResourceName(): string {
+        return this.gdpr?.name === 'EXTERNAL_SOURCES'
+            ? 'RENDERING.GDPR.EXTERNAL_SOURCE'
+            : this.gdpr?.name ?? '';
     }
 
     private processSodix(): void {

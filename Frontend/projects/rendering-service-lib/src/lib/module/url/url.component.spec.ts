@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { DomSanitizer } from '@angular/platform-browser';
@@ -191,6 +191,53 @@ describe('UrlComponent', () => {
             expect(open).not.toHaveBeenCalled();
             expect(reload).toHaveBeenCalled();
             expect(component.loading).toBeTrue();
+        });
+    });
+
+    describe('gdpr notice', () => {
+        // The notice follows the language once it is loaded, instead of keeping the raw key.
+        it('translates the notice once the language is loaded', () => {
+            component.embedding = UrlEmbeddings.YOUTUBE;
+            component.gdpr = {
+                name: 'EXTERNAL_SOURCES',
+                ref: 'https://example.org/privacy',
+            } as GdprConfig;
+            fixture.detectChanges();
+
+            const translate = TestBed.inject(TranslateService);
+            translate.setTranslation('de', {
+                RENDERING: {
+                    GDPR: {
+                        EXTERNAL_SOURCE: 'einer externen Quelle',
+                        EXTERNAL_CONTENT_INFO: 'Inhalte von {{EXTERNAL_RESOURCE}} laden.',
+                    },
+                },
+            });
+            translate.use('de');
+            fixture.detectChanges();
+
+            expect(
+                fixture.nativeElement.querySelector('.external-embed-content').textContent,
+            ).toContain('Inhalte von einer externen Quelle laden.');
+        });
+
+        it('names a configured external resource as it is', () => {
+            component.embedding = UrlEmbeddings.YOUTUBE;
+            component.gdpr = { name: 'YouTube', ref: 'https://example.org/privacy' } as GdprConfig;
+            fixture.detectChanges();
+
+            const translate = TestBed.inject(TranslateService);
+            translate.setTranslation('de', {
+                RENDERING: {
+                    GDPR: { EXTERNAL_CONTENT_INFO: 'Inhalte von {{EXTERNAL_RESOURCE}} laden.' },
+                },
+            });
+            translate.use('de');
+            fixture.detectChanges();
+
+            expect(
+                fixture.nativeElement.querySelector('.external-embed-content').textContent,
+            ).toContain('Inhalte von YouTube laden.');
         });
     });
 });
