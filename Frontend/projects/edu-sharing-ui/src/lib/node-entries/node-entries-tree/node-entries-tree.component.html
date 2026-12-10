@@ -214,7 +214,9 @@
           @if (entriesService.treeConfig?.showFileName && flatNode.item.name) {
           {{ flatNode.item.name }}
           } @else {
-          {{ flatNode.item | nodeTitle }}
+          <span [attr.lang]="flatNode.item | nodeContentLanguage">{{
+            flatNode.item | nodeTitle
+          }}</span>
           }
         </span>
       </span>

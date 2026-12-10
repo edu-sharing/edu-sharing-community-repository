@@ -72,6 +72,7 @@ export * from './pipes/node-image.pipe';
 export * from './pipes/node-license.pipe';
 export * from './pipes/node-person-name.pipe';
 export * from './pipes/node-title.pipe';
+export * from './pipes/node-content-language.pipe';
 export * from './pipes/vcard-name.pipe';
 export * from './pipes/assignment.pipe';
 export * from './pipes/safe-html.pipe';
