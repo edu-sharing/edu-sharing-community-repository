@@ -6,6 +6,7 @@ import { DomSanitizer } from '@angular/platform-browser';
 import { Node } from 'ngx-edu-sharing-api';
 import { UrlEmbeddings } from '../../dto/FrontendModuleConfig';
 import { GdprConfig } from '../../dto/GdprConfig';
+import { RenderData } from '../../dto/RenderData';
 
 import { UrlComponent } from './url.component';
 
@@ -106,5 +107,90 @@ describe('UrlComponent', () => {
         const link = fixture.nativeElement.querySelector('.link-wrapper a');
         expect(link).toBeTruthy();
         expect(document.activeElement).toBe(link);
+    });
+
+    describe('Sodix', () => {
+        const pageUrl = 'https://becherklasse.staedelmuseum.de/';
+
+        function sodixNode(mimetype: string, editorialState = 'deactivated'): Node {
+            return {
+                ref: { id: 'n1', repo: 'local' },
+                mimetype,
+                properties: {
+                    'ccm:wwwurl': [pageUrl],
+                    'ccm:editorial_state': [editorialState],
+                },
+            } as unknown as Node;
+        }
+
+        function render(data: RenderData, node: Node) {
+            component.data = data;
+            component.node = node;
+            component['setupContent']();
+            fixture.detectChanges();
+        }
+
+        // SODIX-0001056287: the Sodix player can only show "Failed to resolve webviewer type" for it.
+        it('links a deferred free medium straight to its own page, as the legacy service did', () => {
+            render({ module: 'SODIX', deferred: true }, sodixNode('text/html'));
+
+            expect(component.sodixNodeLink).toBeTrue();
+            expect(component.url).toBe(pageUrl);
+            const link = fixture.nativeElement.querySelector(
+                '.link-wrapper a',
+            ) as HTMLAnchorElement;
+            expect(link.getAttribute('href')).toBe(pageUrl);
+        });
+
+        it('links a fetched medium that is not played out to its own page', () => {
+            render(
+                {
+                    module: 'SODIX',
+                    items: [
+                        {
+                            link: 'https://playout.sodix.de/show/x',
+                            progress: 100,
+                            height: 0,
+                            width: 0,
+                            status: 'FINISHED',
+                            additionalData: { playoutMimetypes: '^video/' },
+                        },
+                    ],
+                },
+                sodixNode('text/html'),
+            );
+
+            expect(component.sodixNodeLink).toBeTrue();
+            expect(component.url).toBe(pageUrl);
+        });
+
+        it('keeps fetching the link of a deferred paid medium', () => {
+            render({ module: 'SODIX', deferred: true }, sodixNode('video/mp4', 'restricted_mz'));
+
+            expect(component.sodixNodeLink).toBeFalse();
+            expect(component.url).toBe('');
+            expect(fixture.nativeElement.querySelector('.link-wrapper button')).toBeTruthy();
+        });
+
+        it('opens the own page from the consent notice of a deferred free medium', () => {
+            const open = spyOn(window, 'open').and.returnValue(null);
+            render({ module: 'SODIX', deferred: true }, sodixNode('text/html'));
+
+            component.consentToGdprWarning();
+
+            expect(open).toHaveBeenCalledWith(pageUrl, '_blank');
+        });
+
+        it('fetches a link not known yet instead of opening an empty window on consent', () => {
+            const open = spyOn(window, 'open').and.returnValue(null);
+            const reload = spyOn(component.reload, 'emit');
+            render({ module: 'SODIX', deferred: true }, sodixNode('video/mp4', 'restricted_mz'));
+
+            component.consentToGdprWarning();
+
+            expect(open).not.toHaveBeenCalled();
+            expect(reload).toHaveBeenCalled();
+            expect(component.loading).toBeTrue();
+        });
     });
 });

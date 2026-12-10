@@ -12,7 +12,7 @@
     >
       <i esIcon="refresh"></i>
     </button>
-    } @if (data?.module === 'SODIX' && embedding === UrlEmbeddings.LINK) {
+    } @if (data?.module === 'SODIX' && embedding === UrlEmbeddings.LINK && !sodixNodeLink) {
     <div class="link-wrapper">
       <img [src]="previewUrl" alt="" />
       <button
@@ -129,9 +129,9 @@
       [src]="sanitizedUrl"
       allowfullscreen
     ></iframe>
-    } @if (data?.module !== 'SODIX' && (mediaUnavailable || embedding === UrlEmbeddings.LINK ||
-    embedding === UrlEmbeddings.PIXABAY || embedding === UrlEmbeddings.OERSI || embedding ===
-    UrlEmbeddings.BROCKHAUS)) {
+    } @if ((data?.module !== 'SODIX' || sodixNodeLink) && (mediaUnavailable || embedding ===
+    UrlEmbeddings.LINK || embedding === UrlEmbeddings.PIXABAY || embedding === UrlEmbeddings.OERSI
+    || embedding === UrlEmbeddings.BROCKHAUS)) {
     <div class="link-wrapper">
       @if (mediaUnavailable) {
       <es-info-message

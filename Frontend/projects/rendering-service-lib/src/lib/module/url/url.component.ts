@@ -76,6 +76,10 @@ export class UrlComponent implements RenderModule, OnInit, OnChanges, OnDestroy 
     // removed the file and answers with 404). The template then falls back to the link view with
     // a notice instead of leaving a broken or collapsed media element.
     mediaUnavailable = false;
+    // True for a free Sodix medium whose mimetype is not played out: it links straight to the node's
+    // own page (ccm:wwwurl), as the legacy rendering service did - no fetch and no Sodix player, which
+    // can only show "Failed to resolve webviewer type" for such a medium (e.g. a web page, text/html).
+    sodixNodeLink = false;
     static readonly LTI_QUERY = '&editMode=false&launchPresentation=iframe';
 
     async ngOnInit() {
@@ -138,6 +142,7 @@ export class UrlComponent implements RenderModule, OnInit, OnChanges, OnDestroy 
     private setupContent(): void {
         // A (re)computed link gets a fresh chance to load.
         this.mediaUnavailable = false;
+        this.sodixNodeLink = false;
         if (this.data?.module === 'SODIX') {
             this.processSodix();
         } else if (this.data?.module === 'OMEGA') {
@@ -169,7 +174,13 @@ export class UrlComponent implements RenderModule, OnInit, OnChanges, OnDestroy 
 
     consentToGdprWarning() {
         if (this.isGdprGeneric()) {
-            window.open(this.url, '_blank');
+            if (this.url) {
+                window.open(this.url, '_blank');
+            } else if (this.data?.module === 'SODIX') {
+                // A deferred Sodix link is not known yet: fetch it and open it once it arrives,
+                // instead of opening an empty window.
+                this.onFetchAndOpen();
+            }
         }
         this.gdpr = null;
         if (this.node?.ref.id && this.node?.ref.repo) {
@@ -294,15 +305,22 @@ export class UrlComponent implements RenderModule, OnInit, OnChanges, OnDestroy 
         const additionalData = jobData?.additionalData;
         const downloadUrl = additionalData?.['downloadUrl'] ?? undefined;
         this.globalStateService.setDownloadUrl(downloadUrl);
+        const playoutMimetypes = additionalData?.['playoutMimetypes'] ?? '';
+        // The service defers a free medium only when its mimetype is not played out (paid media are
+        // always deferred); once links were fetched, the repository's pattern tells.
+        const notPlayedOut =
+            this.data?.deferred === true ||
+            (playoutMimetypes !== '' &&
+                !new RegExp(playoutMimetypes).test(this.node?.mimetype || ''));
+        const nodeUrl = this.node?.properties?.['ccm:wwwurl']?.[0] ?? '';
+        if (!isPaidMedia && notPlayedOut && /^https?:\/\//i.test(nodeUrl)) {
+            this.url = nodeUrl;
+            this.embedding = UrlEmbeddings.LINK;
+            this.sodixNodeLink = true;
+            return;
+        }
         const checkIfIframeAllowed = (): boolean => {
-            if (isPaidMedia) {
-                return false;
-            }
-            const playoutMimetypes = additionalData?.['playoutMimetypes'] ?? '';
-            if (
-                playoutMimetypes !== '' &&
-                !new RegExp(playoutMimetypes).test(this.node?.mimetype || '')
-            ) {
+            if (isPaidMedia || notPlayedOut) {
                 return false;
             }
             const allowExternalFrameSrc =
