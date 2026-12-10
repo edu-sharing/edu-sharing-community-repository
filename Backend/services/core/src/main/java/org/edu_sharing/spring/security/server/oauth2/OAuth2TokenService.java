@@ -3,18 +3,29 @@ package org.edu_sharing.spring.security.server.oauth2;
 import com.nimbusds.jwt.JWTParser;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.edu_sharing.repository.client.tools.CCConstants;
+import org.edu_sharing.repository.server.tools.ApplicationInfo;
 import org.edu_sharing.repository.server.tools.ApplicationInfoList;
 import org.edu_sharing.spring.security.server.oauth2.config.OAuth2ConfigService;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.jwt.JwtValidationException;
+import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 import org.springframework.stereotype.Service;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.text.ParseException;
+import java.util.List;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -23,14 +34,28 @@ public class OAuth2TokenService {
 
     private final OAuth2ConfigService oAuth2ConfigService;
     private final TrustedIssuerRegistry trustedIssuerRegistry;
+    private final ObjectProvider<RegisteredClientRepository> registeredClientRepository;
+
+    /**
+     * The context path of this repository. The issuer of the authorization server of Spring ({@link OAuth2AuthorizationServerConfig} sets no
+     * fixed issuer) is derived from the request as scheme://host[:port] + context path, so the path of the issuer of our own tokens is this one.
+     * It is also the prefix of the jwks url in {@link #newOwnDecoder()}.
+     */
+    static final String OWN_ISSUER_PATH = "/edu-sharing";
+
+    /** An authenticated bearer token: the verified token and the edu-sharing user it stands for. */
+    public record AuthenticatedToken(Jwt jwt, String username) {
+    }
 
     private volatile JwtDecoder ownDecoder;
     private volatile boolean ownDecoderResolved;
 
-    public OAuth2TokenService(OAuth2ConfigService oAuth2ConfigService, TrustedIssuerRegistry trustedIssuerRegistry) {
+    public OAuth2TokenService(OAuth2ConfigService oAuth2ConfigService, TrustedIssuerRegistry trustedIssuerRegistry,
+                              ObjectProvider<RegisteredClientRepository> registeredClientRepository) {
         log.info("Initializing OAuth2TokenService");
         this.oAuth2ConfigService = oAuth2ConfigService;
         this.trustedIssuerRegistry = trustedIssuerRegistry;
+        this.registeredClientRepository = registeredClientRepository;
     }
 
     /**
@@ -38,18 +63,20 @@ public class OAuth2TokenService {
      * <p>
      * The token is routed to a decoder by its iss claim: issuers listed in
      * {@code security.authentication.oauth2.trustedIssuers} are decoded with their own key set, everything
-     * else falls back to the key set of the authorization server of this repository. Note that the issuer
-     * of our own tokens is derived from the request url (no fixed issuer is configured in
-     * {@link OAuth2AuthorizationServerConfig}), which is why our own tokens are the fallback rather than
-     * another entry to match against.
+     * else is held against the key set of the authorization server of this repository. The issuer of our
+     * own tokens is derived from the request url (no fixed issuer is configured in
+     * {@link OAuth2AuthorizationServerConfig}), so it cannot be matched against a fixed string: an own token is
+     * accepted only if its issuer is a url whose host is a trusted host of the home application and whose path is
+     * {@link #OWN_ISSUER_PATH}, and if its audience contains a client that is registered here. A token of any other
+     * issuer is rejected.
      * <p>
      * An issuer may be configured several times, once per client that is allowed to call us. The decoded
      * token is then matched against those entries by audience / authorizedParty, and the user mapping of
      * the matching entry is applied.
      *
-     * @return the user name, or null if the token could not be verified
+     * @return the verified token with the user name, or null if the token could not be verified
      */
-    public String extractUsername(String token) {
+    public AuthenticatedToken extractUsername(String token) {
         String issuer = readIssuerUnverified(token);
         if (issuer == null) {
             return null;
@@ -71,8 +98,9 @@ public class OAuth2TokenService {
             String username = context.resolveUsername(jwt);
             if (username == null) {
                 log.warn("token of trusted issuer {} is valid but carries no user name claim", issuer);
+                return null;
             }
-            return username;
+            return new AuthenticatedToken(jwt, username);
         }
 
         JwtDecoder own = getOwnDecoder();
@@ -81,16 +109,8 @@ public class OAuth2TokenService {
                     + "authorization server of this repository enabled", issuer);
             return null;
         }
-        // the issuer of our own tokens is derived from the request url, so it cannot be matched against
-        // a fixed string - an unknown issuer is therefore treated as one of ours. this is logged because
-        // otherwise a trustedIssuers entry that does not match makes a foreign token fail against our own
-        // key set, which looks like a broken signature rather than a configuration problem.
-        if (!trustedIssuerRegistry.isEmpty()) {
-            log.info("issuer {} is not configured in security.authentication.oauth2.trustedIssuers, "
-                    + "falling back to the key set of the local authorization server", issuer);
-        }
         Jwt jwt = decode(own, token, issuer, "the local authorization server");
-        return jwt == null ? null : jwt.getSubject();
+        return jwt == null ? null : new AuthenticatedToken(jwt, jwt.getSubject());
     }
 
     /**
@@ -134,10 +154,10 @@ public class OAuth2TokenService {
             synchronized (this) {
                 if (!ownDecoderResolved) {
                     if (oAuth2ConfigService.getDefaultConfig().isEnabled()) {
-                        ownDecoder = NimbusJwtDecoder
-                                .withJwkSetUri(ApplicationInfoList.getHomeRepository().getBaseUrl()
-                                        + "/edu-sharing/oauth2server/jwks")
-                                .build();
+                        NimbusJwtDecoder decoder = newOwnDecoder();
+                        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+                                JwtValidators.createDefault(), ownIssuerValidator(), ownAudienceValidator()));
+                        ownDecoder = decoder;
                     } else {
                         log.info("authorization server is disabled, only tokens of trusted issuers are accepted");
                     }
@@ -146,6 +166,62 @@ public class OAuth2TokenService {
             }
         }
         return ownDecoder;
+    }
+
+    /** The decoder (key set) for our own tokens; a method of its own so that a test can bring its own key. */
+    NimbusJwtDecoder newOwnDecoder() {
+        return NimbusJwtDecoder
+                .withJwkSetUri(homeRepository().getBaseUrl() + OWN_ISSUER_PATH + "/oauth2server/jwks")
+                .build();
+    }
+
+    ApplicationInfo homeRepository() {
+        return ApplicationInfoList.getHomeRepository();
+    }
+
+    /**
+     * The issuer of an own token must be a http(s) url whose host is a trusted host of the home application and whose path is
+     * {@link #OWN_ISSUER_PATH}.
+     */
+    OAuth2TokenValidator<Jwt> ownIssuerValidator() {
+        return jwt -> {
+            String issuer = jwt.getClaimAsString("iss");
+            if (isOwnIssuer(issuer)) {
+                return OAuth2TokenValidatorResult.success();
+            }
+            return OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token",
+                    "the issuer " + issuer + " is not a trusted host with the path " + OWN_ISSUER_PATH, null));
+        };
+    }
+
+    private boolean isOwnIssuer(String issuer) {
+        if (StringUtils.isBlank(issuer)) {
+            return false;
+        }
+        try {
+            URI uri = new URI(issuer);
+            // Note: isTrustedHost also accepts "*" and internal IPs (needed for debugging/dev); a stricter check is still to be decided (EDUC-4).
+            return ("http".equals(uri.getScheme()) || "https".equals(uri.getScheme()))
+                    && uri.getHost() != null
+                    && homeRepository().isTrustedHost(uri.getHost())
+                    && OWN_ISSUER_PATH.equals(uri.getPath());
+        } catch (URISyntaxException e) {
+            return false;
+        }
+    }
+
+    /** The audience of an own token must contain a client that is registered in this repository. */
+    OAuth2TokenValidator<Jwt> ownAudienceValidator() {
+        return jwt -> {
+            List<String> audience = jwt.getAudience();
+            RegisteredClientRepository clients = registeredClientRepository.getIfAvailable();
+            if (clients != null && audience != null
+                    && audience.stream().anyMatch(a -> clients.findByClientId(a) != null)) {
+                return OAuth2TokenValidatorResult.success();
+            }
+            return OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token",
+                    "the audience " + audience + " contains no client registered in this repository", null));
+        };
     }
 
     public String getAccessToken(HttpServletRequest request) {

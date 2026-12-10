@@ -105,6 +105,11 @@ public class ApplicationInfo implements Comparable<ApplicationInfo>, Serializabl
 
     public static final String KEY_CONTENTURL = "contenturl";
 
+    /** how a connector app is launched; taken over from the registration of the connector ({@code /metadata}), {@link #LAUNCH_METHOD_SIGNED} or unset (legacy e/k redirect) */
+    public static final String KEY_LAUNCH_METHOD = "launch_method";
+
+    public static final String LAUNCH_METHOD_SIGNED = "signed";
+
     public static final String KEY_URL_DYNAMIC = "url_dynamic";
 
     public static final String KEY_PREVIEWURL = "previewurl";

@@ -130,7 +130,8 @@ public class ApiAuthenticationFilter implements jakarta.servlet.Filter {
 
                 if(oAuth2TokenService != null){
                     try {
-                        String userName = oAuth2TokenService.extractUsername(accessToken);
+                        OAuth2TokenService.AuthenticatedToken authenticated = oAuth2TokenService.extractUsername(accessToken);
+                        String userName = authenticated == null ? null : authenticated.username();
                         if(userName == null) {
                             rejectBearerToken(httpResp, "Could not verify access token");
                             return;

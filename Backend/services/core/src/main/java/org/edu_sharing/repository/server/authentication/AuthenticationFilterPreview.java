@@ -172,7 +172,8 @@ public class AuthenticationFilterPreview extends SpringFilter {
 		} else if (StringUtils.isNotBlank(accessToken)) {
             //oAuth
             try {
-                String userName = oAuth2TokenService.extractUsername(accessToken);
+                OAuth2TokenService.AuthenticatedToken authenticated = oAuth2TokenService.extractUsername(accessToken);
+                String userName = authenticated == null ? null : authenticated.username();
                 if(userName != null) {
                     AuthenticationToolAPI.getInstance().authenticateUser(userName, ((HttpServletRequest) req).getSession(), CCConstants.AUTH_TYPE_OAUTH);
                 }

@@ -6,7 +6,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.alfresco.service.cmr.repository.NodeRef;
 import org.alfresco.service.cmr.repository.StoreRef;
 import org.apache.commons.collections.IteratorUtils;
-import org.apache.commons.lang.StringUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.http.NameValuePair;
 import org.apache.http.client.entity.UrlEncodedFormEntity;
 import org.apache.http.client.methods.RequestBuilder;
@@ -23,11 +23,11 @@ import org.edu_sharing.repository.server.SimpleErrorWithDetailsException;
 import org.edu_sharing.repository.server.tools.ApplicationInfo;
 import org.edu_sharing.repository.server.tools.ApplicationInfoList;
 import org.edu_sharing.repository.server.tools.http.HttpQueryTool;
+import org.edu_sharing.repository.server.tools.security.ConnectorLaunchSigner;
 import org.edu_sharing.repository.server.tools.security.Encryption;
 import org.edu_sharing.service.InsufficientPermissionException;
 import org.edu_sharing.service.connector.ConnectorServiceFactory;
 import org.edu_sharing.service.connector.SimpleConnectorAttributes;
-import org.edu_sharing.service.editlock.EditLockService;
 import org.edu_sharing.service.editlock.EditLockServiceFactory;
 import org.edu_sharing.service.editlock.LockedException;
 import org.edu_sharing.service.mime.MimeTypesV2;
@@ -41,6 +41,9 @@ import org.edu_sharing.spring.servlet.SpringHttpServlet;
 import org.jetbrains.annotations.NotNull;
 import org.json.JSONException;
 import org.json.JSONObject;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.util.HtmlUtils;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
@@ -49,6 +52,7 @@ import java.io.IOException;
 import java.io.Serializable;
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -57,6 +61,9 @@ import java.util.stream.Collectors;
 
 
 public class ConnectorServlet extends SpringHttpServlet {
+
+	@Autowired
+	ConnectorLaunchSigner connectorLaunchSigner;
 
 	private static Logger logger = Logger.getLogger(ConnectorServlet.class);
 
@@ -163,32 +170,81 @@ public class ConnectorServlet extends SpringHttpServlet {
 			}
 		}
 
-		ApplicationInfo connectorAppInfo = null;
-		for(Map.Entry<String, ApplicationInfo> entry : ApplicationInfoList.getApplicationInfos().entrySet()){
-			ApplicationInfo appInfo = entry.getValue();
-			if(ApplicationInfo.TYPE_CONNECTOR.equals(appInfo.getType())){
-				connectorAppInfo = appInfo;
+		ApplicationInfo connectorAppInfo;
+		try {
+			ConnectorAppSelection selection = selectConnectorApp(ApplicationInfoList.getApplicationInfos().values());
+			connectorAppInfo = selection.appInfo();
+			if (selection.legacyAmbiguous()) {
+				logger.warn("several connector apps are registered, none uses launch_method=" + ApplicationInfo.LAUNCH_METHOD_SIGNED
+						+ ": using the last one (" + connectorAppInfo.getAppId() + "), the legacy launch is deprecated");
 			}
-		}
-
-		if(connectorAppInfo == null){
-			logger.error("no connector appinfo registered");
-			resp.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,"no connector appinfo registered");
+		} catch (ConnectorSelectionException e) {
+			logger.error(e.getMessage());
+			resp.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, e.getMessage());
 			return;
 		}
 
+		launch(req, resp, connectorAppInfo, connector, nodeRef, nodeRefOriginal, readOnly, toolInstanceNodeId, homeRepo,
+				auth.get(CCConstants.AUTH_USERNAME));
+	}
+
+	/**
+	 * The app that is registered as connector and receives the launch.
+	 * <ul>
+	 *   <li>exactly one: that one</li>
+	 *   <li>several, at least one with {@code launch_method=signed}: not allowed (old and new connector at the same time), {@link ConnectorSelectionException}</li>
+	 *   <li>several, none signed: the last one as before, flagged in {@link ConnectorAppSelection#legacyAmbiguous()} (deprecated)</li>
+	 *   <li>none: {@link ConnectorSelectionException}</li>
+	 * </ul>
+	 * The order is the one of the given collection.
+	 */
+	static ConnectorAppSelection selectConnectorApp(Collection<ApplicationInfo> apps) throws ConnectorSelectionException {
+		List<ApplicationInfo> connectors = apps.stream().filter(a -> ApplicationInfo.TYPE_CONNECTOR.equals(a.getType())).toList();
+		if (connectors.isEmpty()) {
+			throw new ConnectorSelectionException("no connector appinfo registered");
+		}
+		if (connectors.size() == 1) {
+			return new ConnectorAppSelection(connectors.get(0), false);
+		}
+		if (connectors.stream().anyMatch(ConnectorServlet::isSigned)) {
+			throw new ConnectorSelectionException("several connector apps are registered and at least one uses launch_method="
+					+ ApplicationInfo.LAUNCH_METHOD_SIGNED + ": an old and a new connector must not be registered at the same time");
+		}
+		return new ConnectorAppSelection(connectors.get(connectors.size() - 1), true);
+	}
+
+	static boolean isSigned(ApplicationInfo app) {
+		return ApplicationInfo.LAUNCH_METHOD_SIGNED.equals(app.getString(ApplicationInfo.KEY_LAUNCH_METHOD, null));
+	}
+
+	record ConnectorAppSelection(ApplicationInfo appInfo, boolean legacyAmbiguous) {
+	}
+
+	static class ConnectorSelectionException extends Exception {
+		ConnectorSelectionException(String message) {
+			super(message);
+		}
+	}
+
+	/**
+	 * Hands the user over to the connector: signed launch (form post of a JWS) if the app says {@code launch_method=signed}, otherwise the
+	 * deprecated redirect with the encrypted payload (including the edit lock for TinyMCE).
+	 */
+	void launch(HttpServletRequest req, HttpServletResponse resp, ApplicationInfo connectorAppInfo, Connector connector, NodeRef nodeRef,
+				NodeRef nodeRefOriginal, boolean readOnly, String toolInstanceNodeId, ApplicationInfo homeRepo, String user) throws IOException {
+		String nodeId = nodeRef.getId();
 		Map<String, Object> properties;
 		try {
-			properties = NodeServiceHelper.getPropertiesOriginal(nodeRef);
+			properties = loadProperties(nodeRef);
 		} catch (Throwable e1) {
 			resp.sendError(HttpServletResponse.SC_BAD_REQUEST, "node id is invalid or can not be accessed");
 			return;
 		}
-		if(connector != null && ConnectorService.ID_TINYMCE.equals(connector.getId())){
+		boolean signed = isSigned(connectorAppInfo);
+		if(!signed && connector != null && ConnectorService.ID_TINYMCE.equals(connector.getId())){
 			try{
-				EditLockService editLockService = EditLockServiceFactory.getEditLockService();
 				if(!readOnly)
-					editLockService.lock(nodeRefOriginal);
+					lockNode(nodeRefOriginal);
 			}catch( LockedException e){
 				resp.sendError(HttpServletResponse.SC_FORBIDDEN, "node is locked by another user");
 				return;
@@ -199,6 +255,21 @@ public class ConnectorServlet extends SpringHttpServlet {
 		}
 
 		try{
+			if(signed) {
+				String tool = null;
+				String mimetype = null;
+				if(connector != null) {
+					tool = connector.getConnectorId()!=null ? connector.getConnectorId() : connector.getId();
+					mimetype = resolveMimetype(properties, nodeRef);
+				}
+				if(StringUtils.isNotBlank(toolInstanceNodeId)) {
+					tool = "LTI";
+				}
+				String token = connectorLaunchSigner.sign(connectorAppInfo.getAppId(), user, nodeId, tool, mimetype, currentLanguage(), !readOnly);
+				writeSignedLaunch(resp, connectorAppInfo.getContentUrl(), token);
+				return;
+			}
+
 			JSONObject jsonObject = new JSONObject();
 			// connector get's the real node id. API can handle permissions for references this way
 			jsonObject.put("node",nodeId);
@@ -207,7 +278,7 @@ public class ConnectorServlet extends SpringHttpServlet {
 				jsonObject.put("endpoint",connector.getUrl());
 				jsonObject.put("tool", connector.getConnectorId()!=null ? connector.getConnectorId() : connector.getId());
 				jsonObject.put("defaultCreateElement", connector.getDefaultCreateElement());
-				String mimetype = MimeTypesV2.getMimeType(properties, NodeServiceHelper.getType(nodeRef));
+				String mimetype = resolveMimetype(properties, nodeRef);
 				jsonObject.put("mimetype",mimetype);
 				for(ConnectorFileType filetype : connector.getFiletypes()){
 					if(filetype.getMimetype().equals(mimetype))
@@ -227,9 +298,7 @@ public class ConnectorServlet extends SpringHttpServlet {
 			jsonObject.put("preferEdit", Boolean.parseBoolean(req.getParameter("preferEdit")));
 			jsonObject.put("ts", System.currentTimeMillis() / 1000);
 			jsonObject.put("sessionId", req.getSession().getId());
-			try{
-				jsonObject.put("language",AuthenticationToolAPI.getInstance().getCurrentLanguage());
-			}catch(Throwable t){}
+			jsonObject.put("language", currentLanguage());
 			jsonObject.put("ticket", req.getSession().getAttribute(CCConstants.AUTH_TICKET));
 			jsonObject.put("api_url",homeRepo.getClientBaseUrl() + "/rest");
 			jsonObject.put("appid",homeRepo.getAppId());
@@ -244,9 +313,67 @@ public class ConnectorServlet extends SpringHttpServlet {
 			resp.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,e.getMessage());
 			return;
 		}
+	}
 
+	Map<String, Object> loadProperties(NodeRef nodeRef) {
+		try {
+			return NodeServiceHelper.getPropertiesOriginal(nodeRef);
+		} catch (Throwable t) {
+			throw new IllegalArgumentException(t);
+		}
+	}
 
+	void lockNode(NodeRef nodeRefOriginal) throws LockedException, InsufficientPermissionException {
+		EditLockServiceFactory.getEditLockService().lock(nodeRefOriginal);
+	}
 
+	String resolveMimetype(Map<String, Object> properties, NodeRef nodeRef) {
+		return MimeTypesV2.getMimeType(properties, NodeServiceHelper.getType(nodeRef));
+	}
+
+	/**
+	 * The two-letter language of the current user (e.g. {@code de}) from {@code getCurrentLanguage()}, as the connector expects it for the
+	 * {@code lang} claim; not {@code getCurrentLocale()}, which returns e.g. {@code de_DE}. Null if it cannot be determined.
+	 */
+	String currentLanguage() {
+		try {
+			return AuthenticationToolAPI.getInstance().getCurrentLanguage();
+		} catch (Throwable t) {
+			return null;
+		}
+	}
+
+	/**
+	 * Answers with a page that posts the signed token to {@code <contenturl>/launch} by itself. The token is in the body of a POST, not in a url,
+	 * so it does not end up in logs or the history of the browser. The inline script is allowed by the default {@code angular.headers}
+	 * Content-Security-Policy of {@code /eduservlet/*} ({@code script-src} contains {@code 'unsafe-inline'}, also in the stricter variant of the
+	 * reference configuration); without it the {@code noscript} button does the same.
+	 */
+	void writeSignedLaunch(HttpServletResponse resp, String contentUrl, String token) throws IOException {
+		resp.setContentType("text/html; charset=UTF-8");
+		resp.setCharacterEncoding("UTF-8");
+		resp.setHeader("Cache-Control", "no-store");
+		resp.setHeader("Pragma", "no-cache");
+		resp.getWriter().write(buildLaunchForm(contentUrl, token));
+	}
+
+	/**
+	 * The page that posts the token to {@code <contenturl>/launch}: {@code /launch} is appended to the path of the content url, a query string
+	 * and a fragment stay where they are. Values are HTML-escaped.
+	 */
+	static String buildLaunchForm(String contentUrl, String token) {
+		UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(StringUtils.defaultString(contentUrl));
+		String path = StringUtils.removeEnd(StringUtils.defaultString(builder.build().getPath()), "/");
+		String action = builder.replacePath(path + "/launch").build().toUriString();
+		return """
+				<!DOCTYPE html>
+				<html><head><meta charset="UTF-8"><title>Launch</title></head><body>
+				<form id="launch" method="POST" action="%s">
+				<input type="hidden" name="launch" value="%s">
+				<noscript><button type="submit">Continue</button></noscript>
+				</form>
+				<script>document.getElementById('launch').submit();</script>
+				</body></html>""".formatted(HtmlUtils.htmlEscape(action), HtmlUtils.htmlEscape(token));
 	}
 
 	private Map<String, String[]> convertParameters(HttpServletRequest req) {
@@ -349,6 +476,13 @@ public class ConnectorServlet extends SpringHttpServlet {
 		return pairs;
 	}
 
+	/**
+	 * Legacy launch: redirect with the payload encrypted for the connector (AES, key RSA-encrypted) in the url.
+	 *
+	 * @deprecated use the signed launch ({@code launch_method=signed}, see {@link ConnectorLaunchSigner}), which posts a JWS signed by this
+	 * repository and carries neither session id nor ticket
+	 */
+	@Deprecated
 	public void pushToConnector(JSONObject jsonObject, ApplicationInfo connectorAppInfo, HttpServletResponse resp) throws Exception{
 		/**
 		 * encrypt the values with AES to prevent the length limit of 245 bytes with RSA
