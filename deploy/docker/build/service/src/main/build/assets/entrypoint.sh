@@ -85,6 +85,11 @@ my_http_jvmroute="${REPOSITORY_SERVICE_HTTP_JVMROUTE:-}"
 
 my_jobs_primary_hostname="${REPOSITORY_SERVICE_JOBS_PRIMARY_HOSTNAME:-}"
 
+# OAuth2 authorization server: "true"/"false" (empty = keep the default), clients = JSON list, added to the clients of
+# the other config files
+my_oauth2_enabled="${REPOSITORY_SERVICE_OAUTH2_ENABLED:-}"
+my_oauth2_clients="${REPOSITORY_SERVICE_OAUTH2_CLIENTS:-}"
+
 cache_cluster="${CACHE_CLUSTER:-false}"
 cache_database="${CACHE_DATABASE:-0}"
 cache_host="${CACHE_HOST:-}"
@@ -571,6 +576,9 @@ mv -f "${homePropTmp}" "${homeProp}"
 # edit a private copy and move it into place at the end (see below)
 eduSConfTmp="$(mktemp "${eduSConf}.XXXXXX")"
 cp -p "${eduSConf}" "${eduSConfTmp}"
+oauth2_begin="# BEGIN managed by entrypoint: oauth2 clients"
+oauth2_end="# END managed by entrypoint: oauth2 clients"
+sed -i "/^${oauth2_begin}\$/,/^${oauth2_end}\$/d" ${eduSConfTmp}
 
 if [[ -n ${my_reverse_proxy} ]]; then
   if [[ ${my_reverse_proxy} == "nginx" ]]; then
@@ -818,6 +826,34 @@ fi
 }
 [[ -n "${my_jobs_primary_hostname}" ]] && {
   hocon -f ${eduSConfTmp} set "jobs.primaryHostname" '"'"${my_jobs_primary_hostname}"'"'
+}
+
+[[ $(hocon -f ${eduSConfTmp} get "security.authentication.oauth2.enabled" 2>/dev/null) ]] && {
+  hocon -f ${eduSConfTmp} unset "security.authentication.oauth2.enabled"
+}
+[[ -n "${my_oauth2_enabled}" ]] && {
+  hocon -f ${eduSConfTmp} set "security.authentication.oauth2.enabled" "${my_oauth2_enabled}"
+}
+
+# The hocon cli has no append (+=) support, so the clients live in a marked block at the end of the file: it is removed
+# right after the copy above (before any hocon command) and written again here, so the clients never accumulate and an
+# empty variable removes them. Only this block is managed, the rest of the file is untouched. "+=" adds the clients to
+# those of the other (Lightbend) config files.
+[[ -n "${my_oauth2_clients}" ]] && {
+  # fail loudly on invalid json or if it is not a list; one "+=" line per client, because "+= [..]" would append the
+  # whole list as a single (nested) element
+  oauth2_clients_lines="$(printf '%s' "${my_oauth2_clients}" | jq -c 'if type == "array" then .[] else error("not a list") end')" || {
+    echo "REPOSITORY_SERVICE_OAUTH2_CLIENTS must be a JSON list" >&2
+    exit 1
+  }
+  {
+    echo "${oauth2_begin}"
+    while IFS= read -r oauth2_client; do
+      [[ -n "${oauth2_client}" ]] || continue
+      echo "security.authentication.oauth2.clients += ${oauth2_client}"
+    done <<< "${oauth2_clients_lines}"
+    echo "${oauth2_end}"
+  } >> ${eduSConfTmp}
 }
 
 # clean up empty lines in config after hocon commands

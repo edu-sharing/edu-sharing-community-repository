@@ -514,6 +514,12 @@ config:
     ## @param config.mongo.authSource Authentication database of the mongo DB user, appended as ?authSource=... to the connection uri (empty = omit the option)
     authSource: admin
 
+  oauth2:
+    ## @param config.oauth2.enabled Enable the OAuth2 authorization server of the repository (lightbend security.authentication.oauth2.enabled)
+    enabled: false
+    ## @param config.oauth2.clients OAuth2 clients, added to the clients of the Lightbend config (security.authentication.oauth2.clients); example for a connector, clientId is the app id of the connector as registered in the repository - {clientId: "my-connector-app-id", clientAuthenticationMethod: "private_key_jwt", jwkSetUrl: "https://connector.example.org/.well-known/jwks.json", tokenEndpointAuthenticationSigningAlgorithm: "ES256", authorizationGrantTypes: ["urn:ietf:params:oauth:grant-type:token-exchange", "refresh_token"]}; may contain a clientSecret, so the list is stored in a secret
+    clients: []
+
   oidc:
     ## @param config.oidc.enabled Enable OpenID Connect authentication
     enabled: false
