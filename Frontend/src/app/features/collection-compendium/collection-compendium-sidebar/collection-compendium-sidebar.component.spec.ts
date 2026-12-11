@@ -3,7 +3,6 @@ import { of } from 'rxjs';
 import { MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { provideTranslateService } from '@ngx-translate/core';
 import { Node, SuggestionResponseDto } from 'ngx-edu-sharing-api';
-import { LocalEventsService } from 'ngx-edu-sharing-ui';
 import { Toast } from '../../../services/toast';
 import { DialogsService } from '../../dialogs/dialogs.service';
 import { CollectionCompendiumService } from '../collection-compendium.service';
@@ -79,7 +78,6 @@ describe('CollectionCompendiumSidebarComponent', () => {
                 provideTranslateService(),
                 { provide: CollectionCompendiumService, useValue: compendium },
                 { provide: DialogsService, useValue: dialogs },
-                { provide: LocalEventsService, useValue: { nodesChanged: { emit: () => {} } } },
                 { provide: Toast, useValue: jasmine.createSpyObj('toast', ['toast', 'error']) },
             ],
         });
