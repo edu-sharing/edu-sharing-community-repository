@@ -15,6 +15,7 @@ import org.alfresco.service.cmr.search.ResultSet;
 import org.alfresco.service.cmr.search.SearchParameters;
 import org.alfresco.service.cmr.search.SearchService;
 import org.alfresco.service.cmr.security.AuthorityService;
+import org.alfresco.service.cmr.security.MutableAuthenticationService;
 import org.alfresco.service.cmr.security.OwnableService;
 import org.alfresco.service.cmr.security.PermissionService;
 import org.alfresco.service.cmr.security.PersonService;
@@ -265,8 +266,11 @@ public class PersonLifecycleService {
 		transactionService.getRetryingTransactionHelper().doInTransaction(() -> {
 			if (userName != null) {
 				// remove internally-stored password information, if any
+				// use the internal bean like PersonServiceImpl: the public "AuthenticationService" (serviceRegistry) has a
+				// transaction interceptor, which marks our transaction rollback-only on the AuthenticationException below
+				// (user without stored password, e.g. SSO) -> the whole deletion would be rolled back silently
 				try {
-					serviceRegistry.getAuthenticationService().deleteAuthentication(userName);
+					applicationContext.getBean("authenticationService", MutableAuthenticationService.class).deleteAuthentication(userName);
 				} catch (AuthenticationException e) {
 					// ignore this - externally authenticated user
 				}
