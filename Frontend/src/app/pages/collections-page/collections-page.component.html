@@ -139,9 +139,9 @@
                   }"
                   preferredName="title"
                   [invisibleDescription]="true"
-                  [canDropNodes]="collectionContentRef?.canDropOnCollectionBreadcrumbs"
+                  [canDropNodes]="collectionContentRef()?.canDropOnCollectionBreadcrumbs"
                   (dropElement)="
-                    collectionContentRef?.dropOnCollection($event.target, $event.source)
+                    collectionContentRef()?.dropOnCollection($event.target, $event.source)
                   "
                 ></es-breadcrumbs>
                 }
@@ -223,9 +223,9 @@
                 @if (collection && !isRootLevelCollection()) {
                 <es-collection-header-bar
                   [collection]="collection"
-                  [orderModeAvailable]="!!collectionContentRef?.canOrder()"
-                  [orderModeActive]="!!collectionContentRef?.isOrderModeActive()"
-                  (orderModeToggle)="collectionContentRef?.onOrderModeToggle($event)"
+                  [orderModeAvailable]="!!collectionContentRef()?.canOrder()"
+                  [orderModeActive]="!!collectionContentRef()?.isOrderModeActive()"
+                  (orderModeToggle)="collectionContentRef()?.onOrderModeToggle($event)"
                 ></es-collection-header-bar>
                 }
                 <es-collection-content
@@ -264,41 +264,41 @@
         mirrors the search-page selection layout. State lives in es-collection-content. Without a
         selection it stays visible while the clipboard has content, to offer "paste". -->
       <es-selection-bar
-        [class.visible]="!!collectionContentRef?.selection?.length || showClipboardBar()"
+        [class.visible]="!!collectionContentRef()?.selection?.length || showClipboardBar()"
         [nodes]="
-          collectionContentRef?.selection?.length
-            ? collectionContentRef.selection
+          collectionContentRef()?.selection?.length
+            ? collectionContentRef()?.selection
             : clipboard()?.nodes || []
         "
-        [columns]="collectionContentRef?.referencesColumns"
+        [columns]="collectionContentRef()?.referencesColumns"
         [displayType]="viewState.referencesDisplayType()"
         [countLabel]="
-          collectionContentRef?.selection?.length ? 'SEARCH.N_SELECTED' : 'SEARCH.N_IN_CLIPBOARD'
+          collectionContentRef()?.selection?.length ? 'SEARCH.N_SELECTED' : 'SEARCH.N_IN_CLIPBOARD'
         "
         [clearLabel]="
-          collectionContentRef?.selection?.length
+          collectionContentRef()?.selection?.length
             ? 'SEARCH.CLEAR_SELECTION'
             : 'SEARCH.CLEAR_CLIPBOARD'
         "
         [panelLabel]="
-          collectionContentRef?.selection?.length
+          collectionContentRef()?.selection?.length
             ? 'SEARCH.SELECTION_PANEL'
             : 'SEARCH.CLIPBOARD_PANEL'
         "
         [open]="
-          collectionContentRef?.selection?.length
-            ? collectionContentRef.selectionOverlayOpen
+          collectionContentRef()?.selection?.length
+            ? collectionContentRef()?.selectionOverlayOpen
             : clipboardOverlayOpen
         "
         (openChange)="setBarPanelOpen($event)"
         (clear)="
-          collectionContentRef?.selection?.length
-            ? collectionContentRef.clearSelection()
+          collectionContentRef()?.selection?.length
+            ? collectionContentRef()?.clearSelection()
             : clearClipboard()
         "
         (deselect)="
-          collectionContentRef?.selection?.length
-            ? collectionContentRef.deselectNode($event)
+          collectionContentRef()?.selection?.length
+            ? collectionContentRef()?.deselectNode($event)
             : removeFromClipboard($event)
         "
       >

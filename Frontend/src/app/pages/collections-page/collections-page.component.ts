@@ -14,7 +14,6 @@ import {
     signal,
     TemplateRef,
     viewChild,
-    ViewChild,
     DestroyRef,
     ChangeDetectionStrategy,
 } from '@angular/core';
@@ -197,7 +196,9 @@ export class CollectionsPageComponent implements AfterContentInit, OnDestroy {
     private readonly headerBar = viewChild(CollectionHeaderBarComponent);
     /** the actionbar in the header bar of the open collection */
     readonly headerActionbar = computed(() => this.headerBar()?.actionbar());
-    @ViewChild('collectionContentComponent') collectionContentRef: CollectionContentComponent;
+    readonly collectionContentRef = viewChild<CollectionContentComponent>(
+        'collectionContentComponent',
+    );
     readonly selectionActionbar = viewChild<ActionbarComponent>('selectionActionbarRef');
     @ContentChild('collectionContentTemplate') collectionContentTemplateRef: TemplateRef<any>;
 
@@ -351,7 +352,7 @@ export class CollectionsPageComponent implements AfterContentInit, OnDestroy {
         this.destroyed.complete();
         this.tempStorage.set(
             TemporaryStorageService.NODE_RENDER_PARAMETER_DATA_SOURCE,
-            this.collectionContentRef?.dataSourceReferences,
+            this.collectionContentRef()?.dataSourceReferences,
         );
     }
 
@@ -435,8 +436,9 @@ export class CollectionsPageComponent implements AfterContentInit, OnDestroy {
      * a selection, the clipboard's.
      */
     setBarPanelOpen(open: boolean) {
-        if (this.collectionContentRef?.selection?.length) {
-            this.collectionContentRef.selectionOverlayOpen = open;
+        const content = this.collectionContentRef();
+        if (content?.selection?.length) {
+            content.selectionOverlayOpen = open;
         } else {
             this.clipboardOverlayOpen = open;
         }
