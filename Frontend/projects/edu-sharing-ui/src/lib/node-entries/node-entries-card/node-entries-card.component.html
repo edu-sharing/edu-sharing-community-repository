@@ -219,12 +219,17 @@
           source: ClickSource.Metadata,
         })
       "
+      (keydown)="entriesService.onEntryKeydown($event, node, ClickSource.Metadata)"
     >
       <span class="cdk-visually-hidden">
         @if (entriesService.getPrimaryActionLabel(node); as actionLabel) {
         {{ actionLabel | translate : { element: (node | nodeTitle) } }}
         } @else {
         {{ node | nodeTitle }}
+        }
+        <!-- without a checkbox the selected state is only part of the name -->
+        @if (!entriesService.checkbox && entriesService.selection.isSelected(node)) { ,
+        {{ 'SELECTED' | translate }}
         }
       </span>
       @if (displayPart) {

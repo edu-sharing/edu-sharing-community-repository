@@ -182,7 +182,34 @@
       <es-node-url [node]="node" #link>
         <es-list-base [item]="displayPart" [node]="node" [provideLabel]="false"> </es-list-base>
       </es-node-url>
-      } @if (entriesService.elementInteractionType !== InteractionType.DefaultActionLink) {
+      } @if (entriesService.elementInteractionType === InteractionType.Emitter) {
+      <!-- The tile's tab stop. It has no click handler of its own: clicks and Enter/Space (without
+           keyboardSelection) reach the .card-meta handlers. Its name is the title, the visible
+           column value is hidden from assistive technology to avoid reading it twice. -->
+      <button
+        type="button"
+        class="card-small-title-action"
+        (keydown)="entriesService.onEntryKeydown($event, node, ClickSource.Metadata)"
+      >
+        <span class="cdk-visually-hidden">
+          @if (entriesService.getPrimaryActionLabel(node); as actionLabel) {
+          {{ actionLabel | translate : { element: (node | nodeTitle) } }}
+          } @else {
+          {{ node | nodeTitle }}
+          }
+          <!-- without a checkbox the selected state is only part of the name -->
+          @if (!entriesService.checkbox && entriesService.selection.isSelected(node)) { ,
+          {{ 'SELECTED' | translate }}
+          }
+        </span>
+        <es-list-base
+          aria-hidden="true"
+          [item]="displayPart"
+          [node]="node"
+          [provideLabel]="false"
+        ></es-list-base>
+      </button>
+      } @if (entriesService.elementInteractionType === InteractionType.None) {
       <div>
         <es-list-base [item]="displayPart" [node]="node" [provideLabel]="false"> </es-list-base>
       </div>

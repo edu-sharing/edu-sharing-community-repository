@@ -46,6 +46,7 @@
       [canDropNodes]="canDrop"
       (nodeDropped)="drop($event)"
       (activation)="updateSelectedNodes(node)"
+      (keydown)="onNodeKeydown($event, node)"
       [attr.aria-selected]="node.level > 0 ? entriesService.selection.isSelected(node.item) : null"
     >
       @if (entriesService?.columns?.[0]) {
@@ -118,6 +119,7 @@
       [canDropNodes]="canDrop"
       (nodeDropped)="drop($event)"
       (activation)="updateSelectedNodes(node)"
+      (keydown)="onNodeKeydown($event, node)"
       [attr.aria-selected]="node.level > 0 ? entriesService.selection.isSelected(node.item) : null"
     >
       @if (entriesService?.columns?.[0]) {

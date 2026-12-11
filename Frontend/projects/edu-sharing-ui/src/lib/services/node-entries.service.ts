@@ -138,6 +138,8 @@ export class NodeEntriesService<T extends NodeEntriesDataType> {
         this.options$.next(options);
     }
     checkbox: boolean;
+    /** See `NodeEntriesWrapperComponent.keyboardSelection`. */
+    keyboardSelection = false;
     globalOptionsSubject = new BehaviorSubject<OptionItem[]>([]);
     set globalOptions(globalOptions: OptionItem[]) {
         this.globalOptionsSubject.next(globalOptions);
@@ -202,6 +204,32 @@ export class NodeEntriesService<T extends NodeEntriesDataType> {
                 ctrlKey: event.ctrlKey || event.metaKey,
                 shiftKey: event.shiftKey,
             });
+        }
+    }
+
+    /**
+     * Enter and Space on a focused entry while `keyboardSelection` is on: Enter opens the entry
+     * like a double click, Space toggles it in the selection like a click with the control key
+     * (with Shift held, the host may select a range instead). For these keys the default action
+     * (a button click, page scrolling) is prevented, all other keys keep their behavior.
+     *
+     * Returns nothing on purpose: a template event handler returning `false` would prevent the
+     * default action of every other key, e.g. Tab.
+     */
+    onEntryKeydown(event: KeyboardEvent, element: T, source: ClickSource): void {
+        if (!this.keyboardSelection || event.ctrlKey || event.metaKey || event.altKey) {
+            return;
+        }
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            this.dblClickItem.emit({ element, source });
+        } else if (event.key === ' ') {
+            event.preventDefault();
+            if (this.ctrlClickBehavior === 'multiselect') {
+                this.selection.toggle(element);
+            } else {
+                this.clickItem.emit({ element, source, ctrlKey: true, shiftKey: event.shiftKey });
+            }
         }
     }
 

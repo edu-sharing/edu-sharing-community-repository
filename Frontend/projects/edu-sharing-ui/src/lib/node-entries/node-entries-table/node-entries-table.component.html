@@ -185,8 +185,15 @@
             })
           : null
       "
+      (keydown)="
+        first && entriesService.elementInteractionType === InteractionType.Emitter
+          ? entriesService.onEntryKeydown($event, node, ClickSource.Metadata)
+          : null
+      "
       (keydown.enter)="
-        first && entriesService.elementInteractionType !== InteractionType.DefaultActionLink
+        first &&
+        !entriesService.keyboardSelection &&
+        entriesService.elementInteractionType !== InteractionType.DefaultActionLink
           ? entriesService.onClicked({
               event: $any($event),
               element: node,
@@ -242,7 +249,11 @@
         </div>
         }
       </div>
-      @if (first) { @if (node.properties?.['virtual:childobjectcount'] > 0) {
+      <!-- without a checkbox the selected state is only part of the focusable cell's text -->
+      @if (first && !entriesService.checkbox && entriesService.elementInteractionType ===
+      InteractionType.Emitter && entriesService.selection.isSelected(node)) {
+      <span class="cdk-visually-hidden">, {{ 'SELECTED' | translate }}</span>
+      } @if (first) { @if (node.properties?.['virtual:childobjectcount'] > 0) {
       <div class="childobjects">
         <div
           class="childobject-count"
