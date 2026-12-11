@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.alfresco.service.cmr.repository.NodeRef;
 import org.alfresco.service.cmr.repository.StoreRef;
 import org.edu_sharing.alfresco.service.connector.Connector;
+import org.edu_sharing.alfresco.service.connector.ConnectorAppSelector;
 import org.edu_sharing.repository.server.tools.ApplicationInfo;
 import org.edu_sharing.repository.server.tools.security.ConnectorLaunchSigner;
 import org.edu_sharing.service.editlock.LockedException;
@@ -143,7 +144,7 @@ class ConnectorServletTest {
         Mockito.when(other.getType()).thenReturn(ApplicationInfo.TYPE_REPOSITORY);
 
         // Act
-        ConnectorServlet.ConnectorAppSelection selection = ConnectorServlet.selectConnectorApp(List.of(other, signed));
+        ConnectorAppSelector.ConnectorAppSelection selection = ConnectorAppSelector.selectConnectorApp(List.of(other, signed));
 
         // Assert
         assertThat(selection.appInfo(), CoreMatchers.is(signed));
@@ -156,8 +157,8 @@ class ConnectorServletTest {
         List<ApplicationInfo> apps = List.of(app("old", null), app("new", "signed"));
 
         // Act
-        ConnectorServlet.ConnectorSelectionException e = org.junit.jupiter.api.Assertions.assertThrows(
-                ConnectorServlet.ConnectorSelectionException.class, () -> ConnectorServlet.selectConnectorApp(apps));
+        ConnectorAppSelector.ConnectorSelectionException e = org.junit.jupiter.api.Assertions.assertThrows(
+                ConnectorAppSelector.ConnectorSelectionException.class, () -> ConnectorAppSelector.selectConnectorApp(apps));
 
         // Assert
         assertThat(e.getMessage(), CoreMatchers.containsString("must not be registered at the same time"));
@@ -170,7 +171,7 @@ class ConnectorServletTest {
         ApplicationInfo last = app("b", null);
 
         // Act
-        ConnectorServlet.ConnectorAppSelection selection = ConnectorServlet.selectConnectorApp(List.of(first, last));
+        ConnectorAppSelector.ConnectorAppSelection selection = ConnectorAppSelector.selectConnectorApp(List.of(first, last));
 
         // Assert
         assertThat(selection.appInfo(), CoreMatchers.is(last));
@@ -183,8 +184,8 @@ class ConnectorServletTest {
         List<ApplicationInfo> apps = List.of();
 
         // Act
-        ConnectorServlet.ConnectorSelectionException e = org.junit.jupiter.api.Assertions.assertThrows(
-                ConnectorServlet.ConnectorSelectionException.class, () -> ConnectorServlet.selectConnectorApp(apps));
+        ConnectorAppSelector.ConnectorSelectionException e = org.junit.jupiter.api.Assertions.assertThrows(
+                ConnectorAppSelector.ConnectorSelectionException.class, () -> ConnectorAppSelector.selectConnectorApp(apps));
 
         // Assert
         assertThat(e.getMessage(), CoreMatchers.is("no connector appinfo registered"));

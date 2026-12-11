@@ -172,13 +172,13 @@ public class ConnectorServlet extends SpringHttpServlet {
 
 		ApplicationInfo connectorAppInfo;
 		try {
-			ConnectorAppSelection selection = selectConnectorApp(ApplicationInfoList.getApplicationInfos().values());
+			ConnectorAppSelector.ConnectorAppSelection selection = ConnectorAppSelector.selectConnectorApp(ApplicationInfoList.getApplicationInfos().values());
 			connectorAppInfo = selection.appInfo();
 			if (selection.legacyAmbiguous()) {
 				logger.warn("several connector apps are registered, none uses launch_method=" + ApplicationInfo.LAUNCH_METHOD_SIGNED
 						+ ": using the last one (" + connectorAppInfo.getAppId() + "), the legacy launch is deprecated");
 			}
-		} catch (ConnectorSelectionException e) {
+		} catch (ConnectorAppSelector.ConnectorSelectionException e) {
 			logger.error(e.getMessage());
 			resp.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, e.getMessage());
 			return;
@@ -186,44 +186,6 @@ public class ConnectorServlet extends SpringHttpServlet {
 
 		launch(req, resp, connectorAppInfo, connector, nodeRef, nodeRefOriginal, readOnly, toolInstanceNodeId, homeRepo,
 				auth.get(CCConstants.AUTH_USERNAME));
-	}
-
-	/**
-	 * The app that is registered as connector and receives the launch.
-	 * <ul>
-	 *   <li>exactly one: that one</li>
-	 *   <li>several, at least one with {@code launch_method=signed}: not allowed (old and new connector at the same time), {@link ConnectorSelectionException}</li>
-	 *   <li>several, none signed: the last one as before, flagged in {@link ConnectorAppSelection#legacyAmbiguous()} (deprecated)</li>
-	 *   <li>none: {@link ConnectorSelectionException}</li>
-	 * </ul>
-	 * The order is the one of the given collection.
-	 */
-	static ConnectorAppSelection selectConnectorApp(Collection<ApplicationInfo> apps) throws ConnectorSelectionException {
-		List<ApplicationInfo> connectors = apps.stream().filter(a -> ApplicationInfo.TYPE_CONNECTOR.equals(a.getType())).toList();
-		if (connectors.isEmpty()) {
-			throw new ConnectorSelectionException("no connector appinfo registered");
-		}
-		if (connectors.size() == 1) {
-			return new ConnectorAppSelection(connectors.get(0), false);
-		}
-		if (connectors.stream().anyMatch(ConnectorServlet::isSigned)) {
-			throw new ConnectorSelectionException("several connector apps are registered and at least one uses launch_method="
-					+ ApplicationInfo.LAUNCH_METHOD_SIGNED + ": an old and a new connector must not be registered at the same time");
-		}
-		return new ConnectorAppSelection(connectors.get(connectors.size() - 1), true);
-	}
-
-	static boolean isSigned(ApplicationInfo app) {
-		return ApplicationInfo.LAUNCH_METHOD_SIGNED.equals(app.getString(ApplicationInfo.KEY_LAUNCH_METHOD, null));
-	}
-
-	record ConnectorAppSelection(ApplicationInfo appInfo, boolean legacyAmbiguous) {
-	}
-
-	static class ConnectorSelectionException extends Exception {
-		ConnectorSelectionException(String message) {
-			super(message);
-		}
 	}
 
 	/**
@@ -240,7 +202,7 @@ public class ConnectorServlet extends SpringHttpServlet {
 			resp.sendError(HttpServletResponse.SC_BAD_REQUEST, "node id is invalid or can not be accessed");
 			return;
 		}
-		boolean signed = isSigned(connectorAppInfo);
+		boolean signed = ConnectorAppSelector.isSigned(connectorAppInfo);
 		if(!signed && connector != null && ConnectorService.ID_TINYMCE.equals(connector.getId())){
 			try{
 				if(!readOnly)

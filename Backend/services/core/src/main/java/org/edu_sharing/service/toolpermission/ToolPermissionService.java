@@ -1,6 +1,7 @@
 package org.edu_sharing.service.toolpermission;
 
 import jakarta.servlet.http.HttpSession;
+import org.alfresco.repo.security.authentication.AuthenticationUtil;
 import org.alfresco.service.cmr.repository.NodeRef;
 import org.alfresco.service.cmr.repository.StoreRef;
 import org.alfresco.service.cmr.security.AccessPermission;
@@ -133,6 +134,29 @@ public class ToolPermissionService extends ToolPermissionBaseService {
 				addConnectorToolpermission(toInit, c.getId());
 			}
 		}
+	}
+
+	/**
+	 * Creates the toolpermission nodes (with default rights) of connectors that are not part of the static
+	 * config (i.e. tools provided by Connector2), so that they can be managed like any other connector toolpermission.
+	 * Always runs in a new read-write transaction, so it also works when called inside a read-only outer transaction.
+	 */
+	public void ensureConnectorToolpermissions(Collection<String> connectorIds) throws Throwable {
+		AuthenticationUtil.runAsSystem(() ->
+				serviceRegistry.getRetryingTransactionHelper().doInTransaction(() -> {
+					for (String connectorId : connectorIds) {
+						String tp = CCConstants.CCM_VALUE_TOOLPERMISSION_CONNECTOR_PREFIX + connectorId;
+						try {
+							getToolPermissionNodeId(tp, true);
+							getToolPermissionNodeId(tp + "_safe", true);
+						} catch (RuntimeException e) {
+							throw e;
+						} catch (Throwable e) {
+							throw new RuntimeException(e);
+						}
+					}
+					return null;
+				}, false, true));
 	}
 
 	private void addConnectorToolpermission(List<String> toInit, String connectorId) {

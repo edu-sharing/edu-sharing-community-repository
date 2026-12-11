@@ -110,6 +110,9 @@ public class ApplicationInfo implements Comparable<ApplicationInfo>, Serializabl
 
     public static final String LAUNCH_METHOD_SIGNED = "signed";
 
+    /** public url of the tool list of the connector ({@code /metadata}); if set, the tools come from the connector instead of the config */
+    public static final String KEY_TOOLS_URL = "tools_url";
+
     public static final String KEY_URL_DYNAMIC = "url_dynamic";
 
     public static final String KEY_PREVIEWURL = "previewurl";
