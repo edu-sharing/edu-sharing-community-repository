@@ -69,6 +69,8 @@ import org.edu_sharing.repository.tools.URLHelper;
 import org.edu_sharing.service.authentication.ScopeUserHomeServiceFactory;
 import org.edu_sharing.service.authority.AuthorityServiceHelper;
 import org.edu_sharing.service.license.LicenseService;
+import org.edu_sharing.service.nodeservice.ContentHashMismatchException;
+import org.edu_sharing.service.nodeservice.IfMatch;
 import org.edu_sharing.service.nodeservice.NodeServiceFactory;
 import org.edu_sharing.service.nodeservice.NodeServiceHelper;
 import org.edu_sharing.service.nodeservice.PropertiesGetInterceptor;
@@ -1582,7 +1584,7 @@ public class MCAlfrescoAPIClient extends MCAlfrescoBaseClient {
      */
     public void writeContent(final StoreRef store, final String nodeID, final File content, final String mimetype, String _encoding,
                              final String property, final Runnable onComplete) throws Exception {
-        writeContentInternal(store, nodeID, null, content.toPath(), mimetype, _encoding, property, onComplete);
+        writeContentInternal(store, nodeID, null, content.toPath(), mimetype, _encoding, property, null, onComplete);
     }
 
     /**
@@ -1607,7 +1609,19 @@ public class MCAlfrescoAPIClient extends MCAlfrescoBaseClient {
 
     public void writeContent(final StoreRef store, final String nodeID, final InputStream content, final String mimetype, String _encoding,
                              final String property, final Runnable onComplete) throws Exception {
-        writeContentInternal(store, nodeID, content, null, mimetype, _encoding, property, onComplete);
+        writeContentInternal(store, nodeID, content, null, mimetype, _encoding, property, null, onComplete);
+    }
+
+    /**
+     * Same as {@link #writeContent(StoreRef, String, InputStream, String, String, String, Runnable)}, but only binds the
+     * content if the current content hash of the node matches {@code ifMatch}.
+     *
+     * @param ifMatch the condition, null or unconditional = no check
+     * @throws ContentHashMismatchException if the condition does not hold
+     */
+    public void writeContent(final StoreRef store, final String nodeID, final InputStream content, final String mimetype, String _encoding,
+                             final String property, final IfMatch ifMatch, final Runnable onComplete) throws Exception {
+        writeContentInternal(store, nodeID, content, null, mimetype, _encoding, property, ifMatch, onComplete);
     }
 
     /**
@@ -1620,7 +1634,7 @@ public class MCAlfrescoAPIClient extends MCAlfrescoBaseClient {
      *                     for mimetype detection instead of spooling a temp copy
      */
     private void writeContentInternal(final StoreRef store, final String nodeID, final InputStream content, final Path providedFile,
-                                       final String mimetype, String _encoding, final String property, final Runnable onComplete) throws Exception {
+                                       final String mimetype, String _encoding, final String property, final IfMatch ifMatch, final Runnable onComplete) throws Exception {
 
         final String encoding = (_encoding == null) ? "UTF-8" : _encoding;
         log.debug("called nodeID:{} store:{} mimetype:{} property:{}", nodeID, store, mimetype, property);
@@ -1652,6 +1666,8 @@ public class MCAlfrescoAPIClient extends MCAlfrescoBaseClient {
 
         NodeRef resultNodeRef = transactionService.getRetryingTransactionHelper().doInTransaction(() -> {
             // the content is already in the store: a retry only rebinds it and never needs the (consumed) stream
+            // the check reads the current content on every attempt, so a concurrent change makes a retry fail
+            checkIfMatch(ifMatch, nodeService.getProperty(nodeRef, QName.createQName(property)));
             ContentDataBinder.bind(nodeService, nodeRef, QName.createQName(property), stored);
             return nodeRef;
         }, false);
@@ -1661,6 +1677,20 @@ public class MCAlfrescoAPIClient extends MCAlfrescoBaseClient {
             onComplete.run();
         }
         new ThumbnailHandling().thumbnailHandling(nodeRef);
+    }
+
+    /**
+     * @param current the current value of the content property of the node, null if there is none
+     * @throws ContentHashMismatchException if the hash of the current content does not satisfy {@code ifMatch}
+     */
+    static void checkIfMatch(IfMatch ifMatch, Serializable current) {
+        if (ifMatch == null || !ifMatch.isConditional()) {
+            return;
+        }
+        String currentHash = current instanceof ContentData ? "" + current.hashCode() : null;
+        if (!ifMatch.matches(currentHash)) {
+            throw new ContentHashMismatchException(currentHash);
+        }
     }
 
     public void setUserDefinedPreview(String nodeId, byte[] content, String fileName) {

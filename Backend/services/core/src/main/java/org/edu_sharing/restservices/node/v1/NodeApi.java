@@ -13,6 +13,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import lombok.extern.slf4j.Slf4j;
@@ -43,6 +44,7 @@ import org.edu_sharing.service.editlock.LockedException;
 import org.edu_sharing.service.github.GitHubService;
 import org.edu_sharing.service.upload.UploadSession;
 import org.edu_sharing.service.nodeservice.AssocInfo;
+import org.edu_sharing.service.nodeservice.IfMatch;
 import org.edu_sharing.service.nodeservice.NodeServiceHelper;
 import org.edu_sharing.service.notification.NotificationService;
 import org.edu_sharing.service.permission.HandleMode;
@@ -1767,6 +1769,19 @@ public class NodeApi {
         }
     }
 
+    /**
+     * 200 response for a content change, with the new content hash as entity tag so the client can send it as If-Match
+     */
+    private static Response okWithContentETag(NodeEntry entry) {
+        Response.ResponseBuilder builder = Response.status(Response.Status.OK).entity(entry);
+        Node node = entry.getNode();
+        String eTag = node == null || node.getContent() == null ? null : IfMatch.toETag(node.getContent().getHash());
+        if (eTag != null) {
+            builder.header(HttpHeaders.ETAG, eTag);
+        }
+        return builder.build();
+    }
+
     @POST
     @Path("/nodes/{repository}/{node}/content")
     @Consumes({"multipart/form-data"})
@@ -1780,6 +1795,7 @@ public class NodeApi {
                     @ApiResponse(responseCode = "401", description = RestConstants.HTTP_401, content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
                     @ApiResponse(responseCode = "403", description = RestConstants.HTTP_403, content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
                     @ApiResponse(responseCode = "404", description = RestConstants.HTTP_404, content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+                    @ApiResponse(responseCode = "412", description = RestConstants.HTTP_412, content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
                     @ApiResponse(responseCode = "500", description = RestConstants.HTTP_500, content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
             })
 
@@ -1789,6 +1805,7 @@ public class NodeApi {
             @Parameter(description = "comment, leave empty = no new version, otherwise new version is generated", required = false) @QueryParam("versionComment") String versionComment,
             @Parameter(description = "MIME-Type", required = true) @QueryParam("mimetype") String mimetype,
             @Parameter(description = "file upload", schema = @Schema(name = "file", type = "string", format = "binary")) @FormDataParam("file") FormDataBodyPart filePart,
+            @Parameter(description = "Only change the content if the current content hash matches (entity tag, quoted or unquoted, or a comma separated list; \"*\" = always). Use the content.hash of the node. If it does not match, the request fails with 412 and the current hash is returned in the ETag header. On success the ETag header contains the new content hash.", required = false) @HeaderParam("If-Match") String ifMatch,
             @Context HttpServletRequest req) {
 
         try {
@@ -1801,12 +1818,12 @@ public class NodeApi {
             InputStream inputStream = filePart == null ? null : new BodyPartInputStream(filePart);
 
             //use tika framework for mimetype detection
-            NodeDao newNode = nodeDao.changeContent(inputStream, null, versionComment);
+            NodeDao newNode = nodeDao.changeContent(inputStream, null, versionComment, IfMatch.parse(ifMatch));
 
             NodeEntry response = new NodeEntry();
             response.setNode(newNode.asNode());
 
-            return Response.status(Response.Status.OK).entity(response).build();
+            return okWithContentETag(response);
 
         } catch (Throwable t) {
             return ErrorResponse.createResponse(t);
@@ -1990,6 +2007,7 @@ public class NodeApi {
                     @ApiResponse(responseCode = "401", description = RestConstants.HTTP_401, content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
                     @ApiResponse(responseCode = "403", description = RestConstants.HTTP_403, content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
                     @ApiResponse(responseCode = "404", description = RestConstants.HTTP_404, content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+                    @ApiResponse(responseCode = "412", description = RestConstants.HTTP_412, content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
                     @ApiResponse(responseCode = "500", description = RestConstants.HTTP_500, content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
             })
 
@@ -1999,6 +2017,7 @@ public class NodeApi {
             @Parameter(description = "comment, leave empty = no new version, otherwise new version is generated", required = false) @QueryParam("versionComment") String versionComment,
             @Parameter(description = "MIME-Type", required = true) @QueryParam("mimetype") String mimetype,
             @Parameter(description = "The content data to write (text)", required = true) String text,
+            @Parameter(description = "Only change the content if the current content hash matches (entity tag, quoted or unquoted, or a comma separated list; \"*\" = always). Use the content.hash of the node. If it does not match, the request fails with 412 and the current hash is returned in the ETag header. On success the ETag header contains the new content hash.", required = false) @HeaderParam("If-Match") String ifMatch,
             @Context HttpServletRequest req) {
 
         try {
@@ -2006,12 +2025,12 @@ public class NodeApi {
             RepositoryDao repoDao = RepositoryDao.getRepository(repository);
             NodeDao nodeDao = NodeDao.getNode(repoDao, node);
 
-            NodeDao newNode = nodeDao.changeContent(new ByteArrayInputStream(text.getBytes()), mimetype, versionComment);
+            NodeDao newNode = nodeDao.changeContent(new ByteArrayInputStream(text.getBytes()), mimetype, versionComment, IfMatch.parse(ifMatch));
 
             NodeEntry response = new NodeEntry();
             response.setNode(newNode.asNode());
 
-            return Response.status(Response.Status.OK).entity(response).build();
+            return okWithContentETag(response);
 
         } catch (Throwable t) {
             return ErrorResponse.createResponse(t);

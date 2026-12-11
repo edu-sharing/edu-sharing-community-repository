@@ -1,6 +1,7 @@
 package org.edu_sharing.restservices.shared;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import lombok.Data;
@@ -12,6 +13,7 @@ import org.edu_sharing.repository.client.tools.CCConstants;
 import org.edu_sharing.repository.server.tools.EduSharingLockException;
 import org.edu_sharing.restservices.*;
 import org.edu_sharing.service.authority.AuthorityServiceHelper;
+import org.edu_sharing.service.nodeservice.IfMatch;
 import org.edu_sharing.service.usage.Usage2Service;
 import org.edu_sharing.service.usage.UsageException;
 import org.springframework.dao.DuplicateKeyException;
@@ -173,6 +175,17 @@ public class ErrorResponse {
                     .build();
         }
 
+        if (t instanceof DAOPreconditionFailedException) {
+            Response.ResponseBuilder builder = Response.status(Response.Status.PRECONDITION_FAILED)
+                    .type(MediaType.APPLICATION_JSON_TYPE)
+                    .entity(new ErrorResponse(t));
+            String eTag = IfMatch.toETag(((DAOPreconditionFailedException) t).getCurrentHash());
+            if (eTag != null) {
+                builder.header(HttpHeaders.ETAG, eTag);
+            }
+            return builder.build();
+        }
+
         if(t instanceof EduSharingLockException){
             return Response.status(ExtendedStatus.LOCKED)
                     .type(MediaType.APPLICATION_JSON_TYPE)
@@ -194,6 +207,7 @@ public class ErrorResponse {
         if (t instanceof DAOValidationException ||
                 t instanceof DAOSecurityException ||
                 t instanceof DAOMissingException ||
+                t instanceof DAOPreconditionFailedException ||
                 t instanceof DAODuplicateNodeNameException) {
             if (logging.equals(ErrorResponseLogging.strict)) {
                 logger.warn(t.getMessage(), t);

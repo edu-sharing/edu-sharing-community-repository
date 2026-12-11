@@ -26,6 +26,7 @@ import org.edu_sharing.service.NotAnAdminException;
 import org.edu_sharing.service.collection.DuplicateNodeException;
 import org.edu_sharing.service.collection.NodeCountLimitExceededException;
 import org.edu_sharing.service.handleservicedoi.DOIServiceException;
+import org.edu_sharing.service.nodeservice.ContentHashMismatchException;
 import org.edu_sharing.service.permission.PermissionException;
 import org.edu_sharing.service.upload.UploadChunkOffsetMismatchException;
 import org.edu_sharing.service.upload.UploadSessionNotFoundException;
@@ -140,6 +141,10 @@ public class DAOException extends RuntimeException {
         NodeCountQuotaExceededException countQuotaException = findCause(t, NodeCountQuotaExceededException.class);
         if (countQuotaException != null) {
             return new DAONodeCountQuotaException(countQuotaException, nodeId);
+        }
+        ContentHashMismatchException hashMismatch = findCause(t, ContentHashMismatchException.class);
+        if (hashMismatch != null) {
+            return new DAOPreconditionFailedException(hashMismatch, nodeId);
         }
         if (t instanceof DAOException) {
 

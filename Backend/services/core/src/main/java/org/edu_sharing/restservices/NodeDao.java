@@ -1392,19 +1392,52 @@ public class NodeDao {
 
     public NodeDao changeContent(InputStream is, String mimetype,
                                  String versionComment) throws DAOException {
+        return changeContent(is, mimetype, versionComment, null);
+    }
+
+    /**
+     * same as {@link #changeContent(InputStream, String, String)}, but the content is only changed if the current
+     * content hash satisfies {@code ifMatch}. The check is done first, so a failure neither creates a version nor
+     * writes anything, and once more atomically when the content is bound.
+     *
+     * @param ifMatch the condition, null or unconditional = no check
+     * @throws DAOPreconditionFailedException if the content changed in the meantime
+     */
+    public NodeDao changeContent(InputStream is, String mimetype,
+                                 String versionComment, IfMatch ifMatch) throws DAOException {
 
         try {
+            checkIfMatch(ifMatch);
+
             markVersion(versionComment);
 
             // 2. change content (automatic versioning)
             nodeService.writeContent(storeRef, nodeId, is, mimetype, null,
-                    CCConstants.CM_PROP_CONTENT);
+                    CCConstants.CM_PROP_CONTENT, ifMatch);
 
             return new NodeDao(repoDao, nodeId);
 
         } catch (Throwable t) {
 
             throw DAOException.mapping(t);
+        }
+    }
+
+    /**
+     * @throws DAOPreconditionFailedException if the current content hash does not satisfy the condition
+     */
+    void checkIfMatch(IfMatch ifMatch) throws DAOException {
+        if (ifMatch == null || !ifMatch.isConditional()) {
+            return;
+        }
+        // a write to a collection reference goes to the original, so its hash is the relevant one
+        String currentHash = isCollectionReference() && getReferenceOriginalId() != null
+                ? AuthenticationUtil.runAsSystem(() ->
+                nodeService.getContentHash(StoreRef.PROTOCOL_WORKSPACE, StoreRef.STORE_REF_WORKSPACE_SPACESSTORE.getIdentifier(),
+                        getReferenceOriginalId(), null, org.alfresco.model.ContentModel.PROP_CONTENT.toString()))
+                : nodeService.getContentHash(storeProtocol, storeId, nodeId, null, org.alfresco.model.ContentModel.PROP_CONTENT.toString());
+        if (!ifMatch.matches(currentHash)) {
+            throw new DAOPreconditionFailedException(new ContentHashMismatchException(currentHash), nodeId);
         }
     }
 

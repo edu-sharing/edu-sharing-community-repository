@@ -95,6 +95,21 @@ public interface NodeService {
     void writeContent(final StoreRef store, final String nodeID, final InputStream content, final String mimetype, String _encoding,
                       final String property) throws Exception;
 
+    /**
+     * Same as the {@link InputStream} based overload, but the content is only written if the current content hash of
+     * the written node matches the given condition. The check runs in the same transaction that binds the content.
+     *
+     * @param ifMatch the condition, null or unconditional = no check
+     * @throws ContentHashMismatchException if the condition does not hold
+     */
+    default void writeContent(final StoreRef store, final String nodeID, final InputStream content, final String mimetype, String _encoding,
+                              final String property, final IfMatch ifMatch) throws Exception {
+        if (ifMatch != null && ifMatch.isConditional()) {
+            throw new UnsupportedOperationException("Conditional content write is not supported by " + getClass().getSimpleName());
+        }
+        writeContent(store, nodeID, content, mimetype, _encoding, property);
+    }
+
     void removeNode(String nodeID, String fromID);
 
     Map<String, Object> getProperties(String storeProtocol, String storeId, String nodeId) throws Throwable;

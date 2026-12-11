@@ -28,6 +28,7 @@ public class RestConstants {
 	public static final String HTTP_403="Session user has insufficient rights to perform this operation.";
 	public static final String HTTP_404="Ressources are not found.";
 	public static final String HTTP_409="Duplicate Entity/Node conflict (Node with same name exists)";
+	public static final String HTTP_412="Precondition failed (If-Match does not match the current content).";
 	public static final String HTTP_500="Fatal error occured.";
 	public static final String HTTP_501="Feature is not enabled on this repository.";
 	public static final String VALUES_FILTER = "files,folders";
