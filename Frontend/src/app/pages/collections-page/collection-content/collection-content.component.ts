@@ -1715,9 +1715,14 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
     /**
      * A material that is clicked in the tree is opened the same way as in the list; a clicked
      * collection shows its information. With the control key the node is added to or removed from
-     * the selection instead.
+     * the selection instead; with the shift key the shown nodes from the anchor to the clicked one
+     * are selected (added to the selection together with the control key).
      */
     onTreeClick(event: NodeClickEvent<Node>) {
+        if (event.shiftKey && this.selectTreeRange(event.element, event.ctrlKey)) {
+            return;
+        }
+        this.selectionAnchor = event.element;
         if (event.ctrlKey) {
             this.listTree?.getSelection()?.toggle(event.element);
             return;
@@ -2152,7 +2157,8 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
      * the order of `selectRange` (sub-collections first, then materials). The selection only
      * changes with the shift key, which selects the range from the anchor to the newly focused
      * node; without an anchor among the shown nodes, the node the focus leaves becomes the anchor.
-     * Keys on other elements of an entry (e.g. its menu or rating) are left alone.
+     * Keys on other elements of an entry (e.g. its menu or rating) are left alone. The tree moves
+     * the focus itself, there only the range is selected (see `onTreeKeydown`).
      */
     onEntriesKeydown(event: KeyboardEvent) {
         const keys = ['ArrowUp', 'ArrowDown', 'Home', 'End'];
@@ -2161,9 +2167,12 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
             event.ctrlKey ||
             event.metaKey ||
             event.altKey ||
-            this.interactionType !== InteractionType.DefaultActionLink ||
-            this.viewState.viewType() === 'tree'
+            this.interactionType !== InteractionType.DefaultActionLink
         ) {
+            return;
+        }
+        if (this.viewState.viewType() === 'tree') {
+            this.onTreeKeydown(event);
             return;
         }
         const entries = Array.from(
@@ -2195,6 +2204,73 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
         }
         this.selectionAnchor = this.findShownNode(entries[index].dataset.nodeId);
         this.selectRange(target, false);
+    }
+
+    /**
+     * Shift with an arrow key, Home or End in the tree. The tree moves the focus itself before the
+     * key reaches the page, so the range reaches from the anchor to the node focused now; without
+     * an anchor among the shown nodes, the node the focus left becomes the anchor.
+     */
+    private onTreeKeydown(event: KeyboardEvent) {
+        const origin = event.target as HTMLElement;
+        const focused = document.activeElement as HTMLElement;
+        if (!event.shiftKey || !origin.matches?.('mat-tree-node') || focused === origin) {
+            return;
+        }
+        const nodes = this.shownTreeNodes();
+        const target = nodes.find((node) => node.ref.id === focused.dataset.nodeId);
+        if (!target || this.selectTreeRange(target, false)) {
+            return;
+        }
+        this.selectionAnchor = nodes.find((node) => node.ref.id === origin.dataset.nodeId) ?? null;
+        this.selectTreeRange(target, false);
+    }
+
+    /**
+     * The nodes the tree shows and lets select, top down: the rows of expanded branches without
+     * the open collection itself (level 0) and without the rows that load further children.
+     */
+    private shownTreeNodes(): Node[] {
+        const rendered = new Map(
+            (this.listTree?.treeNodeService.getCurrentData() ?? []).map((flatNode) => [
+                flatNode.item.ref.id,
+                flatNode.item as Node,
+            ]),
+        );
+        return Array.from(
+            this.elementRef.nativeElement.querySelectorAll<HTMLElement>(
+                'mat-tree-node[data-node-id]:not([aria-level="1"])',
+            ),
+        )
+            .map((row) => rendered.get(row.dataset.nodeId))
+            .filter((node) => !!node);
+    }
+
+    /**
+     * Selects the shown tree nodes from the anchor to the given one, across the levels of the
+     * expanded branches. The range replaces the selection, unless it is added to it.
+     *
+     * @returns whether the range was selected; without an anchor among the shown nodes it is not
+     */
+    private selectTreeRange(target: Node, add: boolean): boolean {
+        const nodes = this.shownTreeNodes();
+        const indexOf = (node: Node) => nodes.findIndex((entry) => entry.ref.id === node.ref.id);
+        const anchorIndex = this.selectionAnchor ? indexOf(this.selectionAnchor) : -1;
+        const targetIndex = indexOf(target);
+        const selection = this.listTree?.getSelection();
+        if (anchorIndex < 0 || targetIndex < 0 || !selection) {
+            return false;
+        }
+        if (!add) {
+            selection.clear();
+        }
+        selection.select(
+            ...nodes.slice(
+                Math.min(anchorIndex, targetIndex),
+                Math.max(anchorIndex, targetIndex) + 1,
+            ),
+        );
+        return true;
     }
 
     /** The shown sub-collection or material with the given id. */

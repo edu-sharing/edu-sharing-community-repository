@@ -236,7 +236,8 @@
           entriesService.clickItem.emit({
             element: flatNode.item,
             source: ClickSource.Metadata,
-            ctrlKey: $event.ctrlKey || $event.metaKey
+            ctrlKey: $event.ctrlKey || $event.metaKey,
+            shiftKey: $event.shiftKey
           })
         : updateSelectedNodes(flatNode, $event)
     "
