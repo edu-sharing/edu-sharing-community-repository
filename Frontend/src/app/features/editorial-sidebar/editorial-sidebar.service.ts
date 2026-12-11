@@ -158,6 +158,12 @@ export class EditorialSidebarService {
     readonly sidebarAvailable = signal(false);
     readonly sidebarOpened = signal(false);
     /**
+     * Whether the sidebar takes the focus when a key press opens it or changes what it shows.
+     * A host whose sidebar only follows the selection of a list turns it off before opening it,
+     * so the focus stays in the list; showing an option and closing the sidebar turn it on again.
+     */
+    readonly moveFocusOnOpen = signal(true);
+    /**
      * indicate that the sidebar should overlay a global progress spinner
      */
     readonly sidebarLoading = signal(false);
@@ -248,6 +254,7 @@ export class EditorialSidebarService {
         // only drop the fullscreen view when actually switching to a *different* option;
         // re-showing the same option (stepping the preview) keeps it.
         const optionChanged = this._editorialSidebar.enabledOption()?.option !== state.option;
+        this.moveFocusOnOpen.set(true);
         this._editorialSidebar.enabledOption.set(state);
         this.sidebarOpened.set(true);
         if (optionChanged) {
@@ -267,6 +274,7 @@ export class EditorialSidebarService {
     close() {
         this._editorialSidebar?.enabledOption?.set(null);
         this.sidebarOpened.set(false);
+        this.moveFocusOnOpen.set(true);
         this.showFullscreenToggle.set(false);
         this.fullscreenActive.set(false);
         // The service is providedIn:'root' and shared across pages, so the selected nodes must be

@@ -1,4 +1,4 @@
-<div class="collections-master-div">
+<div class="collections-master-div" (keydown)="onEntriesKeydown($event)">
   @if (searchState.active() && searchState.includeSubLevels() && viewState.viewType() !== 'tree') {
   <p class="search-flat-info" role="note" data-test="collection-search-flat-info">
     <i esIcon="info" aria-hidden="true"></i>
@@ -20,6 +20,7 @@
         [elementInteractionType]="collectionsInteractionType()"
         [scope]="Scope.CollectionsReferences"
         [columns]="getCollectionsColumns()"
+        ctrlClickBehavior="emit"
         (clickItem)="onCollectionClick($event)"
         (dblClickItem)="openCollection($event)"
         (selectionChange)="onCollectionsSelectionChange()"

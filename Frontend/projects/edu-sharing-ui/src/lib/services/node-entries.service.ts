@@ -209,9 +209,10 @@ export class NodeEntriesService<T extends NodeEntriesDataType> {
 
     /**
      * Enter and Space on a focused entry while `keyboardSelection` is on: Enter opens the entry
-     * like a double click, Space toggles it in the selection like a click with the control key
-     * (with Shift held, the host may select a range instead). For these keys the default action
-     * (a button click, page scrolling) is prevented, all other keys keep their behavior.
+     * like a double click, Space toggles it in the selection like a click with the control key.
+     * With `ctrlClickBehavior` `emit`, Shift + Space is reported like a click with the shift key,
+     * so the host can select the range from its anchor. For these keys the default action (a
+     * button click, page scrolling) is prevented, all other keys keep their behavior.
      *
      * Returns nothing on purpose: a template event handler returning `false` would prevent the
      * default action of every other key, e.g. Tab.
@@ -228,7 +229,12 @@ export class NodeEntriesService<T extends NodeEntriesDataType> {
             if (this.ctrlClickBehavior === 'multiselect') {
                 this.selection.toggle(element);
             } else {
-                this.clickItem.emit({ element, source, ctrlKey: true, shiftKey: event.shiftKey });
+                this.clickItem.emit({
+                    element,
+                    source,
+                    ctrlKey: !event.shiftKey,
+                    shiftKey: event.shiftKey,
+                });
             }
         }
     }

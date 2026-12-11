@@ -1129,6 +1129,8 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
         this.editorialSidebarService.handleSelection({
             source: { selected },
         } as SelectionChange<Node>);
+        // the focus stays in the list, so the selection can go on with the keyboard
+        this.editorialSidebarService.moveFocusOnOpen.set(false);
         this.editorialSidebarService.sidebarOpened.set(true);
     }
 
@@ -2142,6 +2144,65 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
             this.listReferences?.getSelection()?.select(...(inReferences as CollectionReference[]));
         }
         return true;
+    }
+
+    /**
+     * Arrow keys on the focused sub-collection or material, in addition to the tab stops: up and
+     * down move the focus to the previous or next one, Home and End to the first or last one, in
+     * the order of `selectRange` (sub-collections first, then materials). The selection only
+     * changes with the shift key, which selects the range from the anchor to the newly focused
+     * node; without an anchor among the shown nodes, the node the focus leaves becomes the anchor.
+     * Keys on other elements of an entry (e.g. its menu or rating) are left alone.
+     */
+    onEntriesKeydown(event: KeyboardEvent) {
+        const keys = ['ArrowUp', 'ArrowDown', 'Home', 'End'];
+        if (
+            !keys.includes(event.key) ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.altKey ||
+            this.interactionType !== InteractionType.DefaultActionLink ||
+            this.viewState.viewType() === 'tree'
+        ) {
+            return;
+        }
+        const entries = Array.from(
+            this.elementRef.nativeElement.querySelectorAll<HTMLElement>(
+                '.collections-wrapper [data-node-id], .references-wrapper [data-node-id]',
+            ),
+        );
+        const index = entries.indexOf(event.target as HTMLElement);
+        if (index < 0) {
+            return;
+        }
+        event.preventDefault();
+        const next =
+            event.key === 'Home'
+                ? 0
+                : event.key === 'End'
+                ? entries.length - 1
+                : Math.max(
+                      0,
+                      Math.min(entries.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)),
+                  );
+        entries[next].focus();
+        if (!event.shiftKey) {
+            return;
+        }
+        const target = this.findShownNode(entries[next].dataset.nodeId);
+        if (!target || this.selectRange(target, false)) {
+            return;
+        }
+        this.selectionAnchor = this.findShownNode(entries[index].dataset.nodeId);
+        this.selectRange(target, false);
+    }
+
+    /** The shown sub-collection or material with the given id. */
+    private findShownNode(id: string): Node | undefined {
+        return [
+            ...(this.dataSourceCollections.getData() ?? []),
+            ...(this.dataSourceReferences.getData() ?? []),
+        ].find((node) => node.ref.id === id);
     }
 
     /** Empties the selection of every list that is currently rendered. */

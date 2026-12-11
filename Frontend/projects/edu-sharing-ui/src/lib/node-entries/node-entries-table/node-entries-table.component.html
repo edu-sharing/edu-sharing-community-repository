@@ -168,6 +168,11 @@
       [class.mat-column-primary]="first"
       [style.min-width]="first ? (containerWidth$ | async) / 3 + 'px' : null"
       attr.data-test="table-cell-{{ column.name }}"
+      [attr.data-node-id]="
+        first && entriesService.elementInteractionType === InteractionType.Emitter
+          ? node.ref.id
+          : null
+      "
       [attr.tabindex]="
         first &&
         entriesService.elementInteractionType !== InteractionType.DefaultActionLink &&

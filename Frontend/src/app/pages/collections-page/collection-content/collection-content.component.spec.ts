@@ -348,6 +348,7 @@ describe('CollectionContentComponent sidebar following the selection', () => {
                 scope: signal(null),
                 nodes: signal<Node[]>(shownInSidebar),
                 sidebarOpened: signal(false),
+                moveFocusOnOpen: signal(true),
                 handleSelection: jasmine.createSpy('handleSelection'),
                 close: jasmine.createSpy('close'),
             },
@@ -359,6 +360,7 @@ describe('CollectionContentComponent sidebar following the selection', () => {
         const host = createHost([collection('a'), material('b')]);
         host.syncSidebarWithSelection();
         expect(host.editorialSidebarService.sidebarOpened()).toBeTrue();
+        expect(host.editorialSidebarService.moveFocusOnOpen()).toBeFalse();
         const [change] = host.editorialSidebarService.handleSelection.calls.mostRecent().args;
         expect(change.source.selected.map((node: Node) => node.ref.id)).toEqual(['a', 'b']);
     });

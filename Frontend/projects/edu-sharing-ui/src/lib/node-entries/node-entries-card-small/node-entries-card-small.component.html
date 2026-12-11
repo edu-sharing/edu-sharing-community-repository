@@ -63,7 +63,7 @@
   {
   <div class="card-options">
     <div class="card-options-area">
-      @for (option of cardOptions; track option) {
+      @for (option of cardOptions; track option.name) {
       <es-option-button [option]="option" [node]="node"></es-option-button>
       }
     </div>
@@ -189,6 +189,7 @@
       <button
         type="button"
         class="card-small-title-action"
+        [attr.data-node-id]="node.ref.id"
         (keydown)="entriesService.onEntryKeydown($event, node, ClickSource.Metadata)"
       >
         <span class="cdk-visually-hidden">

@@ -8,6 +8,7 @@
   tabindex="-1"
   [esFocusOnOpen]="editorialSidebarService.sidebarOpened()"
   [esFocusOnOpenContent]="enabledOption()"
+  [esFocusOnOpenMoveFocus]="editorialSidebarService.moveFocusOnOpen()"
   [returnFocusTo]="edgeToggleReturnFocus"
 >
   @if (editorialSidebarService.sidebarLoading()) {

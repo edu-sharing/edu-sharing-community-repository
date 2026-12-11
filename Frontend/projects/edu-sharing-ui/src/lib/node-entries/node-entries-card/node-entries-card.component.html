@@ -114,7 +114,7 @@
       <es-node-rating [node]="node"></es-node-rating>
     </div>
     <div class="card-options-area">
-      @for (option of optionsOnCard(); track option) {
+      @for (option of optionsOnCard(); track option.name) {
       <es-option-button
         class="card-options-always"
         [option]="option"
@@ -206,6 +206,7 @@
     <button
       type="button"
       class="card-body-action"
+      [attr.data-node-id]="node.ref.id"
       (click)="
         entriesService.onClicked({
           event: $event,
