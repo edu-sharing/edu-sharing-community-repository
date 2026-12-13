@@ -5,7 +5,9 @@ import {
     inject,
     Injector,
     Input,
+    NgZone,
     OnChanges,
+    OnDestroy,
     QueryList,
     signal,
     SimpleChanges,
@@ -31,7 +33,7 @@ import { replaceElementWithDiv } from './replace-element-with-div';
 import { UIService } from '../services/ui.service';
 import { MdsViewerService } from './mds-viewer.service';
 import { ViewInstanceService } from './view-instance.service';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, Subscription } from 'rxjs';
 
 @Component({
     selector: 'es-mds-viewer',
@@ -40,7 +42,9 @@ import { BehaviorSubject } from 'rxjs';
     providers: [MdsViewerService, ViewInstanceService],
     standalone: false,
 })
-export class MdsViewerComponent implements OnChanges {
+export class MdsViewerComponent implements OnChanges, OnDestroy {
+    private hideEmptySubscriptions: Subscription[] = [];
+
     @ViewChildren('container') container: QueryList<ElementRef>;
 
     @Input() mdsEditorInstanceService: any;
@@ -82,6 +86,7 @@ export class MdsViewerComponent implements OnChanges {
         private containerRef: ViewContainerRef,
         private sanitizer: DomSanitizer,
         private viewInstance: ViewInstanceService,
+        private ngZone: NgZone,
     ) {}
 
     getGroup() {
@@ -163,10 +168,22 @@ export class MdsViewerComponent implements OnChanges {
                             this.injector,
                         );
                     }
-                    setTimeout(() => MdsViewerService.hideEmpty(c), 1);
                 });
             }
+            this.unsubscribeHideEmpty();
+            this.hideEmptySubscriptions = this.container
+                .toArray()
+                .map((c) => MdsViewerService.hideEmpty(c, this.ngZone));
         });
+    }
+
+    ngOnDestroy(): void {
+        this.unsubscribeHideEmpty();
+    }
+
+    private unsubscribeHideEmpty() {
+        this.hideEmptySubscriptions.forEach((s) => s.unsubscribe());
+        this.hideEmptySubscriptions = [];
     }
 
     /**

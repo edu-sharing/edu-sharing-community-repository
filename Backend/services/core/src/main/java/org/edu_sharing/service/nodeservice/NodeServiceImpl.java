@@ -42,6 +42,8 @@ import org.edu_sharing.metadataset.v2.tools.MetadataSearchHelper;
 import org.edu_sharing.repository.client.rpc.User;
 import org.edu_sharing.repository.client.tools.CCConstants;
 import org.edu_sharing.repository.server.AuthenticationToolAPI;
+import org.edu_sharing.alfresco.workspace_administration.NodeServiceInterceptor;
+import org.edu_sharing.service.authentication.ScopeUserHomeServiceFactory;
 import org.edu_sharing.repository.server.MCAlfrescoAPIClient;
 import org.edu_sharing.repository.server.RepoFactory;
 import org.edu_sharing.repository.server.tools.*;
@@ -965,46 +967,55 @@ public class NodeServiceImpl implements org.edu_sharing.service.nodeservice.Node
 
     @Override
     public String getUserInbox(boolean createIfNotExists) {
-        NodeRef userhome = repositoryHelper.getUserHome(repositoryHelper.getPerson());
-        List<ChildAssociationRef> inbox = nodeService.getChildAssocsByPropertyValue(userhome, QName.createQName(CCConstants.CCM_PROP_MAP_TYPE), CCConstants.CCM_VALUE_MAP_TYPE_USERINBOX);
-        if (inbox != null && !inbox.isEmpty())
-            return inbox.get(0).getChildRef().getId();
-        if (createIfNotExists) {
-            return serviceRegistry.getRetryingTransactionHelper().doInTransaction(() -> {
-                policyBehaviourFilter.disableBehaviour();
-                try {
-                    Map<String, Object> properties = new HashMap<>();
-                    properties.put(CCConstants.CM_NAME, "Inbox");
-                    properties.put(CCConstants.CCM_PROP_MAP_TYPE, CCConstants.CCM_VALUE_MAP_TYPE_USERINBOX);
-                    return createNodeBasic(userhome.getId(), CCConstants.CCM_TYPE_MAP, properties);
-                } finally {
-                    policyBehaviourFilter.enableBehaviour();
-                }
-            });
-        }
-        return null;
+        return getOrCreateUserHomeMap(CCConstants.CCM_VALUE_MAP_TYPE_USERINBOX, "Inbox", createIfNotExists);
     }
 
     @Override
     public String getUserSavedSearch(boolean createIfNotExists) {
-        NodeRef userhome = repositoryHelper.getUserHome(repositoryHelper.getPerson());
-        List<ChildAssociationRef> savedSearch = nodeService.getChildAssocsByPropertyValue(userhome, QName.createQName(CCConstants.CCM_PROP_MAP_TYPE), CCConstants.CCM_VALUE_MAP_TYPE_USERSAVEDSEARCH);
-        if (savedSearch != null && !savedSearch.isEmpty())
-            return savedSearch.get(0).getChildRef().getId();
-        if (createIfNotExists) {
-            return serviceRegistry.getRetryingTransactionHelper().doInTransaction(() -> {
-                policyBehaviourFilter.disableBehaviour();
-                try {
-                    Map<String, Object> properties = new HashMap<>();
-                    properties.put(CCConstants.CM_NAME, "SavedSearch");
-                    properties.put(CCConstants.CCM_PROP_MAP_TYPE, CCConstants.CCM_VALUE_MAP_TYPE_USERSAVEDSEARCH);
-                    return createNodeBasic(userhome.getId(), CCConstants.CCM_TYPE_MAP, properties);
-                } finally {
-                    policyBehaviourFilter.enableBehaviour();
-                }
-            });
+        return getOrCreateUserHomeMap(CCConstants.CCM_VALUE_MAP_TYPE_USERSAVEDSEARCH, "SavedSearch", createIfNotExists);
+    }
+
+    /**
+     * Finds (or creates) the map with the given map type inside the user home of the current user.
+     * Without a scope the regular user home is used (unchanged behaviour),
+     * inside a scope (e.g. safe) the scoped user home is used instead.
+     */
+    private String getOrCreateUserHomeMap(String mapType, String name, boolean createIfNotExists) {
+        String scope = NodeServiceInterceptor.getEduSharingScope();
+        if (StringUtils.isBlank(scope)) {
+            return getOrCreateMapInHome(repositoryHelper.getUserHome(repositoryHelper.getPerson()), mapType, name, null, createIfNotExists);
         }
-        return null;
+        NodeRef scopedHome = ScopeUserHomeServiceFactory.getScopeUserHomeService()
+                .getUserHome(AuthenticationUtil.getFullyAuthenticatedUser(), scope, createIfNotExists);
+        if (scopedHome == null) {
+            return null;
+        }
+        return getOrCreateMapInHome(scopedHome, mapType, name, scope, createIfNotExists);
+    }
+
+    private String getOrCreateMapInHome(NodeRef userhome, String mapType, String name, String scope, boolean createIfNotExists) {
+        List<ChildAssociationRef> existing = nodeService.getChildAssocsByPropertyValue(userhome, QName.createQName(CCConstants.CCM_PROP_MAP_TYPE), mapType);
+        if (existing != null && !existing.isEmpty()) {
+            return existing.get(0).getChildRef().getId();
+        }
+        if (!createIfNotExists) {
+            return null;
+        }
+        return serviceRegistry.getRetryingTransactionHelper().doInTransaction(() -> {
+            policyBehaviourFilter.disableBehaviour();
+            try {
+                Map<String, Object> properties = new HashMap<>();
+                properties.put(CCConstants.CM_NAME, name);
+                properties.put(CCConstants.CCM_PROP_MAP_TYPE, mapType);
+                // policies (incl. ScopePolicies) are disabled, so the scope must be set explicitly
+                if (StringUtils.isNotBlank(scope)) {
+                    properties.put(CCConstants.CCM_PROP_EDUSCOPE_NAME, scope);
+                }
+                return createNodeBasic(userhome.getId(), CCConstants.CCM_TYPE_MAP, properties);
+            } finally {
+                policyBehaviourFilter.enableBehaviour();
+            }
+        });
     }
 
     /**
