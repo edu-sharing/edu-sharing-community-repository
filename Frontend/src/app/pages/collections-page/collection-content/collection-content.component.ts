@@ -2158,9 +2158,13 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
      * changes with the shift key, which selects the range from the anchor to the newly focused
      * node; without an anchor among the shown nodes, the node the focus leaves becomes the anchor.
      * Keys on other elements of an entry (e.g. its menu or rating) are left alone. The tree moves
-     * the focus itself, there only the range is selected (see `onTreeKeydown`).
+     * the focus itself, there only the range is selected (see `onTreeKeydown`). Ctrl+A selects
+     * all shown nodes (see `selectAllOnShortcut`).
      */
     onEntriesKeydown(event: KeyboardEvent) {
+        if (this.selectAllOnShortcut(event)) {
+            return;
+        }
         const keys = ['ArrowUp', 'ArrowDown', 'Home', 'End'];
         if (
             !keys.includes(event.key) ||
@@ -2204,6 +2208,53 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
         }
         this.selectionAnchor = this.findShownNode(entries[index].dataset.nodeId);
         this.selectRange(target, false);
+    }
+
+    /**
+     * Ctrl+A (Cmd+A on macOS) while the focus is inside the sub-collections, the materials or the
+     * tree selects every node shown there: in the tiles and the list the loaded sub-collections
+     * and materials, in the tree the rows of the expanded branches. Text fields keep the shortcut
+     * for their text, and the proposals as well as everything outside the lists are left alone.
+     * Once all of them are selected, the shortcut empties the selection again.
+     *
+     * @returns whether the shortcut was handled
+     */
+    private selectAllOnShortcut(event: KeyboardEvent): boolean {
+        const target = event.target as HTMLElement;
+        if (
+            event.key.toLowerCase() !== 'a' ||
+            !(event.ctrlKey || event.metaKey) ||
+            event.shiftKey ||
+            event.altKey ||
+            this.interactionType !== InteractionType.DefaultActionLink ||
+            target.isContentEditable ||
+            target.matches?.('input, textarea, select') ||
+            !target.closest?.(
+                '.collections-wrapper, .references-wrapper, [data-test="collection-content-tree"]',
+            )
+        ) {
+            return false;
+        }
+        event.preventDefault();
+        const tree = this.viewState.viewType() === 'tree';
+        const collections = tree ? [] : this.dataSourceCollections.getData() ?? [];
+        const references = tree ? [] : this.dataSourceReferences.getData() ?? [];
+        const shown: Node[] = tree ? this.shownTreeNodes() : [...collections, ...references];
+        const selected = new Set(this.collectSelection().map((node) => node.ref.id));
+        if (shown.every((node) => selected.has(node.ref.id))) {
+            this.clearSelection();
+            return true;
+        }
+        if (tree) {
+            this.listTree?.getSelection()?.select(...shown);
+        }
+        if (collections.length) {
+            this.listCollections?.getSelection()?.select(...collections);
+        }
+        if (references.length) {
+            this.listReferences?.getSelection()?.select(...references);
+        }
+        return true;
     }
 
     /**
