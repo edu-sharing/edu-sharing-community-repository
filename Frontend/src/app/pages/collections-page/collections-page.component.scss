@@ -135,6 +135,8 @@ mat-tab-group {
         min-height: 0;
         overflow-y: auto;
         overflow-x: hidden;
+        // always keeps the space of the scrollbar, see the header row above it
+        scrollbar-gutter: stable;
         @include mixins.materialScrollbarLight();
     }
 
@@ -278,6 +280,15 @@ section {
     z-index: 1;
 }
 
+// The scrolling region below keeps the space of its scrollbar at all times; the header row keeps
+// the same space, so the view switch stays in line with the collection header and the tiles,
+// whether a scrollbar is shown or not. Both need the same scrollbar style for an equal gutter.
+.collections-right:has(> .collections-scroll) > .breadcrumb-space {
+    overflow: hidden;
+    scrollbar-gutter: stable;
+    @include mixins.materialScrollbarLight();
+}
+
 // the breadcrumb gives way first when the card gets narrow, the view switch keeps its size;
 // an rtl scroll container starts scrolled to its end, which keeps the current collection in view
 // when the trail has to scroll
@@ -406,6 +417,10 @@ section {
         position: sticky;
         top: 0;
         padding: 0 10px 0 0;
+    }
+    // the region below does not scroll on its own here, so there is no scrollbar to line up with
+    .collections-right:has(> .collections-scroll) > .breadcrumb-space {
+        scrollbar-gutter: auto;
     }
     // the content scrolling below the bar stacks underneath it as a whole
     es-collection-header-bar,

@@ -22,7 +22,7 @@ import '@github/markdown-toolbar-element';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Node, SuggestionResponseDto } from 'ngx-edu-sharing-api';
 import { firstValueFrom } from 'rxjs';
-import { EduSharingUiCommonModule, LocalEventsService } from 'ngx-edu-sharing-ui';
+import { EduSharingUiCommonModule } from 'ngx-edu-sharing-ui';
 import { RestConstants } from '../../../core-module/rest/rest-constants';
 import { Toast } from '../../../services/toast';
 import { DialogsService } from '../../dialogs/dialogs.service';
@@ -96,7 +96,6 @@ const NO_CAPABILITIES: CompendiumCapabilities = { ai: false, qa: false };
 export class CollectionCompendiumSidebarComponent {
     private readonly compendiumService = inject(CollectionCompendiumService);
     private readonly dialogs = inject(DialogsService);
-    private readonly localEvents = inject(LocalEventsService);
     private readonly toast = inject(Toast);
     private readonly translate = inject(TranslateService);
     private readonly injector = inject(Injector);
@@ -118,7 +117,11 @@ export class CollectionCompendiumSidebarComponent {
     protected readonly loading = signal(true);
     /** whether generation and the question/answer pairs are available */
     protected readonly capabilities = signal<CompendiumCapabilities>(NO_CAPABILITIES);
-    /** the collection with all its properties, null until loaded */
+    /**
+     * The collection with all its properties, null until loaded. Stored changes only update this
+     * copy: nothing else shows the text or the switch, and announcing the collection as changed
+     * would make collection lists show its counts as updating until they reload.
+     */
     private readonly loadedCollection = signal<Node | null>(null);
 
     /** the text as it is stored on the collection */
@@ -215,7 +218,6 @@ export class CollectionCompendiumSidebarComponent {
                 );
                 this.loadedCollection.set(updated);
                 this.speaking.set(change.checked);
-                this.localEvents.nodesChanged.emit([updated]);
             } catch (e) {
                 this.toast.error(e);
             } finally {
@@ -343,7 +345,6 @@ export class CollectionCompendiumSidebarComponent {
             this.writing.set(false);
             this.textMode.set('preview');
             this.focusAfterRender(this.editButtonId);
-            this.localEvents.nodesChanged.emit([updated]);
             this.toast.toast('EDITORIAL.COMPENDIUM.TEXT_SAVED');
         } catch (e) {
             this.toast.error(e);

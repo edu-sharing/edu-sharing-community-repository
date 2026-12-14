@@ -31,6 +31,11 @@ export class FocusOnOpenDirective {
      */
     readonly content = input<unknown>(null, { alias: 'esFocusOnOpenContent' });
     /**
+     * Whether opening the panel or a change of its content moves the focus into it; while off,
+     * the focus stays where it is and is still restored on close if it was moved in by hand.
+     */
+    readonly moveFocus = input(true, { alias: 'esFocusOnOpenMoveFocus' });
+    /**
      * Fallback restore target, used only when there was no meaningful prior focus to capture
      * (e.g. a programmatic open). A function, since the target may live in a CDK overlay and can
      * only be resolved lazily.
@@ -96,7 +101,7 @@ export class FocusOnOpenDirective {
         if (target || !keepTarget) {
             this.previouslyFocused = target;
         }
-        if (this.inputModalityDetector.mostRecentModality === 'keyboard') {
+        if (this.moveFocus() && this.inputModalityDetector.mostRecentModality === 'keyboard') {
             this.elementRef.nativeElement.focus();
         }
     }

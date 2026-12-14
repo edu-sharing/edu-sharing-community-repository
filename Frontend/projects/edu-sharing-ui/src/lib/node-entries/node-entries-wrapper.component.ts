@@ -147,6 +147,12 @@ export class NodeEntriesWrapperComponent<T extends NodeEntriesDataType>
     @Input() columns: ColumnType;
     @Input() configureColumns: boolean;
     @Input() checkbox = true;
+    /**
+     * Keyboard selection for lists without checkboxes in `InteractionType.Emitter`: on a focused
+     * entry, Enter opens it (emits `dblClickItem`) and Space adds it to or removes it from the
+     * selection, like a click with the control key. Without it, Enter acts like a single click.
+     */
+    @Input() keyboardSelection = false;
     private readonly checkboxChanged = new Subject<boolean>();
     /**
      * emits when the user re-configures the columns
@@ -343,6 +349,7 @@ export class NodeEntriesWrapperComponent<T extends NodeEntriesDataType>
         }
         this.entriesService.configureColumns = this.configureColumns;
         this.entriesService.checkbox = this.checkbox;
+        this.entriesService.keyboardSelection = this.keyboardSelection;
         if (changes.checkbox && !changes.checkbox.firstChange) {
             this.checkboxChanged.next(this.checkbox);
         }

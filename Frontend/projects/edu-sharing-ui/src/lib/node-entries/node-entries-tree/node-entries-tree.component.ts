@@ -222,6 +222,25 @@ export class NodeEntriesTreeComponent<T extends NodeEntriesDataType>
      * @param flatNode
      * @param event
      */
+    /**
+     * Enter and Space on a node with `keyboardSelection` (see
+     * `NodeEntriesService.onEntryKeydown`); the tree's own activation is skipped for them.
+     */
+    onNodeKeydown(event: KeyboardEvent, flatNode: DynamicFlatNode): void {
+        if (
+            event.target !== event.currentTarget ||
+            flatNode.level === 0 ||
+            this.entriesService.elementInteractionType !== InteractionType.Emitter
+        ) {
+            return;
+        }
+        this.entriesService.onEntryKeydown(event, flatNode.item as T, ClickSource.Metadata);
+        // a handled key must not reach the tree's key manager as well
+        if (event.defaultPrevented) {
+            event.stopPropagation();
+        }
+    }
+
     async updateSelectedNodes(flatNode: DynamicFlatNode, event?: MouseEvent): Promise<void> {
         if (
             flatNode.level === 0 ||

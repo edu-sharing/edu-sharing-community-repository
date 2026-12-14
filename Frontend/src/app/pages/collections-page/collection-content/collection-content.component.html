@@ -1,4 +1,4 @@
-<div class="collections-master-div">
+<div class="collections-master-div" (keydown)="onEntriesKeydown($event)">
   @if (searchState.active() && searchState.includeSubLevels() && viewState.viewType() !== 'tree') {
   <p class="search-flat-info" role="note" data-test="collection-search-flat-info">
     <i esIcon="info" aria-hidden="true"></i>
@@ -15,10 +15,12 @@
       <es-node-entries-wrapper
         #listCollections
         [checkbox]="false"
+        [keyboardSelection]="true"
         [dataSource]="dataSourceCollections"
         [elementInteractionType]="collectionsInteractionType()"
         [scope]="Scope.CollectionsReferences"
         [columns]="getCollectionsColumns()"
+        ctrlClickBehavior="emit"
         (clickItem)="onCollectionClick($event)"
         (dblClickItem)="openCollection($event)"
         (selectionChange)="onCollectionsSelectionChange()"
@@ -107,6 +109,7 @@
       <es-node-entries-wrapper
         #listReferences
         [checkbox]="false"
+        [keyboardSelection]="true"
         [elementInteractionType]="InteractionType.Emitter"
         [dataSource]="dataSourceReferences"
         [scope]="Scope.CollectionsReferences"
@@ -206,6 +209,8 @@
     <es-node-entries-wrapper
       #listTree
       [checkbox]="false"
+      [keyboardSelection]="true"
+      ctrlClickBehavior="emit"
       [elementInteractionType]="InteractionType.Emitter"
       [dataSource]="dataSourceTree"
       [displayType]="NodeEntriesDisplayType.Tree"

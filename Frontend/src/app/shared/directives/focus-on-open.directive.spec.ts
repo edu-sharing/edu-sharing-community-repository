@@ -8,7 +8,13 @@ import { FocusOnOpenDirective } from './focus-on-open.directive';
     template: `
         <button class="trigger" type="button">Trigger</button>
         <button class="other" type="button">Other</button>
-        <div class="panel" tabindex="-1" [esFocusOnOpen]="open" [esFocusOnOpenContent]="content">
+        <div
+            class="panel"
+            tabindex="-1"
+            [esFocusOnOpen]="open"
+            [esFocusOnOpenContent]="content"
+            [esFocusOnOpenMoveFocus]="moveFocus"
+        >
             <button class="inside" type="button">Inside</button>
         </div>
     `,
@@ -19,6 +25,7 @@ import { FocusOnOpenDirective } from './focus-on-open.directive';
 class HostComponent {
     open = false;
     content: object | null = null;
+    moveFocus = true;
 }
 
 describe('FocusOnOpenDirective', () => {
@@ -71,6 +78,15 @@ describe('FocusOnOpenDirective', () => {
         modality = 'mouse';
         el('.trigger').focus();
         update({ open: true, content: {} });
+        expect(document.activeElement).toBe(el('.trigger'));
+    });
+
+    it('leaves focus where it is while moving the focus is turned off', () => {
+        el('.trigger').focus();
+        update({ moveFocus: false, open: true, content: {} });
+        expect(document.activeElement).toBe(el('.trigger'));
+        pressKey();
+        update({ content: {} });
         expect(document.activeElement).toBe(el('.trigger'));
     });
 

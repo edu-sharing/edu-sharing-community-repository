@@ -26,6 +26,7 @@ import {
     BreadcrumbsService,
 } from '../../../shared/components/breadcrumbs/breadcrumbs.service';
 import { ActivatedRoute, Router } from '@angular/router';
+import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { TranslateService } from '@ngx-translate/core';
 import {
     AuthenticationService,
@@ -161,6 +162,7 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
     private router = inject(Router);
     private toast = inject(Toast);
     private translation = inject(TranslateService);
+    private liveAnnouncer = inject(LiveAnnouncer);
     private uiService = inject(UIService);
     private globalCollectionsPageService = inject(GlobalCollectionsPageService);
     private temporaryStorageService = inject(TemporaryStorageService);
@@ -905,6 +907,7 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
     }
 
     async onContentClick(event: NodeClickEvent<CollectionReference | ProposalNode>): Promise<void> {
+        this.focusClickedEntry(event.element);
         this.contentNode = event.element;
         if (this.isProposal(event.element)) {
             this.clickElementEvent(event);
@@ -1105,6 +1108,13 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
      * closed by hand; an option that is open stays as long as it fits the selection, e.g. the
      * preview stepping through the materials. Without a selection the sidebar closes, unless it
      * describes the selected proposals.
+     *
+     * Selecting the first node moves the keyboard focus into the sidebar, so its actions are close
+     * at hand; Escape leads back to the list. Once more nodes are selected, or the selection
+     * shrinks, the focus stays in the list, so the selection can go on with the keyboard.
+     *
+     * Each change of the number of selected nodes is announced to screen readers, since the
+     * count in the selection bar is no live region (see `announceSelectionSize`).
      */
     private syncSidebarWithSelection() {
         // While a sidebar-add reload is in flight, the selection is cleared and restored
@@ -1117,6 +1127,11 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
             return;
         }
         const selected = this.selection;
+        const previousSize = this.sidebarSelectionSize;
+        this.sidebarSelectionSize = selected.length;
+        if (selected.length !== previousSize) {
+            this.announceSelectionSize(selected.length);
+        }
         if (!selected.length) {
             if (
                 !this.editorialSidebarService.nodes()?.some((node) => this.isProposal(node as Node))
@@ -1129,7 +1144,25 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
         this.editorialSidebarService.handleSelection({
             source: { selected },
         } as SelectionChange<Node>);
+        this.editorialSidebarService.moveFocusOnOpen.set(
+            selected.length === 1 && previousSize === 0,
+        );
         this.editorialSidebarService.sidebarOpened.set(true);
+    }
+
+    /** The number of selected nodes the sidebar followed last (see `syncSidebarWithSelection`). */
+    private sidebarSelectionSize = 0;
+
+    /**
+     * Announce the number of selected nodes through a polite live region, e.g. "3 selected" after
+     * extending the selection with Shift+arrow or Ctrl+A, or that the selection was cleared.
+     */
+    private announceSelectionSize(count: number) {
+        const message = this.translation.instant(
+            count ? 'COLLECTIONS.N_SELECTED' : 'COLLECTIONS.SELECTION_CLEARED',
+            { count },
+        );
+        void this.liveAnnouncer.announce(message, 'polite');
     }
 
     /**
@@ -1713,9 +1746,14 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
     /**
      * A material that is clicked in the tree is opened the same way as in the list; a clicked
      * collection shows its information. With the control key the node is added to or removed from
-     * the selection instead.
+     * the selection instead; with the shift key the shown nodes from the anchor to the clicked one
+     * are selected (added to the selection together with the control key).
      */
     onTreeClick(event: NodeClickEvent<Node>) {
+        if (event.shiftKey && this.selectTreeRange(event.element, event.ctrlKey)) {
+            return;
+        }
+        this.selectionAnchor = event.element;
         if (event.ctrlKey) {
             this.listTree?.getSelection()?.toggle(event.element);
             return;
@@ -2037,6 +2075,7 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
             this.clickItem.emit(event);
             return;
         }
+        this.focusClickedEntry(event.element);
         if (this.viewState.viewType() !== 'tree') {
             // the small tiles report the shift key instead of handling it themselves; it selects
             // the range from the anchor, and together with the control key adds it
@@ -2050,6 +2089,32 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
             this.selectionAnchor = event.element as Node;
             this.selectClickedNode(event);
         }, CollectionContentComponent.DOUBLE_CLICK_MS);
+    }
+
+    /**
+     * Moves the focus to the focus target of the clicked sub-collection or material (its
+     * `data-node-id` element), so the arrow keys, Space and Ctrl+A go on from there. A click on
+     * a part of a tile or row that is no focus target itself (e.g. the preview image or a table
+     * cell) would leave the focus on the page otherwise. Controls of the entry that took the
+     * focus themselves (e.g. its menu) keep it; the tree moves the focus itself.
+     */
+    private focusClickedEntry(node: Node | CollectionReference | ProposalNode) {
+        if (this.viewState.viewType() === 'tree' || !node?.ref?.id) {
+            return;
+        }
+        const id = CSS.escape(node.ref.id);
+        const entry = this.elementRef.nativeElement.querySelector<HTMLElement>(
+            `.collections-wrapper [data-node-id="${id}"], .references-wrapper [data-node-id="${id}"]`,
+        );
+        const focused = document.activeElement as HTMLElement | null;
+        if (
+            !entry ||
+            focused === entry ||
+            focused?.matches?.('button, a[href], input, textarea, select, [role="menuitem"]')
+        ) {
+            return;
+        }
+        entry.focus({ preventScroll: true });
     }
 
     /** how long a click on a sub-collection waits for a second one */
@@ -2142,6 +2207,229 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
             this.listReferences?.getSelection()?.select(...(inReferences as CollectionReference[]));
         }
         return true;
+    }
+
+    /**
+     * Arrow keys on the focused sub-collection or material, in addition to the tab stops: on tiles
+     * and cards left and right move the focus to the previous or next one and up and down to the
+     * row above or below (see `entryInNextRow`), in a table up and down move to the previous or
+     * next row; Home and End move to the first or last one. The order is the one of `selectRange`
+     * (sub-collections first, then materials). The selection only
+     * changes with the shift key, which selects the range from the anchor to the newly focused
+     * node; without an anchor among the shown nodes, the node the focus leaves becomes the anchor.
+     * Keys on other elements of an entry (e.g. its menu or rating) are left alone. The tree moves
+     * the focus itself, there only the range is selected (see `onTreeKeydown`). Ctrl+A selects
+     * all shown nodes (see `selectAllOnShortcut`).
+     */
+    onEntriesKeydown(event: KeyboardEvent) {
+        if (this.selectAllOnShortcut(event)) {
+            return;
+        }
+        const keys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'];
+        const sideways = event.key === 'ArrowLeft' || event.key === 'ArrowRight';
+        if (
+            !keys.includes(event.key) ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.altKey ||
+            this.interactionType !== InteractionType.DefaultActionLink
+        ) {
+            return;
+        }
+        if (this.viewState.viewType() === 'tree') {
+            // Left and right expand or collapse the tree nodes.
+            if (!sideways) {
+                this.onTreeKeydown(event);
+            }
+            return;
+        }
+        const entries = Array.from(
+            this.elementRef.nativeElement.querySelectorAll<HTMLElement>(
+                '.collections-wrapper [data-node-id], .references-wrapper [data-node-id]',
+            ),
+        );
+        const focused = event.target as HTMLElement;
+        const index = entries.indexOf(focused);
+        // The rows of a table run top to bottom only, left and right stay with the table.
+        if (index < 0 || (sideways && focused.matches('mat-cell, .mat-mdc-cell'))) {
+            return;
+        }
+        event.preventDefault();
+        const forward = event.key === 'ArrowDown' || event.key === 'ArrowRight';
+        const inRows = !sideways && !focused.matches('mat-cell, .mat-mdc-cell');
+        const next =
+            event.key === 'Home'
+                ? 0
+                : event.key === 'End'
+                ? entries.length - 1
+                : inRows
+                ? this.entryInNextRow(entries, index, forward)
+                : Math.max(0, Math.min(entries.length - 1, index + (forward ? 1 : -1)));
+        entries[next].focus();
+        if (!event.shiftKey) {
+            return;
+        }
+        const target = this.findShownNode(entries[next].dataset.nodeId);
+        if (!target || this.selectRange(target, false)) {
+            return;
+        }
+        this.selectionAnchor = this.findShownNode(entries[index].dataset.nodeId);
+        this.selectRange(target, false);
+    }
+
+    /**
+     * The entry of the next row below (or above) the given one that is closest to it
+     * horizontally, so up and down move through the tiles and cards like through a grid, also
+     * from the sub-collections into the materials and back. A row is formed by the entries that
+     * start at about the same height. Without a row in that direction the entry itself is
+     * returned.
+     *
+     * @returns the index of the entry in `entries`
+     */
+    private entryInNextRow(entries: HTMLElement[], index: number, down: boolean): number {
+        const current = entries[index].getBoundingClientRect();
+        const center = current.left + current.width / 2;
+        const candidates = entries
+            .map((entry, i) => ({ rect: entry.getBoundingClientRect(), i }))
+            .filter(
+                ({ rect }) =>
+                    rect.width > 0 &&
+                    (down ? rect.top >= current.bottom : rect.bottom <= current.top),
+            );
+        if (!candidates.length) {
+            return index;
+        }
+        const tops = candidates.map(({ rect }) => rect.top);
+        const rowTop = down ? Math.min(...tops) : Math.max(...tops);
+        const distance = ({ rect }: { rect: DOMRect }) =>
+            Math.abs(rect.left + rect.width / 2 - center);
+        return candidates
+            .filter(({ rect }) => Math.abs(rect.top - rowTop) < current.height / 2)
+            .reduce((closest, candidate) =>
+                distance(candidate) < distance(closest) ? candidate : closest,
+            ).i;
+    }
+
+    /**
+     * Ctrl+A (Cmd+A on macOS) while the focus is inside the sub-collections, the materials or the
+     * tree selects every node shown there: in the tiles and the list the loaded sub-collections
+     * and materials, in the tree the rows of the expanded branches. Text fields keep the shortcut
+     * for their text, and the proposals as well as everything outside the lists are left alone.
+     * Once all of them are selected, the shortcut empties the selection again.
+     *
+     * @returns whether the shortcut was handled
+     */
+    private selectAllOnShortcut(event: KeyboardEvent): boolean {
+        const target = event.target as HTMLElement;
+        if (
+            event.key.toLowerCase() !== 'a' ||
+            !(event.ctrlKey || event.metaKey) ||
+            event.shiftKey ||
+            event.altKey ||
+            this.interactionType !== InteractionType.DefaultActionLink ||
+            target.isContentEditable ||
+            target.matches?.('input, textarea, select') ||
+            !target.closest?.(
+                '.collections-wrapper, .references-wrapper, [data-test="collection-content-tree"]',
+            )
+        ) {
+            return false;
+        }
+        event.preventDefault();
+        const tree = this.viewState.viewType() === 'tree';
+        const collections = tree ? [] : this.dataSourceCollections.getData() ?? [];
+        const references = tree ? [] : this.dataSourceReferences.getData() ?? [];
+        const shown: Node[] = tree ? this.shownTreeNodes() : [...collections, ...references];
+        const selected = new Set(this.collectSelection().map((node) => node.ref.id));
+        if (shown.every((node) => selected.has(node.ref.id))) {
+            this.clearSelection();
+            return true;
+        }
+        if (tree) {
+            this.listTree?.getSelection()?.select(...shown);
+        }
+        if (collections.length) {
+            this.listCollections?.getSelection()?.select(...collections);
+        }
+        if (references.length) {
+            this.listReferences?.getSelection()?.select(...references);
+        }
+        return true;
+    }
+
+    /**
+     * Shift with an arrow key, Home or End in the tree. The tree moves the focus itself before the
+     * key reaches the page, so the range reaches from the anchor to the node focused now; without
+     * an anchor among the shown nodes, the node the focus left becomes the anchor.
+     */
+    private onTreeKeydown(event: KeyboardEvent) {
+        const origin = event.target as HTMLElement;
+        const focused = document.activeElement as HTMLElement;
+        if (!event.shiftKey || !origin.matches?.('mat-tree-node') || focused === origin) {
+            return;
+        }
+        const nodes = this.shownTreeNodes();
+        const target = nodes.find((node) => node.ref.id === focused.dataset.nodeId);
+        if (!target || this.selectTreeRange(target, false)) {
+            return;
+        }
+        this.selectionAnchor = nodes.find((node) => node.ref.id === origin.dataset.nodeId) ?? null;
+        this.selectTreeRange(target, false);
+    }
+
+    /**
+     * The nodes the tree shows and lets select, top down: the rows of expanded branches without
+     * the open collection itself (level 0) and without the rows that load further children.
+     */
+    private shownTreeNodes(): Node[] {
+        const rendered = new Map(
+            (this.listTree?.treeNodeService.getCurrentData() ?? []).map((flatNode) => [
+                flatNode.item.ref.id,
+                flatNode.item as Node,
+            ]),
+        );
+        return Array.from(
+            this.elementRef.nativeElement.querySelectorAll<HTMLElement>(
+                'mat-tree-node[data-node-id]:not([aria-level="1"])',
+            ),
+        )
+            .map((row) => rendered.get(row.dataset.nodeId))
+            .filter((node) => !!node);
+    }
+
+    /**
+     * Selects the shown tree nodes from the anchor to the given one, across the levels of the
+     * expanded branches. The range replaces the selection, unless it is added to it.
+     *
+     * @returns whether the range was selected; without an anchor among the shown nodes it is not
+     */
+    private selectTreeRange(target: Node, add: boolean): boolean {
+        const nodes = this.shownTreeNodes();
+        const indexOf = (node: Node) => nodes.findIndex((entry) => entry.ref.id === node.ref.id);
+        const anchorIndex = this.selectionAnchor ? indexOf(this.selectionAnchor) : -1;
+        const targetIndex = indexOf(target);
+        const selection = this.listTree?.getSelection();
+        if (anchorIndex < 0 || targetIndex < 0 || !selection) {
+            return false;
+        }
+        if (!add) {
+            selection.clear();
+        }
+        selection.select(
+            ...nodes.slice(
+                Math.min(anchorIndex, targetIndex),
+                Math.max(anchorIndex, targetIndex) + 1,
+            ),
+        );
+        return true;
+    }
+
+    /** The shown sub-collection or material with the given id. */
+    private findShownNode(id: string): Node | undefined {
+        return [
+            ...(this.dataSourceCollections.getData() ?? []),
+            ...(this.dataSourceReferences.getData() ?? []),
+        ].find((node) => node.ref.id === id);
     }
 
     /** Empties the selection of every list that is currently rendered. */

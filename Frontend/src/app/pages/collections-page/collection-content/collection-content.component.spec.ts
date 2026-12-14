@@ -116,6 +116,7 @@ describe('CollectionContentComponent proposals', () => {
             listTree: undefined,
             proposals: { listProposals: list<ProposalNode>() },
             viewState: { viewType: () => 'grid' },
+            elementRef: { nativeElement: document.createElement('div') },
             nodeHelper: {
                 isNodeCollection: (node: Node) =>
                     !!node.aspects?.includes(RestConstants.CCM_ASPECT_COLLECTION),
@@ -230,6 +231,7 @@ describe('CollectionContentComponent range selection of sub-collections and mate
             dataSourceCollections: { getData: () => shown },
             dataSourceReferences: { getData: () => materials },
             viewState: { viewType: () => 'grid' },
+            elementRef: { nativeElement: document.createElement('div') },
             nodeHelper: {
                 isNodeCollection: (node: Node) =>
                     !!node.aspects?.includes(RestConstants.CCM_ASPECT_COLLECTION),
@@ -344,10 +346,16 @@ describe('CollectionContentComponent sidebar following the selection', () => {
             interactionType: 0,
             addInProgress: false,
             selection,
+            sidebarSelectionSize: 0,
+            translation: {
+                instant: (key: string, params: { count: number }) => `${key}:${params.count}`,
+            },
+            liveAnnouncer: { announce: jasmine.createSpy('announce') },
             editorialSidebarService: {
                 scope: signal(null),
                 nodes: signal<Node[]>(shownInSidebar),
                 sidebarOpened: signal(false),
+                moveFocusOnOpen: signal(true),
                 handleSelection: jasmine.createSpy('handleSelection'),
                 close: jasmine.createSpy('close'),
             },
@@ -359,8 +367,39 @@ describe('CollectionContentComponent sidebar following the selection', () => {
         const host = createHost([collection('a'), material('b')]);
         host.syncSidebarWithSelection();
         expect(host.editorialSidebarService.sidebarOpened()).toBeTrue();
+        expect(host.editorialSidebarService.moveFocusOnOpen()).toBeFalse();
         const [change] = host.editorialSidebarService.handleSelection.calls.mostRecent().args;
         expect(change.source.selected.map((node: Node) => node.ref.id)).toEqual(['a', 'b']);
+    });
+
+    it('moves the focus into the sidebar for the first selected node only', () => {
+        const host = createHost([collection('a')]);
+        host.syncSidebarWithSelection();
+        expect(host.editorialSidebarService.moveFocusOnOpen()).toBeTrue();
+        host.selection = [collection('a'), material('b')];
+        host.syncSidebarWithSelection();
+        expect(host.editorialSidebarService.moveFocusOnOpen()).toBeFalse();
+        host.selection = [material('b')];
+        host.syncSidebarWithSelection();
+        expect(host.editorialSidebarService.moveFocusOnOpen()).toBeFalse();
+    });
+
+    it('announces each change of the number of selected nodes', () => {
+        const host = createHost([collection('a')]);
+        const announced = () =>
+            host.liveAnnouncer.announce.calls.allArgs().map(([message]: string[]) => message);
+        host.syncSidebarWithSelection();
+        host.selection = [collection('a'), material('b')];
+        host.syncSidebarWithSelection();
+        host.selection = [collection('a'), material('c')];
+        host.syncSidebarWithSelection();
+        host.selection = [];
+        host.syncSidebarWithSelection();
+        expect(announced()).toEqual([
+            'COLLECTIONS.N_SELECTED:1',
+            'COLLECTIONS.N_SELECTED:2',
+            'COLLECTIONS.SELECTION_CLEARED:0',
+        ]);
     });
 
     it('closes the sidebar once nothing is selected', () => {
@@ -418,7 +457,11 @@ describe('CollectionContentComponent selection across views', () => {
             dataSourceReferences: { getData: () => materials },
             dataSourceTree: { getData: () => treeNodes },
             viewState: { viewType: () => viewType },
+            elementRef: { nativeElement: document.createElement('div') },
             updateSelection: jasmine.createSpy('updateSelection'),
+            sidebarSelectionSize: 0,
+            translation: { instant: (key: string) => key },
+            liveAnnouncer: { announce: jasmine.createSpy('announce') },
             editorialSidebarService: {
                 scope: signal(null),
                 nodes: signal<Node[]>(null),
@@ -465,5 +508,137 @@ describe('CollectionContentComponent selection across views', () => {
         expect(host.editorialSidebarService.handleSelection).not.toHaveBeenCalled();
         expect(host.editorialSidebarService.sidebarOpened()).toBeFalse();
         expect(host.restoringSelection).toBeFalse();
+    });
+});
+
+describe('CollectionContentComponent focus after a click', () => {
+    let root: HTMLElement;
+
+    function createHost(viewType = 'grid') {
+        root = document.createElement('div');
+        root.innerHTML = `
+            <div class="references-wrapper">
+                <div class="card">
+                    <img class="preview" />
+                    <button class="title" data-node-id="b">b</button>
+                    <button class="menu">⋮</button>
+                </div>
+            </div>`;
+        document.body.appendChild(root);
+        const host = Object.create(CollectionContentComponent.prototype);
+        Object.assign(host, {
+            elementRef: { nativeElement: root },
+            viewState: { viewType: () => viewType },
+        });
+        return host;
+    }
+
+    afterEach(() => root.remove());
+
+    it('focuses the clicked entry when the click left the focus on the page', () => {
+        const host = createHost();
+        (document.activeElement as HTMLElement)?.blur();
+        host.focusClickedEntry(material('b'));
+        expect(document.activeElement).toBe(root.querySelector('[data-node-id="b"]'));
+    });
+
+    it('leaves the focus on a control of the entry that took it', () => {
+        const host = createHost();
+        const menu = root.querySelector<HTMLElement>('.menu');
+        menu.focus();
+        host.focusClickedEntry(material('b'));
+        expect(document.activeElement).toBe(menu);
+    });
+
+    it('leaves the focus to the tree in the tree view', () => {
+        const host = createHost('tree');
+        (document.activeElement as HTMLElement)?.blur();
+        host.focusClickedEntry(material('b'));
+        expect(document.activeElement).toBe(document.body);
+    });
+});
+
+describe('CollectionContentComponent arrow keys', () => {
+    let root: HTMLElement;
+
+    /** Three entries in a row, or with `grid` six entries in two rows of three. */
+    function createHost(entry: 'button' | 'mat-cell' = 'button', viewType = 'grid', grid = false) {
+        root = document.createElement('div');
+        const entries = (grid ? ['a', 'b', 'c', 'd', 'e', 'f'] : ['a', 'b', 'c'])
+            .map((id) => `<${entry} tabindex="0" data-node-id="${id}">${id}</${entry}>`)
+            .join('');
+        const layout = grid
+            ? 'display: grid; grid-template-columns: repeat(3, 60px); gap: 10px'
+            : entry === 'mat-cell'
+            ? 'display: flex; flex-direction: column'
+            : '';
+        root.innerHTML = `<div class="references-wrapper" style="${layout}">${entries}</div>`;
+        document.body.appendChild(root);
+        const host = Object.create(CollectionContentComponent.prototype);
+        Object.assign(host, {
+            interactionType: 0,
+            elementRef: { nativeElement: root },
+            viewState: { viewType: () => viewType },
+        });
+        host.onTreeKeydown = jasmine.createSpy('onTreeKeydown');
+        return host;
+    }
+
+    function press(host: any, key: string, id = 'b') {
+        const target = root.querySelector<HTMLElement>(`[data-node-id="${id}"]`);
+        target.focus();
+        const event = new KeyboardEvent('keydown', { key, cancelable: true });
+        Object.defineProperty(event, 'target', { value: target });
+        host.onEntriesKeydown(event);
+        return event;
+    }
+
+    const focusedId = () => (document.activeElement as HTMLElement).dataset.nodeId;
+
+    afterEach(() => root.remove());
+
+    it('moves the focus to the previous or next tile with left and right', () => {
+        const host = createHost();
+        press(host, 'ArrowRight');
+        expect(focusedId()).toBe('c');
+        press(host, 'ArrowLeft');
+        expect(focusedId()).toBe('a');
+        press(host, 'ArrowLeft', 'a');
+        expect(focusedId()).toBe('a');
+    });
+
+    it('moves the focus to the tile above or below with up and down', () => {
+        const host = createHost('button', 'grid', true);
+        press(host, 'ArrowDown', 'b');
+        expect(focusedId()).toBe('e');
+        press(host, 'ArrowDown', 'e');
+        expect(focusedId()).toBe('e');
+        press(host, 'ArrowUp', 'f');
+        expect(focusedId()).toBe('c');
+        press(host, 'ArrowUp', 'c');
+        expect(focusedId()).toBe('c');
+    });
+
+    it('moves the focus to the previous or next table row with up and down', () => {
+        const host = createHost('mat-cell');
+        press(host, 'ArrowDown');
+        expect(focusedId()).toBe('c');
+        press(host, 'ArrowUp', 'c');
+        expect(focusedId()).toBe('b');
+    });
+
+    it('leaves left and right to the rows of a table', () => {
+        const host = createHost('mat-cell');
+        const event = press(host, 'ArrowRight');
+        expect(event.defaultPrevented).toBeFalse();
+        expect(focusedId()).toBe('b');
+    });
+
+    it('leaves left and right to the tree, which expands and collapses its nodes', () => {
+        const host = createHost('button', 'tree');
+        press(host, 'ArrowRight');
+        expect(host.onTreeKeydown).not.toHaveBeenCalled();
+        press(host, 'ArrowDown');
+        expect(host.onTreeKeydown).toHaveBeenCalled();
     });
 });

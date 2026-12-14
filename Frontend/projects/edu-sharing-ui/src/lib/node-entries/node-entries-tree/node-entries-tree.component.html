@@ -46,6 +46,7 @@
       [canDropNodes]="canDrop"
       (nodeDropped)="drop($event)"
       (activation)="updateSelectedNodes(node)"
+      (keydown)="onNodeKeydown($event, node)"
       [attr.aria-selected]="node.level > 0 ? entriesService.selection.isSelected(node.item) : null"
     >
       @if (entriesService?.columns?.[0]) {
@@ -98,7 +99,7 @@
       [class.selected]="entriesService.selection.isSelected(node.item)"
       [class.selected-when-dragging]="isDragging && entriesService.selection.isSelected(node.item)"
       *matTreeNodeDef="let node; when: hasChild"
-      [cdkTreeNodeTypeaheadLabel]="node.item"
+      [cdkTreeNodeTypeaheadLabel]="node.item | nodeTitle"
       matRipple
       [matRippleDisabled]="
         node.level === 0 ||
@@ -118,6 +119,7 @@
       [canDropNodes]="canDrop"
       (nodeDropped)="drop($event)"
       (activation)="updateSelectedNodes(node)"
+      (keydown)="onNodeKeydown($event, node)"
       [attr.aria-selected]="node.level > 0 ? entriesService.selection.isSelected(node.item) : null"
     >
       @if (entriesService?.columns?.[0]) {
@@ -234,7 +236,8 @@
           entriesService.clickItem.emit({
             element: flatNode.item,
             source: ClickSource.Metadata,
-            ctrlKey: $event.ctrlKey || $event.metaKey
+            ctrlKey: $event.ctrlKey || $event.metaKey,
+            shiftKey: $event.shiftKey
           })
         : updateSelectedNodes(flatNode, $event)
     "

@@ -39,6 +39,28 @@ $collectionIconSize: 25px;
     }
 }
 
+// Title button of tiles in InteractionType.Emitter: looks like the plain title, the focus ring
+// goes around the whole tile (on the page background) instead of around the title only.
+.grid-card {
+    .card-meta-row > .card-small-title-action {
+        display: block;
+        width: 100%;
+        text-align: inherit;
+        color: inherit;
+        border: unset;
+        padding: unset;
+        background-color: unset;
+        font: inherit;
+        cursor: pointer;
+        &:focus-visible {
+            @include removeDefaultFocus();
+        }
+    }
+    &:has(.card-meta-row > .card-small-title-action:focus-visible) {
+        @include setGlobalKeyboardFocus();
+    }
+}
+
 // Hint that the card can be moved while the entries are arranged by hand.
 .card-small-drag-handle {
     position: absolute;
