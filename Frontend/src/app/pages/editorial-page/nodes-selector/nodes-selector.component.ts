@@ -1468,6 +1468,10 @@ export class NodesSelectorComponent implements OnInit {
                     copyResponse?.entries?.filter(
                         (entry) => entry?.errorCode === 'NO_PUBLISH_PERMISSION',
                     )?.length ?? 0;
+                const withoutCopiedPermissions: number =
+                    copyResponse?.entries?.filter(
+                        (entry) => entry?.errorCode === 'NO_RIGHTS_ON_PERMISSIONS',
+                    )?.length ?? 0;
                 const successCount =
                     (copyResponse?.entries?.length ?? 0) - refsWithoutPublishPermission;
                 if (refsWithoutPublishPermission > 0) {
@@ -1475,6 +1479,12 @@ export class NodesSelectorComponent implements OnInit {
                         MessageType.info,
                         'COLLECTIONS.TOAST.COPIED_NO_PUBLISH_PERMISSION',
                         { count: refsWithoutPublishPermission },
+                    );
+                } else if (withoutCopiedPermissions > 0) {
+                    this.bridge.showTemporaryMessage(
+                        MessageType.info,
+                        'COLLECTIONS.TOAST.COPIED_NO_PERMISSIONS_COPIED',
+                        { count: withoutCopiedPermissions },
                     );
                 } else {
                     this.bridge.showTemporaryMessage(MessageType.info, 'COLLECTIONS.TOAST.COPIED');

@@ -95,6 +95,7 @@
       "CREATED": "La collection a été créée",
       "COPIED": "La collection a été copiée",
       "COPIED_NO_PUBLISH_PERMISSION": "Collection copiée ({{count}} ignoré(s) (autorisation manquante)",
+      "COPIED_NO_PERMISSIONS_COPIED": "La collection a été copiée, les autorisations de partage de {{count}} élément(s) n'ont pas pu être reprises (autorisation manquante)",
       "INVALID_NAME": "Le nom donné n'est pas valide. N'utilisez pas de caractères spéciaux",
       "ERROR_IMAGE_APPLY": "Malheureusement, l'image sélectionnée n'a pas pu être lue. Veuillez essayer un autre élément.",
       "SORT_SAVED_TYPE": "Le tri sélectionné par \"{{type}}\" s'appliquera à l'avenir à tous les utilisateurs de la collection.",
