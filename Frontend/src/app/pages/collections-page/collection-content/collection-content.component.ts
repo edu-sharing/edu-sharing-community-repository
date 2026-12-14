@@ -2360,15 +2360,28 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
     /**
      * Shift with an arrow key, Home or End in the tree. The tree moves the focus itself before the
      * key reaches the page, so the range reaches from the anchor to the node focused now; without
-     * an anchor among the shown nodes, the node the focus left becomes the anchor.
+     * an anchor among the shown nodes, the node the focus left becomes the anchor. The open
+     * collection itself (the top row) cannot be selected: Shift+Home or Shift+up onto it ends the
+     * range at the first row below it, which takes the focus.
      */
     private onTreeKeydown(event: KeyboardEvent) {
         const origin = event.target as HTMLElement;
-        const focused = document.activeElement as HTMLElement;
+        let focused = document.activeElement as HTMLElement;
         if (!event.shiftKey || !origin.matches?.('mat-tree-node') || focused === origin) {
             return;
         }
         const nodes = this.shownTreeNodes();
+        if (focused.getAttribute('aria-level') === '1' && nodes.length) {
+            const first = this.elementRef.nativeElement.querySelector<HTMLElement>(
+                `mat-tree-node[data-node-id="${CSS.escape(nodes[0].ref.id)}"]`,
+            );
+            if (!first || first === origin) {
+                origin.focus();
+                return;
+            }
+            first.focus();
+            focused = first;
+        }
         const target = nodes.find((node) => node.ref.id === focused.dataset.nodeId);
         if (!target || this.selectTreeRange(target, false)) {
             return;

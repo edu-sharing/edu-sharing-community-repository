@@ -642,3 +642,56 @@ describe('CollectionContentComponent arrow keys', () => {
         expect(host.onTreeKeydown).toHaveBeenCalled();
     });
 });
+
+describe('CollectionContentComponent shift keys in the tree', () => {
+    let root: HTMLElement;
+
+    /** The open collection as top row, then the rows a, b and c below it. */
+    function createHost() {
+        root = document.createElement('div');
+        root.innerHTML = [
+            '<mat-tree-node tabindex="0" aria-level="1" data-node-id="root">root</mat-tree-node>',
+            ...['a', 'b', 'c'].map(
+                (id) =>
+                    `<mat-tree-node tabindex="0" aria-level="2" data-node-id="${id}">${id}</mat-tree-node>`,
+            ),
+        ].join('');
+        document.body.appendChild(root);
+        const selection = new SelectionModel<Node>(true);
+        const host = Object.create(CollectionContentComponent.prototype);
+        Object.assign(host, {
+            elementRef: { nativeElement: root },
+            listTree: { getSelection: () => selection },
+            selectionAnchor: null,
+        });
+        host.shownTreeNodes = () => [material('a'), material('b'), material('c')];
+        return { host, selection };
+    }
+
+    /** A shift key on the row `from`, after the tree moved the focus to the row `to`. */
+    function press(host: any, key: string, from: string, to: string) {
+        const row = (id: string) => root.querySelector<HTMLElement>(`[data-node-id="${id}"]`);
+        row(to).focus();
+        const event = new KeyboardEvent('keydown', { key, shiftKey: true });
+        Object.defineProperty(event, 'target', { value: row(from) });
+        host.onTreeKeydown(event);
+    }
+
+    const focusedId = () => (document.activeElement as HTMLElement).dataset.nodeId;
+
+    afterEach(() => root.remove());
+
+    it('ends a range reaching up to the open collection at the first row below it', () => {
+        const { host, selection } = createHost();
+        press(host, 'Home', 'c', 'root');
+        expect(focusedId()).toBe('a');
+        expect(selection.selected.map((node) => node.ref.id).sort()).toEqual(['a', 'b', 'c']);
+    });
+
+    it('keeps the focus on the first row when shift and up lead onto the open collection', () => {
+        const { host, selection } = createHost();
+        press(host, 'ArrowUp', 'a', 'root');
+        expect(focusedId()).toBe('a');
+        expect(selection.selected).toEqual([]);
+    });
+});
