@@ -1114,7 +1114,7 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
      * shrinks, the focus stays in the list, so the selection can go on with the keyboard.
      *
      * Each change of the number of selected nodes is announced to screen readers, since the
-     * selection itself shows no count (see `announceSelectionSize`).
+     * count in the selection bar is no live region (see `announceSelectionSize`).
      */
     private syncSidebarWithSelection() {
         // While a sidebar-add reload is in flight, the selection is cleared and restored
@@ -2210,10 +2210,11 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
     }
 
     /**
-     * Arrow keys on the focused sub-collection or material, in addition to the tab stops: up and
-     * down move the focus to the previous or next one, on tiles and cards left and right as well,
-     * Home and End to the first or last one, in
-     * the order of `selectRange` (sub-collections first, then materials). The selection only
+     * Arrow keys on the focused sub-collection or material, in addition to the tab stops: on tiles
+     * and cards left and right move the focus to the previous or next one and up and down to the
+     * row above or below (see `entryInNextRow`), in a table up and down move to the previous or
+     * next row; Home and End move to the first or last one. The order is the one of `selectRange`
+     * (sub-collections first, then materials). The selection only
      * changes with the shift key, which selects the range from the anchor to the newly focused
      * node; without an anchor among the shown nodes, the node the focus leaves becomes the anchor.
      * Keys on other elements of an entry (e.g. its menu or rating) are left alone. The tree moves
@@ -2255,11 +2256,14 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
         }
         event.preventDefault();
         const forward = event.key === 'ArrowDown' || event.key === 'ArrowRight';
+        const inRows = !sideways && !focused.matches('mat-cell, .mat-mdc-cell');
         const next =
             event.key === 'Home'
                 ? 0
                 : event.key === 'End'
                 ? entries.length - 1
+                : inRows
+                ? this.entryInNextRow(entries, index, forward)
                 : Math.max(0, Math.min(entries.length - 1, index + (forward ? 1 : -1)));
         entries[next].focus();
         if (!event.shiftKey) {
@@ -2271,6 +2275,39 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
         }
         this.selectionAnchor = this.findShownNode(entries[index].dataset.nodeId);
         this.selectRange(target, false);
+    }
+
+    /**
+     * The entry of the next row below (or above) the given one that is closest to it
+     * horizontally, so up and down move through the tiles and cards like through a grid, also
+     * from the sub-collections into the materials and back. A row is formed by the entries that
+     * start at about the same height. Without a row in that direction the entry itself is
+     * returned.
+     *
+     * @returns the index of the entry in `entries`
+     */
+    private entryInNextRow(entries: HTMLElement[], index: number, down: boolean): number {
+        const current = entries[index].getBoundingClientRect();
+        const center = current.left + current.width / 2;
+        const candidates = entries
+            .map((entry, i) => ({ rect: entry.getBoundingClientRect(), i }))
+            .filter(
+                ({ rect }) =>
+                    rect.width > 0 &&
+                    (down ? rect.top >= current.bottom : rect.bottom <= current.top),
+            );
+        if (!candidates.length) {
+            return index;
+        }
+        const tops = candidates.map(({ rect }) => rect.top);
+        const rowTop = down ? Math.min(...tops) : Math.max(...tops);
+        const distance = ({ rect }: { rect: DOMRect }) =>
+            Math.abs(rect.left + rect.width / 2 - center);
+        return candidates
+            .filter(({ rect }) => Math.abs(rect.top - rowTop) < current.height / 2)
+            .reduce((closest, candidate) =>
+                distance(candidate) < distance(closest) ? candidate : closest,
+            ).i;
     }
 
     /**

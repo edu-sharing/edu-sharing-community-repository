@@ -561,12 +561,18 @@ describe('CollectionContentComponent focus after a click', () => {
 describe('CollectionContentComponent arrow keys', () => {
     let root: HTMLElement;
 
-    function createHost(entry: 'button' | 'mat-cell' = 'button', viewType = 'grid') {
+    /** Three entries in a row, or with `grid` six entries in two rows of three. */
+    function createHost(entry: 'button' | 'mat-cell' = 'button', viewType = 'grid', grid = false) {
         root = document.createElement('div');
-        const entries = ['a', 'b', 'c']
+        const entries = (grid ? ['a', 'b', 'c', 'd', 'e', 'f'] : ['a', 'b', 'c'])
             .map((id) => `<${entry} tabindex="0" data-node-id="${id}">${id}</${entry}>`)
             .join('');
-        root.innerHTML = `<div class="references-wrapper">${entries}</div>`;
+        const layout = grid
+            ? 'display: grid; grid-template-columns: repeat(3, 60px); gap: 10px'
+            : entry === 'mat-cell'
+            ? 'display: flex; flex-direction: column'
+            : '';
+        root.innerHTML = `<div class="references-wrapper" style="${layout}">${entries}</div>`;
         document.body.appendChild(root);
         const host = Object.create(CollectionContentComponent.prototype);
         Object.assign(host, {
@@ -599,6 +605,26 @@ describe('CollectionContentComponent arrow keys', () => {
         expect(focusedId()).toBe('a');
         press(host, 'ArrowLeft', 'a');
         expect(focusedId()).toBe('a');
+    });
+
+    it('moves the focus to the tile above or below with up and down', () => {
+        const host = createHost('button', 'grid', true);
+        press(host, 'ArrowDown', 'b');
+        expect(focusedId()).toBe('e');
+        press(host, 'ArrowDown', 'e');
+        expect(focusedId()).toBe('e');
+        press(host, 'ArrowUp', 'f');
+        expect(focusedId()).toBe('c');
+        press(host, 'ArrowUp', 'c');
+        expect(focusedId()).toBe('c');
+    });
+
+    it('moves the focus to the previous or next table row with up and down', () => {
+        const host = createHost('mat-cell');
+        press(host, 'ArrowDown');
+        expect(focusedId()).toBe('c');
+        press(host, 'ArrowUp', 'c');
+        expect(focusedId()).toBe('b');
     });
 
     it('leaves left and right to the rows of a table', () => {
