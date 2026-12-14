@@ -344,6 +344,7 @@ describe('CollectionContentComponent sidebar following the selection', () => {
             interactionType: 0,
             addInProgress: false,
             selection,
+            sidebarSelectionSize: 0,
             editorialSidebarService: {
                 scope: signal(null),
                 nodes: signal<Node[]>(shownInSidebar),
@@ -363,6 +364,18 @@ describe('CollectionContentComponent sidebar following the selection', () => {
         expect(host.editorialSidebarService.moveFocusOnOpen()).toBeFalse();
         const [change] = host.editorialSidebarService.handleSelection.calls.mostRecent().args;
         expect(change.source.selected.map((node: Node) => node.ref.id)).toEqual(['a', 'b']);
+    });
+
+    it('moves the focus into the sidebar for the first selected node only', () => {
+        const host = createHost([collection('a')]);
+        host.syncSidebarWithSelection();
+        expect(host.editorialSidebarService.moveFocusOnOpen()).toBeTrue();
+        host.selection = [collection('a'), material('b')];
+        host.syncSidebarWithSelection();
+        expect(host.editorialSidebarService.moveFocusOnOpen()).toBeFalse();
+        host.selection = [material('b')];
+        host.syncSidebarWithSelection();
+        expect(host.editorialSidebarService.moveFocusOnOpen()).toBeFalse();
     });
 
     it('closes the sidebar once nothing is selected', () => {

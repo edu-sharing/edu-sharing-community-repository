@@ -1105,6 +1105,10 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
      * closed by hand; an option that is open stays as long as it fits the selection, e.g. the
      * preview stepping through the materials. Without a selection the sidebar closes, unless it
      * describes the selected proposals.
+     *
+     * Selecting the first node moves the keyboard focus into the sidebar, so its actions are close
+     * at hand; Escape leads back to the list. Once more nodes are selected, or the selection
+     * shrinks, the focus stays in the list, so the selection can go on with the keyboard.
      */
     private syncSidebarWithSelection() {
         // While a sidebar-add reload is in flight, the selection is cleared and restored
@@ -1117,6 +1121,8 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
             return;
         }
         const selected = this.selection;
+        const previousSize = this.sidebarSelectionSize;
+        this.sidebarSelectionSize = selected.length;
         if (!selected.length) {
             if (
                 !this.editorialSidebarService.nodes()?.some((node) => this.isProposal(node as Node))
@@ -1129,10 +1135,14 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
         this.editorialSidebarService.handleSelection({
             source: { selected },
         } as SelectionChange<Node>);
-        // the focus stays in the list, so the selection can go on with the keyboard
-        this.editorialSidebarService.moveFocusOnOpen.set(false);
+        this.editorialSidebarService.moveFocusOnOpen.set(
+            selected.length === 1 && previousSize === 0,
+        );
         this.editorialSidebarService.sidebarOpened.set(true);
     }
+
+    /** The number of selected nodes the sidebar followed last (see `syncSidebarWithSelection`). */
+    private sidebarSelectionSize = 0;
 
     /**
      * Remove a single node from the selection (triggered by unchecking it in the selection overlay).
