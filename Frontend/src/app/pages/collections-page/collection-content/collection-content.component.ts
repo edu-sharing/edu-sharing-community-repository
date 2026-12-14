@@ -26,6 +26,7 @@ import {
     BreadcrumbsService,
 } from '../../../shared/components/breadcrumbs/breadcrumbs.service';
 import { ActivatedRoute, Router } from '@angular/router';
+import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { TranslateService } from '@ngx-translate/core';
 import {
     AuthenticationService,
@@ -161,6 +162,7 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
     private router = inject(Router);
     private toast = inject(Toast);
     private translation = inject(TranslateService);
+    private liveAnnouncer = inject(LiveAnnouncer);
     private uiService = inject(UIService);
     private globalCollectionsPageService = inject(GlobalCollectionsPageService);
     private temporaryStorageService = inject(TemporaryStorageService);
@@ -1110,6 +1112,9 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
      * Selecting the first node moves the keyboard focus into the sidebar, so its actions are close
      * at hand; Escape leads back to the list. Once more nodes are selected, or the selection
      * shrinks, the focus stays in the list, so the selection can go on with the keyboard.
+     *
+     * Each change of the number of selected nodes is announced to screen readers, since the
+     * selection itself shows no count (see `announceSelectionSize`).
      */
     private syncSidebarWithSelection() {
         // While a sidebar-add reload is in flight, the selection is cleared and restored
@@ -1124,6 +1129,9 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
         const selected = this.selection;
         const previousSize = this.sidebarSelectionSize;
         this.sidebarSelectionSize = selected.length;
+        if (selected.length !== previousSize) {
+            this.announceSelectionSize(selected.length);
+        }
         if (!selected.length) {
             if (
                 !this.editorialSidebarService.nodes()?.some((node) => this.isProposal(node as Node))
@@ -1144,6 +1152,18 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
 
     /** The number of selected nodes the sidebar followed last (see `syncSidebarWithSelection`). */
     private sidebarSelectionSize = 0;
+
+    /**
+     * Announce the number of selected nodes through a polite live region, e.g. "3 selected" after
+     * extending the selection with Shift+arrow or Ctrl+A, or that the selection was cleared.
+     */
+    private announceSelectionSize(count: number) {
+        const message = this.translation.instant(
+            count ? 'COLLECTIONS.N_SELECTED' : 'COLLECTIONS.SELECTION_CLEARED',
+            { count },
+        );
+        void this.liveAnnouncer.announce(message, 'polite');
+    }
 
     /**
      * Remove a single node from the selection (triggered by unchecking it in the selection overlay).
@@ -2191,7 +2211,8 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
 
     /**
      * Arrow keys on the focused sub-collection or material, in addition to the tab stops: up and
-     * down move the focus to the previous or next one, Home and End to the first or last one, in
+     * down move the focus to the previous or next one, on tiles and cards left and right as well,
+     * Home and End to the first or last one, in
      * the order of `selectRange` (sub-collections first, then materials). The selection only
      * changes with the shift key, which selects the range from the anchor to the newly focused
      * node; without an anchor among the shown nodes, the node the focus leaves becomes the anchor.
@@ -2203,7 +2224,8 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
         if (this.selectAllOnShortcut(event)) {
             return;
         }
-        const keys = ['ArrowUp', 'ArrowDown', 'Home', 'End'];
+        const keys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'];
+        const sideways = event.key === 'ArrowLeft' || event.key === 'ArrowRight';
         if (
             !keys.includes(event.key) ||
             event.ctrlKey ||
@@ -2214,7 +2236,10 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
             return;
         }
         if (this.viewState.viewType() === 'tree') {
-            this.onTreeKeydown(event);
+            // Left and right expand or collapse the tree nodes.
+            if (!sideways) {
+                this.onTreeKeydown(event);
+            }
             return;
         }
         const entries = Array.from(
@@ -2222,20 +2247,20 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
                 '.collections-wrapper [data-node-id], .references-wrapper [data-node-id]',
             ),
         );
-        const index = entries.indexOf(event.target as HTMLElement);
-        if (index < 0) {
+        const focused = event.target as HTMLElement;
+        const index = entries.indexOf(focused);
+        // The rows of a table run top to bottom only, left and right stay with the table.
+        if (index < 0 || (sideways && focused.matches('mat-cell, .mat-mdc-cell'))) {
             return;
         }
         event.preventDefault();
+        const forward = event.key === 'ArrowDown' || event.key === 'ArrowRight';
         const next =
             event.key === 'Home'
                 ? 0
                 : event.key === 'End'
                 ? entries.length - 1
-                : Math.max(
-                      0,
-                      Math.min(entries.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)),
-                  );
+                : Math.max(0, Math.min(entries.length - 1, index + (forward ? 1 : -1)));
         entries[next].focus();
         if (!event.shiftKey) {
             return;

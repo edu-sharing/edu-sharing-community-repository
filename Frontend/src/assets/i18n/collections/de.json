@@ -11,6 +11,8 @@
     "ORDER_UNSAVED_TITLE": "Änderungen an der Reihenfolge speichern?",
     "ORDER_UNSAVED_MESSAGE": "Die Reihenfolge wurde verändert. Sollen die Änderungen übernommen oder verworfen werden?",
     "SORT_SLIDER": "Sortieren",
+    "N_SELECTED": "{{count}} ausgewählt",
+    "SELECTION_CLEARED": "Auswahl aufgehoben",
     "CUSTOM_ORDER": "Festgelegte Reihenfolge",
     "PERMISSIONS": "Eingeladen",
     "DETAILS": "Sammlungsdetails",
