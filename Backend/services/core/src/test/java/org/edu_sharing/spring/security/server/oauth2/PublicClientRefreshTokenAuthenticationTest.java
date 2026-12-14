@@ -90,6 +90,29 @@ class PublicClientRefreshTokenAuthenticationTest {
     }
 
     @Test
+    @DisplayName("a refresh request with a client assertion is left to spring's jwt client authentication")
+    void ignoresClientAssertion() {
+        // Arrange
+        HttpServletRequest assertionAndType = refreshRequest(Map.of(
+                OAuth2ParameterNames.CLIENT_ID, CLIENT_ID,
+                OAuth2ParameterNames.CLIENT_ASSERTION, "jwt",
+                OAuth2ParameterNames.CLIENT_ASSERTION_TYPE,
+                "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"));
+        HttpServletRequest typeOnly = refreshRequest(Map.of(
+                OAuth2ParameterNames.CLIENT_ID, CLIENT_ID,
+                OAuth2ParameterNames.CLIENT_ASSERTION_TYPE,
+                "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"));
+
+        // Act
+        Authentication withAssertion = converter.convert(assertionAndType);
+        Authentication withTypeOnly = converter.convert(typeOnly);
+
+        // Assert
+        assertNull(withAssertion);
+        assertNull(withTypeOnly);
+    }
+
+    @Test
     @DisplayName("a repeated client_id is rejected rather than silently taking the first")
     void rejectsDuplicateClientId() {
         Map<String, String[]> parameters = new LinkedHashMap<>();

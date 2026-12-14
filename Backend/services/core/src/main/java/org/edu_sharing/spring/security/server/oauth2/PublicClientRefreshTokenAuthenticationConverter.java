@@ -39,9 +39,13 @@ public final class PublicClientRefreshTokenAuthenticationConverter implements Au
             return null;
         }
         // a client that sends credentials is not ours - leave it to the converters that read them, so
-        // that a wrong secret still fails as a wrong secret instead of silently becoming a public client
+        // that a wrong secret still fails as a wrong secret instead of silently becoming a public client;
+        // this includes a client assertion (private_key_jwt / client_secret_jwt), which is read by
+        // spring's JwtClientAssertionAuthenticationConverter
         if (request.getHeader(HttpHeaders.AUTHORIZATION) != null
-                || request.getParameter(OAuth2ParameterNames.CLIENT_SECRET) != null) {
+                || request.getParameter(OAuth2ParameterNames.CLIENT_SECRET) != null
+                || request.getParameter(OAuth2ParameterNames.CLIENT_ASSERTION) != null
+                || request.getParameter(OAuth2ParameterNames.CLIENT_ASSERTION_TYPE) != null) {
             return null;
         }
 
