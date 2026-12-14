@@ -905,6 +905,7 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
     }
 
     async onContentClick(event: NodeClickEvent<CollectionReference | ProposalNode>): Promise<void> {
+        this.focusClickedEntry(event.element);
         this.contentNode = event.element;
         if (this.isProposal(event.element)) {
             this.clickElementEvent(event);
@@ -2054,6 +2055,7 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
             this.clickItem.emit(event);
             return;
         }
+        this.focusClickedEntry(event.element);
         if (this.viewState.viewType() !== 'tree') {
             // the small tiles report the shift key instead of handling it themselves; it selects
             // the range from the anchor, and together with the control key adds it
@@ -2067,6 +2069,32 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
             this.selectionAnchor = event.element as Node;
             this.selectClickedNode(event);
         }, CollectionContentComponent.DOUBLE_CLICK_MS);
+    }
+
+    /**
+     * Moves the focus to the focus target of the clicked sub-collection or material (its
+     * `data-node-id` element), so the arrow keys, Space and Ctrl+A go on from there. A click on
+     * a part of a tile or row that is no focus target itself (e.g. the preview image or a table
+     * cell) would leave the focus on the page otherwise. Controls of the entry that took the
+     * focus themselves (e.g. its menu) keep it; the tree moves the focus itself.
+     */
+    private focusClickedEntry(node: Node | CollectionReference | ProposalNode) {
+        if (this.viewState.viewType() === 'tree' || !node?.ref?.id) {
+            return;
+        }
+        const id = CSS.escape(node.ref.id);
+        const entry = this.elementRef.nativeElement.querySelector<HTMLElement>(
+            `.collections-wrapper [data-node-id="${id}"], .references-wrapper [data-node-id="${id}"]`,
+        );
+        const focused = document.activeElement as HTMLElement | null;
+        if (
+            !entry ||
+            focused === entry ||
+            focused?.matches?.('button, a[href], input, textarea, select, [role="menuitem"]')
+        ) {
+            return;
+        }
+        entry.focus({ preventScroll: true });
     }
 
     /** how long a click on a sub-collection waits for a second one */

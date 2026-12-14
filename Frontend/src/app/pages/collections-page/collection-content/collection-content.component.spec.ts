@@ -116,6 +116,7 @@ describe('CollectionContentComponent proposals', () => {
             listTree: undefined,
             proposals: { listProposals: list<ProposalNode>() },
             viewState: { viewType: () => 'grid' },
+            elementRef: { nativeElement: document.createElement('div') },
             nodeHelper: {
                 isNodeCollection: (node: Node) =>
                     !!node.aspects?.includes(RestConstants.CCM_ASPECT_COLLECTION),
@@ -230,6 +231,7 @@ describe('CollectionContentComponent range selection of sub-collections and mate
             dataSourceCollections: { getData: () => shown },
             dataSourceReferences: { getData: () => materials },
             viewState: { viewType: () => 'grid' },
+            elementRef: { nativeElement: document.createElement('div') },
             nodeHelper: {
                 isNodeCollection: (node: Node) =>
                     !!node.aspects?.includes(RestConstants.CCM_ASPECT_COLLECTION),
@@ -433,6 +435,7 @@ describe('CollectionContentComponent selection across views', () => {
             dataSourceReferences: { getData: () => materials },
             dataSourceTree: { getData: () => treeNodes },
             viewState: { viewType: () => viewType },
+            elementRef: { nativeElement: document.createElement('div') },
             updateSelection: jasmine.createSpy('updateSelection'),
             editorialSidebarService: {
                 scope: signal(null),
@@ -480,5 +483,52 @@ describe('CollectionContentComponent selection across views', () => {
         expect(host.editorialSidebarService.handleSelection).not.toHaveBeenCalled();
         expect(host.editorialSidebarService.sidebarOpened()).toBeFalse();
         expect(host.restoringSelection).toBeFalse();
+    });
+});
+
+describe('CollectionContentComponent focus after a click', () => {
+    let root: HTMLElement;
+
+    function createHost(viewType = 'grid') {
+        root = document.createElement('div');
+        root.innerHTML = `
+            <div class="references-wrapper">
+                <div class="card">
+                    <img class="preview" />
+                    <button class="title" data-node-id="b">b</button>
+                    <button class="menu">⋮</button>
+                </div>
+            </div>`;
+        document.body.appendChild(root);
+        const host = Object.create(CollectionContentComponent.prototype);
+        Object.assign(host, {
+            elementRef: { nativeElement: root },
+            viewState: { viewType: () => viewType },
+        });
+        return host;
+    }
+
+    afterEach(() => root.remove());
+
+    it('focuses the clicked entry when the click left the focus on the page', () => {
+        const host = createHost();
+        (document.activeElement as HTMLElement)?.blur();
+        host.focusClickedEntry(material('b'));
+        expect(document.activeElement).toBe(root.querySelector('[data-node-id="b"]'));
+    });
+
+    it('leaves the focus on a control of the entry that took it', () => {
+        const host = createHost();
+        const menu = root.querySelector<HTMLElement>('.menu');
+        menu.focus();
+        host.focusClickedEntry(material('b'));
+        expect(document.activeElement).toBe(menu);
+    });
+
+    it('leaves the focus to the tree in the tree view', () => {
+        const host = createHost('tree');
+        (document.activeElement as HTMLElement)?.blur();
+        host.focusClickedEntry(material('b'));
+        expect(document.activeElement).toBe(document.body);
     });
 });
