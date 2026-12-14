@@ -141,6 +141,9 @@ public class DownloadServlet extends SpringHttpServlet {
             }
             downloadNodeInternal(nodeId, resp, mode, originalNodeId, version, nodeService, nodeRef, name);
 
+        } catch (ErrorFilter.ErrorFilterException e) {
+            // already carries its status (e.g. 403): do not wrap it into a 500
+            throw e;
         } catch (Throwable t) {
             logger.error(t);
             throw new ErrorFilter.ErrorFilterException(t);

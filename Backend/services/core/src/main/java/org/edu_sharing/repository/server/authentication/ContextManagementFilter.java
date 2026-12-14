@@ -157,6 +157,8 @@ public class ContextManagementFilter implements jakarta.servlet.Filter {
 
 			logger.debug("thread:"+Thread.currentThread().getId() +" "+((HttpServletRequest)req).getServletPath()+" cleaning up");
 
+			// set per request by handleAppSignature or by the delegated authentication: must not leak to the next request of this thread
+			accessTool.remove();
 			NodeServiceInterceptor.setEduSharingScope(null);
 			NodeCustomizationPolicies.setEduSharingContext(null);
 			QueryUtils.setUserInfo(null);

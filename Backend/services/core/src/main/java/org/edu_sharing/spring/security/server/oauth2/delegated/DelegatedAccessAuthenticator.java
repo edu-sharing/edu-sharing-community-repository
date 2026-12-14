@@ -5,9 +5,12 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.edu_sharing.repository.TrackingApplicationInfo;
 import org.edu_sharing.repository.client.tools.CCConstants;
 import org.edu_sharing.repository.server.AuthenticationToolAPI;
+import org.edu_sharing.repository.server.authentication.ContextManagementFilter;
 import org.edu_sharing.repository.server.tools.ApplicationInfo;
+import org.edu_sharing.repository.server.tools.ApplicationInfoList;
 import org.edu_sharing.spring.security.server.oauth2.OAuth2TokenService;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.util.WebUtils;
@@ -16,6 +19,7 @@ import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -48,9 +52,17 @@ public class DelegatedAccessAuthenticator {
     private final DPoPProofValidator proofValidator;
     private final Supplier<ApplicationInfo> homeRepository;
     private final Supplier<AuthenticationToolAPI> authenticationTool;
+    private final Function<String, ApplicationInfo> applicationById;
 
     public DelegatedAccessAuthenticator(OAuth2TokenService tokenService, DPoPProofValidator proofValidator,
                                         Supplier<ApplicationInfo> homeRepository, Supplier<AuthenticationToolAPI> authenticationTool) {
+        this(tokenService, proofValidator, homeRepository, authenticationTool, ApplicationInfoList::getRepositoryInfoById);
+    }
+
+    public DelegatedAccessAuthenticator(OAuth2TokenService tokenService, DPoPProofValidator proofValidator,
+                                        Supplier<ApplicationInfo> homeRepository, Supplier<AuthenticationToolAPI> authenticationTool,
+                                        Function<String, ApplicationInfo> applicationById) {
+        this.applicationById = applicationById;
         this.tokenService = tokenService;
         this.proofValidator = proofValidator;
         this.homeRepository = homeRepository;
@@ -159,11 +171,41 @@ public class DelegatedAccessAuthenticator {
             if (authTool.validateAuthentication(session) == null) {
                 return unauthorized(response, "invalid_token", "the user of the access token could not be authenticated");
             }
+            markConnectorAccess(token);
         } catch (RuntimeException e) {
             log.error("could not authenticate the user of a DPoP access token: {}", e.getMessage(), e);
             return unauthorized(response, "invalid_token", "the user of the access token could not be authenticated");
         }
         return true;
+    }
+
+    /**
+     * Makes the connector the token was issued to known as the accessing tool of this request, like a signed connector request
+     * ({@code ContextManagementFilter#handleAppSignature}) does: the connector may deliver the content of the node it is restricted to.
+     * Runs after {@code ContextManagementFilter} has reset the value for the request and is cleared by it when the request ends. Nothing is set
+     * if the client of the token is not a registered application of type CONNECTOR, or if a verified application is already set.
+     */
+    private void markConnectorAccess(OAuth2TokenService.AuthenticatedToken token) {
+        if (ContextManagementFilter.accessTool.get() != null) {
+            return;
+        }
+        String clientId = clientId(token.jwt());
+        ApplicationInfo app = clientId == null ? null : applicationById.apply(clientId);
+        if (app != null && ApplicationInfo.TYPE_CONNECTOR.equals(app.getType())) {
+            ContextManagementFilter.accessTool.set(new TrackingApplicationInfo(app, token.username()));
+        }
+    }
+
+    /** The client the token was issued to: its id is the app id of the connector. */
+    private static String clientId(Jwt jwt) {
+        String clientId = jwt.getClaimAsString("azp");
+        if (StringUtils.isBlank(clientId)) {
+            clientId = jwt.getClaimAsString("client_id");
+        }
+        if (StringUtils.isBlank(clientId) && jwt.getAudience() != null && jwt.getAudience().size() == 1) {
+            clientId = jwt.getAudience().get(0);
+        }
+        return StringUtils.isBlank(clientId) ? null : clientId;
     }
 
     private static boolean isRestricted(Jwt jwt) {

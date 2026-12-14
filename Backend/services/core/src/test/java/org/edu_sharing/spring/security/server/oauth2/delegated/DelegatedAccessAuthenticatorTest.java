@@ -7,6 +7,10 @@ import jakarta.servlet.http.HttpSession;
 import org.edu_sharing.repository.client.tools.CCConstants;
 import org.edu_sharing.repository.server.AuthenticationToolAPI;
 import org.edu_sharing.spring.security.server.oauth2.OAuth2TokenService;
+import org.edu_sharing.repository.TrackingApplicationInfo;
+import org.edu_sharing.repository.server.authentication.ContextManagementFilter;
+import org.edu_sharing.repository.server.tools.ApplicationInfo;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -96,6 +100,91 @@ class DelegatedAccessAuthenticatorTest {
 
     private RequestLocalSessionRequest dpop(String method, String path, String query) {
         return request(method, path, query, "DPoP " + TOKEN, proof(method, path, nonceService.currentNonce()));
+    }
+
+    // ----- the accessing tool (EDUC-23) -----
+
+    private DelegatedAccessAuthenticator authenticatorKnowing(String appId, String type) {
+        ApplicationInfo app = mock(ApplicationInfo.class);
+        when(app.getAppId()).thenReturn(appId);
+        when(app.getType()).thenReturn(type);
+        DPoPProofValidator validator = new DPoPProofValidator(new InMemoryReplayStore(() -> NOW * 1000), DPoPTestSupport::home, nonceService, () -> NOW);
+        return new DelegatedAccessAuthenticator(tokenService, validator, DPoPTestSupport::home, () -> authTool, id -> appId.equals(id) ? app : null);
+    }
+
+    private void tokenOfClient(String clientId) throws Exception {
+        Jwt jwt = Jwt.withTokenValue(TOKEN).header("alg", "RS256").subject("alice").audience(List.of(clientId)).claim("node", NODE)
+                .claim("actions", List.of("read")).claim("cnf", Map.of("jkt", key.computeThumbprint().toString())).build();
+        when(tokenService.extractUsername(TOKEN)).thenReturn(new OAuth2TokenService.AuthenticatedToken(jwt, "alice", true));
+    }
+
+    @AfterEach
+    void clearAccessTool() {
+        ContextManagementFilter.accessTool.remove();
+    }
+
+    @Test
+    void marksTheConnectorOfTheTokenAsAccessingTool() throws Exception {
+        // Arrange
+        ContextManagementFilter.accessTool.remove();
+        tokenOfClient("connector-1");
+        DelegatedAccessAuthenticator connectors = authenticatorKnowing("connector-1", ApplicationInfo.TYPE_CONNECTOR);
+
+        // Act
+        boolean passed = connectors.handleDPoPRequest(dpop("GET", "/eduservlet/download", "nodeId=" + NODE), response);
+
+        // Assert
+        assertTrue(passed);
+        TrackingApplicationInfo tool = ContextManagementFilter.accessTool.get();
+        assertNotNull(tool);
+        assertEquals("connector-1", tool.getApplicationInfo().getAppId());
+        assertEquals(ApplicationInfo.TYPE_CONNECTOR, tool.getApplicationInfo().getType());
+        assertEquals("alice", tool.getUserId());
+    }
+
+    @Test
+    void doesNotMarkAClientThatIsNotAConnector() throws Exception {
+        // Arrange
+        ContextManagementFilter.accessTool.remove();
+        tokenOfClient("lms-1");
+        DelegatedAccessAuthenticator lms = authenticatorKnowing("lms-1", ApplicationInfo.TYPE_LMS);
+
+        // Act
+        boolean passed = lms.handleDPoPRequest(dpop("GET", "/eduservlet/download", "nodeId=" + NODE), response);
+
+        // Assert
+        assertTrue(passed);
+        assertNull(ContextManagementFilter.accessTool.get());
+    }
+
+    @Test
+    void doesNotMarkAnUnknownClient() throws Exception {
+        // Arrange
+        ContextManagementFilter.accessTool.remove();
+        tokenOfClient("unknown");
+        DelegatedAccessAuthenticator connectors = authenticatorKnowing("connector-1", ApplicationInfo.TYPE_CONNECTOR);
+
+        // Act
+        boolean passed = connectors.handleDPoPRequest(dpop("GET", "/eduservlet/download", "nodeId=" + NODE), response);
+
+        // Assert
+        assertTrue(passed);
+        assertNull(ContextManagementFilter.accessTool.get());
+    }
+
+    @Test
+    void doesNotMarkARefusedRequest() throws Exception {
+        // Arrange
+        ContextManagementFilter.accessTool.remove();
+        tokenOfClient("connector-1");
+        DelegatedAccessAuthenticator connectors = authenticatorKnowing("connector-1", ApplicationInfo.TYPE_CONNECTOR);
+
+        // Act
+        boolean passed = connectors.handleDPoPRequest(dpop("DELETE", "/rest/node/v1/nodes/-home-/" + NODE, null), response);
+
+        // Assert
+        assertFalse(passed);
+        assertNull(ContextManagementFilter.accessTool.get());
     }
 
     // ----- the DPoP scheme -----
