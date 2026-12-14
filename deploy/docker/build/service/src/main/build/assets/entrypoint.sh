@@ -85,10 +85,9 @@ my_http_jvmroute="${REPOSITORY_SERVICE_HTTP_JVMROUTE:-}"
 
 my_jobs_primary_hostname="${REPOSITORY_SERVICE_JOBS_PRIMARY_HOSTNAME:-}"
 
-# OAuth2 authorization server: "true"/"false" (empty = keep the default), clients = JSON list, added to the clients of
-# the other config files
+# OAuth2 authorization server: "true"/"false" (empty = keep the default). The clients are read from the variables
+# REPOSITORY_SERVICE_OAUTH2_CLIENT_<NAME> (one JSON object each), see write_oauth2_clients_block
 my_oauth2_enabled="${REPOSITORY_SERVICE_OAUTH2_ENABLED:-}"
-my_oauth2_clients="${REPOSITORY_SERVICE_OAUTH2_CLIENTS:-}"
 
 cache_cluster="${CACHE_CLUSTER:-false}"
 cache_database="${CACHE_DATABASE:-0}"
@@ -583,7 +582,16 @@ eduSConfTmp="$(mktemp "${eduSConf}.XXXXXX")"
 cp -p "${eduSConf}" "${eduSConfTmp}"
 oauth2_begin="# BEGIN managed by entrypoint: oauth2 clients"
 oauth2_end="# END managed by entrypoint: oauth2 clients"
-sed -i "/^${oauth2_begin}\$/,/^${oauth2_end}\$/d" ${eduSConfTmp}
+# Removes the block written by write_oauth2_clients_block from the given config file.
+remove_oauth2_clients_block() {
+  local conf="$1"
+  # Legacy repair: "hocon set" rewrites the file without a trailing newline, so an earlier start may have appended the
+  # begin marker glued to the last config line. Move such a marker onto its own line (config text stays untouched),
+  # otherwise the anchored range delete below would miss the old block and a duplicate client would be appended.
+  sed -i "s/^\(.*[^[:space:]]\)[[:space:]]*${oauth2_begin}\$/\1\n${oauth2_begin}/" "${conf}"
+  sed -i "/^${oauth2_begin}\$/,/^${oauth2_end}\$/d" "${conf}"
+}
+remove_oauth2_clients_block "${eduSConfTmp}"
 
 if [[ -n ${my_reverse_proxy} ]]; then
   if [[ ${my_reverse_proxy} == "nginx" ]]; then
@@ -841,25 +849,45 @@ fi
 }
 
 # The hocon cli has no append (+=) support, so the clients live in a marked block at the end of the file: it is removed
-# right after the copy above (before any hocon command) and written again here, so the clients never accumulate and an
-# empty variable removes them. Only this block is managed, the rest of the file is untouched. "+=" adds the clients to
-# those of the other (Lightbend) config files.
-[[ -n "${my_oauth2_clients}" ]] && {
-  # fail loudly on invalid json or if it is not a list; one "+=" line per client, because "+= [..]" would append the
-  # whole list as a single (nested) element
-  oauth2_clients_lines="$(printf '%s' "${my_oauth2_clients}" | jq -c 'if type == "array" then .[] else error("not a list") end')" || {
-    echo "REPOSITORY_SERVICE_OAUTH2_CLIENTS must be a JSON list" >&2
-    exit 1
-  }
+# right after the copy above (before any hocon command) and written again here, so the clients never accumulate and
+# removing a variable removes its client. Only this block is managed, the rest of the file is untouched. "+=" adds the
+# clients to those of the other (Lightbend) config files.
+# Every variable REPOSITORY_SERVICE_OAUTH2_CLIENT_<NAME> (<NAME> = [A-Z0-9_]+, only a key) holds exactly one client as
+# a JSON object with a non-empty string "clientId". The variables are additive, so several sources (e.g. compose
+# fragments of different services) can each add their own client. Clients are written in alphabetical order of the
+# variable name. Empty variables are ignored. Aborts (exit 1) on invalid json, a value that is not an object, a missing
+# clientId or a clientId that occurs in more than one variable.
+write_oauth2_clients_block() {
+  local conf="$1" var value client client_id
+  local -A seen_ids=()
+  local lines=()
+  while IFS= read -r var; do
+    [[ -n "${var}" ]] || continue
+    value="${!var:-}"
+    [[ -n "${value}" ]] || continue
+    # one compact "+=" line per client
+    client="$(printf '%s' "${value}" | jq -ce 'if type == "object" and (.clientId | type) == "string" and (.clientId | length) > 0 then . else error("invalid") end' 2>/dev/null)" || {
+      echo "${var} must be a JSON object with a non-empty string clientId" >&2
+      exit 1
+    }
+    client_id="$(printf '%s' "${client}" | jq -r '.clientId')"
+    if [[ -n "${seen_ids[${client_id}]:-}" ]]; then
+      echo "clientId '${client_id}' is defined in both ${seen_ids[${client_id}]} and ${var}" >&2
+      exit 1
+    fi
+    seen_ids["${client_id}"]="${var}"
+    lines+=("security.authentication.oauth2.clients += ${client}")
+  done < <(compgen -e | grep -E '^REPOSITORY_SERVICE_OAUTH2_CLIENT_[A-Z0-9_]+$' | LC_ALL=C sort)
+  [[ ${#lines[@]} -gt 0 ]] || return 0
+  # "hocon set" leaves no trailing newline; without this the begin marker would be glued to the last config line
+  [[ -s "${conf}" && -n "$(tail -c1 "${conf}")" ]] && echo >> "${conf}"
   {
     echo "${oauth2_begin}"
-    while IFS= read -r oauth2_client; do
-      [[ -n "${oauth2_client}" ]] || continue
-      echo "security.authentication.oauth2.clients += ${oauth2_client}"
-    done <<< "${oauth2_clients_lines}"
+    printf '%s\n' "${lines[@]}"
     echo "${oauth2_end}"
-  } >> ${eduSConfTmp}
+  } >> "${conf}"
 }
+write_oauth2_clients_block "${eduSConfTmp}"
 
 # clean up empty lines in config after hocon commands
 sed -i '/^[[:space:]]*$/d' ${eduSConfTmp}

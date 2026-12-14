@@ -517,8 +517,8 @@ config:
   oauth2:
     ## @param config.oauth2.enabled Enable the OAuth2 authorization server of the repository (lightbend security.authentication.oauth2.enabled)
     enabled: false
-    ## @param config.oauth2.clients OAuth2 clients, added to the clients of the Lightbend config (security.authentication.oauth2.clients); example for a connector, clientId is the app id of the connector as registered in the repository - {clientId: "my-connector-app-id", clientAuthenticationMethod: "private_key_jwt", jwkSetUrl: "https://connector.example.org/.well-known/jwks.json", tokenEndpointAuthenticationSigningAlgorithm: "ES256", authorizationGrantTypes: ["urn:ietf:params:oauth:grant-type:token-exchange", "refresh_token"]}; may contain a clientSecret, so the list is stored in a secret
-    clients: []
+    ## @param config.oauth2.clients OAuth2 clients, added to the clients of the Lightbend config (security.authentication.oauth2.clients); a map with one client per key, example for a connector connector2: {clientId: "my-connector-app-id", clientAuthenticationMethod: "private_key_jwt", jwkSetUrl: "https://connector.example.org/.well-known/jwks.json", tokenEndpointAuthenticationSigningAlgorithm: "ES256", authorizationGrantTypes: ["urn:ietf:params:oauth:grant-type:token-exchange", "refresh_token"]}; the key is upper-cased into the variable REPOSITORY_SERVICE_OAUTH2_CLIENT_<KEY> (keys must be [A-Za-z0-9_]), clientId is the app id of the connector as registered in the repository; a client may contain a clientSecret, so the clients are stored in a secret
+    clients: {}
 
   oidc:
     ## @param config.oidc.enabled Enable OpenID Connect authentication
