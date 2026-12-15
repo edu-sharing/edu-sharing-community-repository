@@ -106,6 +106,14 @@ public class ToolPermissionBaseService {
     }
 
     /**
+     * checks the toolpermission for the given user instead of the current user (e.g. the signed user of an lms access
+     * which runs as proxy user). The session cache is not used, it belongs to the current user
+     */
+    public boolean hasToolPermissionForUser(String user, String toolPermission) {
+        return AuthenticationUtil.runAs(() -> hasToolPermissionWithoutCache(toolPermission), user);
+    }
+
+    /**
      *
      * @param toolPermission
      * @param renew should the cache be skipped / renewed

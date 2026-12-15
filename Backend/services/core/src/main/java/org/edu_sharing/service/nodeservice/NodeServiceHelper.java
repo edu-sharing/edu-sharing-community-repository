@@ -265,6 +265,47 @@ public class NodeServiceHelper {
 	}
 
 	/**
+	 * the id of the remote repository the node is a placeholder for (ccm:remoterepository),
+	 * access to its content requires the toolpermission TOOLPERMISSION_REPOSITORY_&lt;id&gt;
+	 *
+	 * @return null if the node is no remote object
+	 */
+	public static String getRemoteRepositoryId(NodeRef nodeRef) {
+		return AuthenticationUtil.runAsSystem(() -> {
+			ServiceRegistry serviceRegistry = (ServiceRegistry) AlfAppContextGate.getApplicationContext().getBean(ServiceRegistry.SERVICE_REGISTRY);
+			if (!serviceRegistry.getNodeService().hasAspect(nodeRef, QName.createQName(CCConstants.CCM_ASPECT_REMOTEREPOSITORY))) {
+				return null;
+			}
+			return (String) serviceRegistry.getNodeService().getProperty(nodeRef, QName.createQName(CCConstants.CCM_PROP_REMOTEOBJECT_REPOSITORYID));
+		});
+	}
+
+	/**
+	 * the id of the remote repository a collection reference points to (the reference carries the ccm:remoterepository
+	 * aspect of its original, older references are resolved via their original)
+	 *
+	 * @return null if the node is no collection reference of a remote object
+	 */
+	public static String getCollectionReferenceRemoteRepositoryId(NodeRef nodeRef) {
+		return AuthenticationUtil.runAsSystem(() -> {
+			org.alfresco.service.cmr.repository.NodeService nodeService = ((ServiceRegistry) AlfAppContextGate.getApplicationContext().getBean(ServiceRegistry.SERVICE_REGISTRY)).getNodeService();
+			if (!nodeService.exists(nodeRef) || !nodeService.hasAspect(nodeRef, QName.createQName(CCConstants.CCM_ASPECT_COLLECTION_IO_REFERENCE))) {
+				return null;
+			}
+			String remoteId = getRemoteRepositoryId(nodeRef);
+			if (remoteId != null) {
+				return remoteId;
+			}
+			String originalNodeId = (String) nodeService.getProperty(nodeRef, QName.createQName(CCConstants.CCM_PROP_IO_ORIGINAL));
+			if (originalNodeId == null) {
+				return null;
+			}
+			NodeRef original = new NodeRef(StoreRef.STORE_REF_WORKSPACE_SPACESSTORE, originalNodeId);
+			return nodeService.exists(original) ? getRemoteRepositoryId(original) : null;
+		});
+	}
+
+	/**
 	 * the node which holds the ccm:restricted_access state and the relevant acl:
 	 * the original for collection references, otherwise the node itself
 	 */
@@ -306,6 +347,12 @@ public class NodeServiceHelper {
 	}
 
 	public static boolean hasRestrictedAccess(NodeRef nodeRef, String... permissions) {
+		// a remote object without the toolpermission of its repository is handled like ccm:restricted_access
+		// without any ccm:restricted_access_permissions: only the metadata
+		if (Arrays.stream(permissions).anyMatch(NodeServiceInterceptor::isRemoteRepositoryRestrictedPermission)
+				&& NodeServiceInterceptor.isRemoteRepositoryRestricted(nodeRef.getId())) {
+			return true;
+		}
 		if(NodeServiceHelper.hasAspect(nodeRef,CCConstants.CCM_ASPECT_COLLECTION_IO_REFERENCE)) {
 			String originalNodeId = NodeServiceHelper.getProperty(nodeRef, CCConstants.CCM_PROP_IO_ORIGINAL);
 			Boolean restricted = (Boolean) AuthenticationUtil.runAsSystem(() -> NodeServiceHelper.getPropertyNative(new NodeRef(StoreRef.STORE_REF_WORKSPACE_SPACESSTORE, originalNodeId), CCConstants.CCM_PROP_RESTRICTED_ACCESS));

@@ -181,6 +181,7 @@ public class ErrorResponse {
     private static void handleLog(Throwable t, ErrorResponseLogging logging) {
         if (t instanceof DAOValidationException ||
                 t instanceof DAOSecurityException ||
+                t instanceof DAOToolPermissionException ||
                 t instanceof DAOMissingException ||
                 t instanceof DAODuplicateNodeNameException) {
             if (logging.equals(ErrorResponseLogging.strict)) {

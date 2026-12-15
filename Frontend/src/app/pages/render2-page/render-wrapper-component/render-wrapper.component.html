@@ -8,7 +8,7 @@
   </div>
   @if (data()?.node) {
   <div class="title">
-    <h1 esTitle>{{ data().node | nodeTitle }}</h1>
+    <h1 esTitle [attr.lang]="data().node | nodeContentLanguage">{{ data().node | nodeTitle }}</h1>
     <button
       mat-icon-button
       title="{{ 'GOTO' | translate }} {{ 'INFO' | translate }}"
@@ -59,7 +59,9 @@
         (click)="setChild(null)"
         (keyup.enter)="setChild(null)"
       >
-        <span class="itemTitle">{{ node | nodeTitle }}</span>
+        <span class="itemTitle" [attr.lang]="node | nodeContentLanguage">{{
+          node | nodeTitle
+        }}</span>
         <div class="wrapper" [class.selected]="childId === null">
           <img src="{{ node.preview.url }}&crop=true&width=100&height=75" alt="" />
         </div>
@@ -71,7 +73,9 @@
         (click)="setChild(item)"
         (keyup.enter)="setChild(item)"
       >
-        <span class="itemTitle">{{ item | nodeTitle }}</span>
+        <span class="itemTitle" [attr.lang]="item | nodeContentLanguage">{{
+          item | nodeTitle
+        }}</span>
         <div class="wrapper" [class.selected]="childId === item.ref.id">
           <img src="{{ item.preview.url }}&crop=true&width=100&height=75" alt="" />
         </div>

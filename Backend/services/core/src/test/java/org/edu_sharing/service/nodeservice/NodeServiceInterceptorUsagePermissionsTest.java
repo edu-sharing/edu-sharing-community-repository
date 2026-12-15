@@ -9,6 +9,8 @@ import org.alfresco.service.cmr.security.PermissionService;
 import org.edu_sharing.alfresco.repository.server.authentication.Context;
 import org.edu_sharing.alfrescocontext.gate.AlfAppContextGate;
 import org.edu_sharing.repository.client.tools.CCConstants;
+import org.edu_sharing.service.toolpermission.ToolPermissionService;
+import org.edu_sharing.service.toolpermission.ToolPermissionServiceFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,12 +28,15 @@ import static org.mockito.Mockito.when;
 
 /**
  * usage based access on nodes with ccm:restricted_access: only Read, the ccm:restricted_access_permissions
- * and the permissions of the requesting user are granted
+ * and the permissions of the requesting user are granted.
+ * On remote objects, the content is only granted if the requesting user has the toolpermission of the remote repository
  */
 class NodeServiceInterceptorUsagePermissionsTest {
     private static final String NODE = "node";
     private static final String PARENT = "parent";
     private static final String USER = "student";
+    private static final String REMOTE_REPOSITORY = "pixabay";
+    private static final String REMOTE_TOOLPERMISSION = CCConstants.CCM_VALUE_TOOLPERMISSION_REPOSITORY_PREFIX + REMOTE_REPOSITORY;
     private static final List<String> REQUESTED = List.of(
             CCConstants.PERMISSION_READ,
             CCConstants.PERMISSION_READ_PREVIEW,
@@ -45,6 +50,8 @@ class NodeServiceInterceptorUsagePermissionsTest {
     private MockedStatic<NodeServiceHelper> nodeServiceHelperMockedStatic;
     private MockedStatic<AuthenticationUtil> authenticationUtilMockedStatic;
     private MockedStatic<Context> contextMockedStatic;
+    private MockedStatic<ToolPermissionServiceFactory> toolPermissionServiceFactoryMockedStatic;
+    private ToolPermissionService toolPermissionService;
     private Context context;
     private PermissionService alfrescoPermissionService;
     private ServiceRegistry previousServiceRegistry;
@@ -80,10 +87,16 @@ class NodeServiceInterceptorUsagePermissionsTest {
         context = Mockito.mock(Context.class);
         contextMockedStatic = Mockito.mockStatic(Context.class);
         contextMockedStatic.when(Context::getCurrentInstance).thenReturn(context);
+
+        // no toolpermission for anyone, see userHasToolPermission
+        toolPermissionService = Mockito.mock(ToolPermissionService.class);
+        toolPermissionServiceFactoryMockedStatic = Mockito.mockStatic(ToolPermissionServiceFactory.class);
+        toolPermissionServiceFactoryMockedStatic.when(ToolPermissionServiceFactory::getInstance).thenReturn(toolPermissionService);
     }
 
     @AfterEach
     void tearDown() {
+        toolPermissionServiceFactoryMockedStatic.close();
         contextMockedStatic.close();
         NodeServiceInterceptor.serviceRegistry = previousServiceRegistry;
         authenticationUtilMockedStatic.close();
@@ -98,6 +111,18 @@ class NodeServiceInterceptorUsagePermissionsTest {
     private void restrict(String nodeId, Set<String> grantedPermissions) {
         nodeServiceHelperMockedStatic.when(() -> NodeServiceHelper.getRestrictedAccessGrantedPermissions(ref(nodeId)))
                 .thenReturn(grantedPermissions);
+    }
+
+    /**
+     * the node is a placeholder for an object of the remote repository REMOTE_REPOSITORY
+     */
+    private void remote(String nodeId) {
+        nodeServiceHelperMockedStatic.when(() -> NodeServiceHelper.getRemoteRepositoryId(ref(nodeId)))
+                .thenReturn(REMOTE_REPOSITORY);
+    }
+
+    private void userHasToolPermission(String user, String toolPermission) {
+        when(toolPermissionService.hasToolPermissionForUser(user, toolPermission)).thenReturn(true);
     }
 
     /**
@@ -188,5 +213,132 @@ class NodeServiceInterceptorUsagePermissionsTest {
                 NodeServiceInterceptor.getUsagePermissions(NODE, NODE, List.of(CCConstants.PERMISSION_READ))
         );
         nodeServiceHelperMockedStatic.verify(() -> NodeServiceHelper.getRestrictedAccessGrantedPermissions(ArgumentMatchers.any()), Mockito.never());
+    }
+
+    @Test
+    void remoteWithToolPermissionGrantsAllUsagePermissions() {
+        remote(NODE);
+        requestingAppUser(USER);
+        userHasToolPermission(USER, REMOTE_TOOLPERMISSION);
+        assertEquals(
+                Set.of(CCConstants.PERMISSION_READ, CCConstants.PERMISSION_READ_PREVIEW, CCConstants.PERMISSION_READ_ALL, CCConstants.PERMISSION_DOWNLOAD_CONTENT),
+                new HashSet<>(NodeServiceInterceptor.getUsagePermissions(NODE, NODE, REQUESTED))
+        );
+    }
+
+    @Test
+    void remoteWithoutToolPermissionGrantsReadOnly() {
+        remote(NODE);
+        requestingAppUser(USER);
+        assertEquals(List.of(CCConstants.PERMISSION_READ), NodeServiceInterceptor.getUsagePermissions(NODE, NODE, REQUESTED));
+    }
+
+    @Test
+    void remoteChecksToolPermissionOfRequestingAppUserNotProxyUser() {
+        remote(NODE);
+        requestingAppUser(USER);
+        userHasToolPermission(CCConstants.PROXY_USER, REMOTE_TOOLPERMISSION);
+        assertEquals(List.of(CCConstants.PERMISSION_READ), NodeServiceInterceptor.getUsagePermissions(NODE, NODE, REQUESTED));
+    }
+
+    @Test
+    void remoteWithoutUserGrantsAllUsagePermissions() {
+        // older lms plugins send no (signed) user: the toolpermission was checked when the usage was created
+        remote(NODE);
+        requestingAppUser(null);
+        assertEquals(
+                Set.of(CCConstants.PERMISSION_READ, CCConstants.PERMISSION_READ_PREVIEW, CCConstants.PERMISSION_READ_ALL, CCConstants.PERMISSION_DOWNLOAD_CONTENT),
+                new HashSet<>(NodeServiceInterceptor.getUsagePermissions(NODE, NODE, REQUESTED))
+        );
+        Mockito.verifyNoInteractions(toolPermissionService);
+    }
+
+    @Test
+    void childObjectOfRemoteParentRequiresToolPermission() {
+        remote(PARENT);
+        requestingAppUser(USER);
+        assertEquals(List.of(CCConstants.PERMISSION_READ), NodeServiceInterceptor.getUsagePermissions(NODE, PARENT, REQUESTED));
+    }
+
+    @Test
+    void remoteWithToolPermissionStillAppliesRestrictedAccess() {
+        remote(NODE);
+        restrict(NODE, Set.of());
+        requestingAppUser(USER);
+        userHasToolPermission(USER, REMOTE_TOOLPERMISSION);
+        assertEquals(List.of(CCConstants.PERMISSION_READ), NodeServiceInterceptor.getUsagePermissions(NODE, NODE, REQUESTED));
+    }
+
+    @Test
+    void readOnlyRequestSkipsRemoteRepositoryLookup() {
+        remote(NODE);
+        NodeServiceInterceptor.getUsagePermissions(NODE, NODE, List.of(CCConstants.PERMISSION_READ));
+        nodeServiceHelperMockedStatic.verify(() -> NodeServiceHelper.getRemoteRepositoryId(ArgumentMatchers.any()), Mockito.never());
+    }
+
+    @Test
+    void remoteUsageAccessWithoutToolPermissionIsRestricted() {
+        remote(NODE);
+        requestingAppUser(USER);
+        when(context.isSingleUseNodeId(NODE)).thenReturn(true);
+        assertEquals(true, NodeServiceInterceptor.isRemoteRepositoryRestricted(NODE));
+    }
+
+    @Test
+    void remoteUsageAccessWithToolPermissionIsNotRestricted() {
+        remote(NODE);
+        requestingAppUser(USER);
+        userHasToolPermission(USER, REMOTE_TOOLPERMISSION);
+        when(context.isSingleUseNodeId(NODE)).thenReturn(true);
+        assertEquals(false, NodeServiceInterceptor.isRemoteRepositoryRestricted(NODE));
+    }
+
+    @Test
+    void remoteAccessWithoutUsageIsNotRestrictedHere() {
+        // without a usage, the toolpermission is enforced when reading the metadata (checkReadMetadataPermissions)
+        remote(NODE);
+        requestingAppUser(USER);
+        when(context.isSingleUseNodeId(NODE)).thenReturn(false);
+        assertEquals(false, NodeServiceInterceptor.isRemoteRepositoryRestricted(NODE));
+        nodeServiceHelperMockedStatic.verify(() -> NodeServiceHelper.getRemoteRepositoryId(ArgumentMatchers.any()), Mockito.never());
+    }
+
+    /**
+     * the node is a collection reference to an object of the remote repository REMOTE_REPOSITORY
+     */
+    private void remoteCollectionReference(String nodeId) {
+        nodeServiceHelperMockedStatic.when(() -> NodeServiceHelper.getCollectionReferenceRemoteRepositoryId(ref(nodeId)))
+                .thenReturn(REMOTE_REPOSITORY);
+    }
+
+    @Test
+    void remoteCollectionReferenceWithoutToolPermissionIsRestricted() {
+        // same as restricted access (licensed media): the reference stays visible, its content is restricted
+        remoteCollectionReference(NODE);
+        assertEquals(true, NodeServiceInterceptor.isRemoteRepositoryRestricted(NODE));
+    }
+
+    @Test
+    void remoteCollectionReferenceChecksToolPermissionOfCurrentUser() {
+        remoteCollectionReference(NODE);
+        when(toolPermissionService.hasToolPermission(REMOTE_TOOLPERMISSION)).thenReturn(true);
+        assertEquals(false, NodeServiceInterceptor.isRemoteRepositoryRestricted(NODE));
+    }
+
+    @Test
+    void localCollectionReferenceIsNotRestricted() {
+        assertEquals(false, NodeServiceInterceptor.isRemoteRepositoryRestricted(NODE));
+        Mockito.verifyNoInteractions(toolPermissionService);
+    }
+
+    @Test
+    void remoteCollectionReferenceViaUsageChecksRequestingAppUser() {
+        remote(NODE);
+        remoteCollectionReference(NODE);
+        requestingAppUser(USER);
+        userHasToolPermission(USER, REMOTE_TOOLPERMISSION);
+        when(context.isSingleUseNodeId(NODE)).thenReturn(true);
+        assertEquals(false, NodeServiceInterceptor.isRemoteRepositoryRestricted(NODE));
+        Mockito.verify(toolPermissionService, Mockito.never()).hasToolPermission(ArgumentMatchers.anyString());
     }
 }

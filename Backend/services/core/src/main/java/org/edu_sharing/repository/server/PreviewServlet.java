@@ -140,6 +140,11 @@ public class PreviewServlet extends SpringHttpServlet {
                 }
 
                 if (remoteNode || nodeType.equals(CCConstants.CCM_TYPE_REMOTEOBJECT) || aspects.contains(CCConstants.CCM_ASPECT_REMOTEREPOSITORY)) {
+                    // the external thumbnail is delivered without validatePermissions below:
+                    // via a usage or collection reference, the toolpermission of the remote repository is required for the preview as well
+                    if (!remoteNode && org.edu_sharing.service.nodeservice.NodeServiceInterceptor.isRemoteRepositoryRestricted(nodeId)) {
+                        throw new AccessDeniedException("No " + CCConstants.PERMISSION_READ_PREVIEW + " on remote object " + nodeId);
+                    }
                     props = nodeService.getProperties(storeRef.getProtocol(), storeRef.getIdentifier(), nodeId);
                     if (aspects.contains(CCConstants.CCM_ASPECT_REMOTEREPOSITORY)) {
                         // just fetch dynamic data which needs to be fetched, because the local io already has metadata

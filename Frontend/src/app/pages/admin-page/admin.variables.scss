@@ -4,10 +4,12 @@ $sidenavWidthMobile: 66px;
 
 // ngx-monaco-editor is vertically resizable (see es-code-editor). The initial height must therefore be set
 // on the editor itself and es-code-editor must grow with it, otherwise a resized editor overlaps the
-// following content
+// following content. The same applies to the textarea fallback (admin.editorType = Textarea): its
+// min-height: 100% cannot resolve against the auto height of es-code-editor
 @mixin resizableCodeEditor($height) {
     height: auto;
-    ::ng-deep ngx-monaco-editor {
+    ::ng-deep ngx-monaco-editor,
+    ::ng-deep textarea {
         height: $height;
     }
 }

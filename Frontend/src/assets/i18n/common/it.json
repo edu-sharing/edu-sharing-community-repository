@@ -1574,6 +1574,7 @@
     "DEFAULT_MODULE_DOWNLOAD": "Scarica il materiale per utilizzarlo.",
     "DEFAULT_MODULE_OPEN": "Apri il materiale per utilizzarlo.",
     "DEFAULT_MODULE_OPEN_OR_DOWNLOAD": "Apri o scarica il materiale per utilizzarlo.",
+    "MEDIA_UNAVAILABLE": "Impossibile caricare il file dal fornitore esterno. Potrebbe essere stato rimosso.",
     "DOWNLOAD": "Scarica",
     "GO_TO_COURSE": "Vai al corso",
     "OPEN": "Apri",

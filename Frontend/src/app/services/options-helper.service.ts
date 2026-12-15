@@ -394,6 +394,7 @@ export class OptionsHelperService extends OptionsHelperServiceAbstract implement
         this.toast.showProgressSpinner();
         try {
             let skippedRefs = 0;
+            let skippedPermissions = 0;
             const created: Node[] = [];
             for (const source of clip.nodes) {
                 const copyResponse = await firstValueFrom(
@@ -413,6 +414,10 @@ export class OptionsHelperService extends OptionsHelperServiceAbstract implement
                     copyResponse?.entries?.filter(
                         (entry) => entry?.errorCode === 'NO_PUBLISH_PERMISSION',
                     )?.length ?? 0;
+                skippedPermissions +=
+                    copyResponse?.entries?.filter(
+                        (entry) => entry?.errorCode === 'NO_RIGHTS_ON_PERMISSIONS',
+                    )?.length ?? 0;
                 if (copyResponse?.root) {
                     created.push(copyResponse.root);
                 }
@@ -427,6 +432,10 @@ export class OptionsHelperService extends OptionsHelperServiceAbstract implement
             if (skippedRefs > 0) {
                 this.toast.toast('COLLECTIONS.TOAST.COPIED_NO_PUBLISH_PERMISSION', {
                     count: skippedRefs,
+                });
+            } else if (skippedPermissions > 0) {
+                this.toast.toast('COLLECTIONS.TOAST.COPIED_NO_PERMISSIONS_COPIED', {
+                    count: skippedPermissions,
                 });
             } else {
                 this.toast.toast('COLLECTIONS.TOAST.COPIED');

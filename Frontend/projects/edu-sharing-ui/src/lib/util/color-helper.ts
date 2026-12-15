@@ -1,4 +1,86 @@
+/**
+ * Upper hue bound (degrees, exclusive) of each named hue range, used by `ColorHelper.getColorName`
+ */
+const HUE_NAMES: [number, string][] = [
+    [15, 'RED'],
+    [40, 'ORANGE'],
+    [65, 'YELLOW'],
+    [165, 'GREEN'],
+    [195, 'TURQUOISE'],
+    [255, 'BLUE'],
+    [285, 'VIOLET'],
+    [310, 'PURPLE'],
+    [345, 'PINK'],
+    [360, 'RED'],
+];
+/** lightness (percent) below which a color is black */
+const BLACK_MAX_LIGHTNESS = 12;
+/** lightness (percent) above which a color is white */
+const WHITE_MIN_LIGHTNESS = 92;
+/** saturation (percent) below which a color is gray */
+const GRAY_MAX_SATURATION = 12;
+/** lightness (percent) below which a hue is named "dark …" */
+const DARK_MAX_LIGHTNESS = 35;
+/** lightness (percent) above which a hue is named "light …" */
+const LIGHT_MIN_LIGHTNESS = 55;
+
+/**
+ * Readable name of a color: `name` is translated via `COLOR_NAME.<name>`, a `shade` via
+ * `COLOR_NAME.<shade>`, which takes the translated name as `color` parameter
+ */
+export interface ColorName {
+    name: string;
+    shade: 'DARK' | 'LIGHT' | null;
+}
+
 export class ColorHelper {
+    /**
+     * Returns a readable name for a css color, derived from its hue, saturation and lightness,
+     * e.g. `{ name: 'GREEN', shade: 'DARK' }` or `{ name: 'PETROL', shade: null }`.
+     *
+     * Black, white, gray and the own names of dark orange, dark muted yellow and dark turquoise
+     * (`BROWN`, `OLIVE`, `PETROL`) never get a shade.
+     *
+     * Returns `null` if the color can not be parsed (only `#rrggbb` and `rgb()` are supported).
+     */
+    public static getColorName(color: string): ColorName | null {
+        const rgb = color ? ColorHelper.cssColorToRgb(color) : null;
+        if (!rgb || rgb.some((v) => isNaN(v))) {
+            return null;
+        }
+        const [h, s, l] = ColorHelper.rgbToHsl(rgb);
+        const hue = h * 360;
+        const saturation = s * 100;
+        const lightness = l * 100;
+        const plain = (name: string): ColorName => ({ name, shade: null });
+        if (lightness < BLACK_MAX_LIGHTNESS) {
+            return plain('BLACK');
+        }
+        if (lightness > WHITE_MIN_LIGHTNESS) {
+            return plain('WHITE');
+        }
+        if (saturation < GRAY_MAX_SATURATION) {
+            return plain('GRAY');
+        }
+        const name = HUE_NAMES.find(([max]) => hue < max)?.[1] ?? 'RED';
+        if (name === 'ORANGE' && lightness < 40) {
+            return plain('BROWN');
+        }
+        if (name === 'YELLOW' && lightness < 50 && saturation < 60) {
+            return plain('OLIVE');
+        }
+        if (name === 'TURQUOISE' && lightness < DARK_MAX_LIGHTNESS) {
+            return plain('PETROL');
+        }
+        if (lightness < DARK_MAX_LIGHTNESS) {
+            return { name, shade: 'DARK' };
+        }
+        if (lightness > LIGHT_MIN_LIGHTNESS) {
+            return { name, shade: 'LIGHT' };
+        }
+        return plain(name);
+    }
+
     public static cssColorToRgb(color: string): number[] {
         color = color.trim();
         if (color.startsWith('rgb')) {

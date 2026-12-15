@@ -39,6 +39,8 @@ public class JobLogger extends AbstractAppender {
         IGNORABLE_JOBS.add(LTISessionObjectCleanupJob.class.getName());
         IGNORABLE_JOBS.add(StatusReportJob.class.getName());
         IGNORABLE_JOBS.add("org.edu_sharing.repository.server.jobs.quartz.ClusterInfoJob");
+        // from plugin-mongo (not on the core classpath), therefore referenced by name
+        IGNORABLE_JOBS.add("org.edu_sharing.plugin_mongo.jobs.quarz.RetryFailedOrMissingMongoAlfOpLogJob");
     }
 
     public JobLogger(String name, Filter filter, ApplicationContext applicationContext) {

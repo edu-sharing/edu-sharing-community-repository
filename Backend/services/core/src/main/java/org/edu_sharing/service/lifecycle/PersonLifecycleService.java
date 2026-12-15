@@ -305,7 +305,7 @@ public class PersonLifecycleService {
 				logger.info("removed tracking/statistics data");
 			}else{
 				TrackingServiceFactory.getTrackingService().reassignUserData(username,deletedUsername);
-				logger.info("removed tracking/statistics data");
+				logger.info("reassigned tracking/statistics data to " + deletedUsername);
 			}
 		}catch(Throwable t){
 			throw new RuntimeException(t);

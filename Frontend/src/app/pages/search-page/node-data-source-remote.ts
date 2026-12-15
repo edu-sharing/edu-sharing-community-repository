@@ -66,6 +66,10 @@ export class NodeDataSourceRemote<
     private _renderChangesSubscription: Subscription | null = null;
     private _cache = new NodeCache<T>();
     set itemsCap(value: ItemsCap<T> | null) {
+        // See `NodeDataSource.itemsCap`: the same instance must not reconnect.
+        if (value === this._itemsCap) {
+            return;
+        }
         this._itemsCap = value;
         // Only reconnect if already connected.
         if (this.renderDataSubscription) {

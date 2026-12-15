@@ -1750,6 +1750,7 @@ public class SearchServiceElastic implements SearchService {
     public void deleteUserActivitiesByUsername(String username) {
         try {
             deleteByQuery(DeleteByQueryRequest.of(x -> x
+                    .index(WORKSPACE_INDEX)
                     .query(q -> q
                             .bool(b -> b
                                     .should(s -> s.match(m -> m.field("userEvent.initiator").query(username)))

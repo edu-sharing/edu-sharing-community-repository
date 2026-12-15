@@ -35,6 +35,10 @@ import { UIAnimation } from '../../util/ui-animation';
 import { VCard } from '../../util/VCard';
 import { VCardNamePipe } from '../../pipes/vcard-name.pipe';
 import { SafeHtmlPipe } from '../../pipes/safe-html.pipe';
+import {
+    CONTENT_LANGUAGE_PROPERTY,
+    getContentLanguage,
+} from '../../pipes/node-content-language.pipe';
 
 export interface VCardEntry {
     name: string;
@@ -254,6 +258,22 @@ export class MdsWidgetComponent implements OnInit, OnDestroy, OnChanges {
 
     value = signal<string[]>(undefined);
     private temporaryValue: string[] = undefined;
+    /**
+     * `lang` of the displayed value: the node's content language, only for title and
+     * description (other values like keywords or vocabularies follow the page language).
+     * Re-evaluated whenever the displayed value is set, as the node values are not a signal.
+     */
+    readonly contentLang = computed(() => {
+        this.value();
+        if (
+            ![RestConstants.LOM_PROP_TITLE, 'cclom:general_description'].includes(
+                this.getDefinition()?.id,
+            )
+        ) {
+            return null;
+        }
+        return getContentLanguage(this.getNodeValues()?.[CONTENT_LANGUAGE_PROPERTY]);
+    });
 
     ngOnDestroy(): void {
         this.destroyed$.next();

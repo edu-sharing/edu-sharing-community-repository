@@ -50,7 +50,8 @@ import { NodeHelperService } from '../../../services/node-helper.service';
 import { Toast } from '../../../services/toast';
 import { WorkspaceExplorerComponent } from '../../workspace-page/explorer/explorer.component';
 import { ALL_RANGE } from '../../../shared/components/timeframe-range-toggle/timeframe-range-toggle.component';
-import { firstValueFrom, forkJoin } from 'rxjs';
+import { firstValueFrom, forkJoin, of } from 'rxjs';
+import { catchError } from 'rxjs/operators';
 
 type GroupTemplate = {
     name: string;
@@ -473,55 +474,29 @@ export class AdminStatisticsComponent implements OnInit {
             return;
         }
         this.groupedLoading = true;
+        const dateFrom = this._groupedStart.getTime();
+        const dateTo = this._groupedEnd.getTime() + AdminStatisticsComponent.DAY_OFFSET;
+        const grouping = this._groupedMode as StatisticsGrouping;
+        const mediacenter = this.getMediacenter();
+        // user statistics always require TOOLPERMISSION_GLOBAL_STATISTICS_USER (also in a
+        // mediacenter context, mediacenter admins must not see them) → don't even request them
+        const userStatistics$ =
+            this.userPermission && grouping !== 'None'
+                ? this.statistics
+                      .getStatisticsUser({ dateFrom, dateTo, grouping, mediacenter })
+                      .pipe(catchError(() => of(null)))
+                : of(null);
         this.statistics
-            .getStatisticsNode({
-                dateFrom: this._groupedStart.getTime(),
-                dateTo: this._groupedEnd.getTime() + AdminStatisticsComponent.DAY_OFFSET,
-                grouping: this._groupedMode as StatisticsGrouping,
-                mediacenter: this.getMediacenter(),
-            })
-            .subscribe({
-                next: (dataNodeRaw) => {
-                    const dataNode = dataNodeRaw as unknown as NodeStatistics[];
-                    if (this._groupedMode !== 'None') {
-                        this.statistics
-                            .getStatisticsUser({
-                                dateFrom: this._groupedStart.getTime(),
-                                dateTo:
-                                    this._groupedEnd.getTime() +
-                                    AdminStatisticsComponent.DAY_OFFSET,
-                                grouping: this._groupedMode as StatisticsGrouping,
-                                mediacenter: this.getMediacenter(),
-                            })
-                            .subscribe({
-                                next: (dataUser) => {
-                                    this.processGroupData(
-                                        dataNode,
-                                        dataUser as unknown as Statistics[],
-                                    );
-                                },
-                                error: () => {
-                                    this.processGroupData(dataNode, null);
-                                },
-                            });
-                    } else {
-                        this.processGroupData(dataNode, null);
-                    }
-                },
-                error: () => {
-                    this.statistics
-                        .getStatisticsUser({
-                            dateFrom: this._groupedStart.getTime(),
-                            dateTo:
-                                this._groupedEnd.getTime() + AdminStatisticsComponent.DAY_OFFSET,
-                            grouping: this._groupedMode as StatisticsGrouping,
-                            mediacenter: this.getMediacenter(),
-                        })
-                        .subscribe((dataUser) => {
-                            this.processGroupData(null, dataUser as unknown as Statistics[]);
-                        });
-                },
-            });
+            .getStatisticsNode({ dateFrom, dateTo, grouping, mediacenter })
+            .pipe(catchError(() => of(null)))
+            .subscribe((dataNodeRaw) =>
+                userStatistics$.subscribe((dataUser) =>
+                    this.processGroupData(
+                        dataNodeRaw as unknown as NodeStatistics[],
+                        dataUser as unknown as Statistics[],
+                    ),
+                ),
+            );
     }
 
     getMediacenter(): string {

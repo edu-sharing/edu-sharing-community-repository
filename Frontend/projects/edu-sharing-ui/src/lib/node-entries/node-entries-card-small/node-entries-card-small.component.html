@@ -129,7 +129,7 @@
         </button>
         } }
       </div>
-      <div class="title">
+      <div class="title" [attr.lang]="node | nodeContentLanguage">
         {{ node | nodeTitle }}
       </div>
       <div class="summary" [innerHTML]="$any(node).summary"></div>

@@ -35,6 +35,7 @@
         } @if (!isEmpty()) { @if (linkHref(); as link) {
         <a
           class="widget-data widget-link widget-type-{{ basicType() }}"
+          [attr.lang]="contentLang()"
           [href]="link.href"
           [attr.target]="link.target"
           [attr.rel]="link.target === '_blank' ? 'noopener noreferrer' : null"
@@ -42,7 +43,7 @@
           <ng-container *ngTemplateOutlet="widgetContent"></ng-container>
         </a>
         } @else {
-        <div class="widget-data widget-type-{{ basicType() }}">
+        <div class="widget-data widget-type-{{ basicType() }}" [attr.lang]="contentLang()">
           <ng-container *ngTemplateOutlet="widgetContent"></ng-container>
         </div>
         } }

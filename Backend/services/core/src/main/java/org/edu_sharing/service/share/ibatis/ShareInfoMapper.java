@@ -41,7 +41,12 @@ public interface ShareInfoMapper {
     @Delete("DELETE FROM edu_share_info WHERE id = #{id}")
     void delete(ShareInfoData shareInfoData);
 
-    @Select("<script>DELETE FROM edu_share_info WHERE id IN <foreach item='item' collection='shareIds' open='(' separator=',' close=')'>#{item}</foreach></script>")
+    /**
+     * Returns the ids that were actually deleted - callers write the DELETE oplog entries from them, which the
+     * tracker needs to remove the share from the index. {@code flushCache} for the same reason as {@link #create}.
+     */
+    @Select("<script>DELETE FROM edu_share_info WHERE id IN <foreach item='item' collection='shareIds' open='(' separator=',' close=')'>#{item}</foreach> RETURNING id</script>")
+    @Options(flushCache = Options.FlushCachePolicy.TRUE)
     List<Long> deleteAll(List<Long> shareIds);
 
     @Select("DELETE FROM edu_share_info WHERE (shared_with = #{sharedWith} OR shared_by = #{sharedBy}) AND share_status = #{shareStatus} RETURNING id")
@@ -82,6 +87,21 @@ public interface ShareInfoMapper {
             @Result(column = "share_type", property = "shareType"),
     })
     List<ShareInfoData> getAllSharesByNodeId(String nodeId);
+
+    /**
+     * Keyset paging over the whole table by primary key, so rows deleted while paging don't shift later pages.
+     * {@code flushCache} so a page is never answered from the local statement cache after a delete.
+     */
+    @Select("SELECT * FROM edu_share_info WHERE id > #{afterId} ORDER BY id LIMIT #{limit}")
+    @Options(flushCache = Options.FlushCachePolicy.TRUE)
+    @Results({
+            @Result(column = "node_id", property = "nodeId"),
+            @Result(column = "shared_by", property = "sharedBy"),
+            @Result(column = "shared_with", property = "sharedWith"),
+            @Result(column = "share_status", property = "shareStatus"),
+            @Result(column = "share_type", property = "shareType"),
+    })
+    List<ShareInfoData> getAllAfterId(long afterId, int limit);
 
 
     @Select("<script> DELETE FROM edu_share_info WHERE node_id = #{nodeId} AND shared_by isnull AND share_status = #{shareStatus} AND shared_with IN <foreach item='item' collection='sharedWiths' open='(' separator=',' close=')'>#{item}</foreach> RETURNING id </script>")

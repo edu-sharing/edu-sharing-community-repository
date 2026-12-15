@@ -15,7 +15,11 @@
     @if (previewSidebarService.getCurrentNode() | async; as previewNode) { @if ((isMobile$ | async)
     === false) {
     <div class="preview-panel-header">
-      <div class="preview-panel-title" [title]="previewNode | nodeTitle">
+      <div
+        class="preview-panel-title"
+        [title]="previewNode | nodeTitle"
+        [attr.lang]="previewNode | nodeContentLanguage"
+      >
         {{ previewNode | nodeTitle }}
       </div>
       <button

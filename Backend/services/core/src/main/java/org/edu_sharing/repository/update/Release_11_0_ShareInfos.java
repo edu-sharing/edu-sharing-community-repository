@@ -9,6 +9,9 @@ import org.alfresco.repo.version.Version2Model;
 import org.alfresco.service.cmr.repository.NodeRef;
 import org.alfresco.service.cmr.repository.NodeService;
 import org.alfresco.service.cmr.repository.StoreRef;
+import org.alfresco.service.cmr.security.AccessPermission;
+import org.alfresco.service.cmr.security.AccessStatus;
+import org.alfresco.service.cmr.security.PermissionService;
 import org.alfresco.service.namespace.QName;
 import org.apache.commons.lang3.StringUtils;
 import org.edu_sharing.repository.client.rpc.Share;
@@ -25,6 +28,7 @@ import org.edu_sharing.service.share.ShareType;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 
 @Slf4j
 @UpdateService
@@ -53,6 +57,7 @@ public class Release_11_0_ShareInfos {
     private static final int PROGRESS_LOG_INTERVAL = 1000;
 
     private final NodeService nodeService;
+    private final PermissionService permissionService;
     private final ShareInfoServiceImpl shareInfoService;
     private final GlobalShareService globalShareService;
 
@@ -73,6 +78,7 @@ public class Release_11_0_ShareInfos {
         final AtomicInteger authorityShares = new AtomicInteger();
         final AtomicInteger duplicatesSkipped = new AtomicInteger();
         final AtomicInteger sharesSkippedDueToMissingData = new AtomicInteger();
+        final AtomicInteger skippedNotInAcl = new AtomicInteger();
         final AtomicInteger dateFallback = new AtomicInteger();
         final AtomicInteger incompleteNodes = new AtomicInteger();
         final Set<NodeRef> failed = ConcurrentHashMap.newKeySet();
@@ -155,10 +161,10 @@ public class Release_11_0_ShareInfos {
 
         log.info("ShareInfos update finished (test={}): collected={}, migrated={}, versionStoreCleanupOnly={}, " +
                         "vanished={}, nothingToMigrate={}, linkShares={}, authorityShares={}, duplicatesSkipped={}, " +
-                        "sharesSkippedDueToMissingData={}, dateFallbackToCmModified={}, incompleteNodes={}, failedNodes={}, duration={}s",
+                        "sharesSkippedDueToMissingData={}, skippedNotInAcl={}, dateFallbackToCmModified={}, incompleteNodes={}, failedNodes={}, duration={}s",
                 test, collected, stats.processed.get(), stats.versionStoreCleanupOnly.get(), stats.vanished.get(),
                 stats.nothingToMigrate.get(), stats.linkShares.get(), stats.authorityShares.get(),
-                stats.duplicatesSkipped.get(), stats.sharesSkippedDueToMissingData.get(), stats.dateFallback.get(),
+                stats.duplicatesSkipped.get(), stats.sharesSkippedDueToMissingData.get(), stats.skippedNotInAcl.get(), stats.dateFallback.get(),
                 stats.incompleteNodes.get(), stats.failed.size(), durationSeconds);
 
         if (!stats.failed.isEmpty()) {
@@ -275,10 +281,19 @@ public class Release_11_0_ShareInfos {
             }
 
             users.remove(sharedBy);
+            // ph_invited is only a snapshot of the explicit ACL taken at ph_modified - authorities removed from
+            // the ACL since then (e.g. while 11.0 was already running and no longer updated ph_invited) must not
+            // become shares, since no RemovedPermissionEvent would ever clean them up again
+            Set<String> aclAuthorities = invited.isEmpty() ? Collections.emptySet() : getAllowedAuthorities(nodeRef);
             for (String authority : invited) {
                 if (StringUtils.isBlank(authority)) {
                     log.warn("Skipping an authority share for {} with a blank sharedWith authority", nodeRef);
                     stats.sharesSkippedDueToMissingData.incrementAndGet();
+                    continue;
+                }
+                if (!aclAuthorities.contains(authority)) {
+                    log.debug("Skipping authority share for {} with {}: not part of the node's current ACL anymore", nodeRef, authority);
+                    stats.skippedNotInAcl.incrementAndGet();
                     continue;
                 }
                 if (sharedBy == null) {
@@ -316,6 +331,18 @@ public class Release_11_0_ShareInfos {
             removeProperty(nodeRef, QName.createQName(CCConstants.CCM_PROP_PH_ACTION), isVersionStore);
         }
         log.debug("ShareInfos for {} updated", nodeRef);
+    }
+
+    /**
+     * all authorities currently granted on the node, directly or inherited - the same set a permission change
+     * reports via AddedPermissionsEvent/RemovedPermissionEvent (see ShareInfoServiceImpl), so a migrated share
+     * stays consistent with shares created live
+     */
+    private Set<String> getAllowedAuthorities(NodeRef nodeRef) {
+        return permissionService.getAllSetPermissions(nodeRef).stream()
+                .filter(permission -> AccessStatus.ALLOWED.equals(permission.getAccessStatus()))
+                .map(AccessPermission::getAuthority)
+                .collect(Collectors.toSet());
     }
 
     /**

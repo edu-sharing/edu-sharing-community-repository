@@ -141,10 +141,14 @@ export class CardDialogRef<D = unknown, R = unknown> {
                     case 'x-button':
                     case 'esc-key':
                     case 'navigation':
-                        const closed = this.dialogs.openGenericConfirmCancelDialog();
-                        if (closed) {
-                            this.close();
-                        }
+                        const closed = this.dialogs
+                            .openGenericConfirmCancelDialog()
+                            .then((discard) => {
+                                if (discard) {
+                                    this.close();
+                                }
+                                return discard;
+                            });
                         return { acknowledged: true, closed };
                 }
             case Closable.Disabled:

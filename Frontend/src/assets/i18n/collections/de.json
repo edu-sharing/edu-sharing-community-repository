@@ -96,6 +96,7 @@
       "CREATED": "Sammlung wurde erstellt",
       "COPIED": "Sammlung wurde kopiert",
       "COPIED_NO_PUBLISH_PERMISSION": "Sammlung kopiert ({{count}} übersprungen (fehlende Berechtigung)",
+      "COPIED_NO_PERMISSIONS_COPIED": "Sammlung wurde kopiert, bei {{count}} Element(en) konnten die Freigaben nicht übernommen werden (fehlende Berechtigung)",
       "INVALID_NAME": "Der Name ist unzulässig. Bitte keine Sonderzeichen verwenden.",
       "SORT_SAVED_TYPE": "Die gewählte Sortierung nach \"{{type}}\" gilt zukünftig für alle Betrachter der Sammlung",
       "SORT_SAVED_CUSTOM": "Die festgelegte Reihenfolge gilt zukünftig für alle Betrachter der Sammlung"
@@ -126,10 +127,30 @@
   "collectionNew_preview": "Vorschau meiner Sammlung",
   "collectionNew_setColor": "Farbe für diese Sammlung:",
   "collectionNew_colorIndex": "Farbe {{ index }}",
+  "collectionNew_colorIndexName": "Farbe {{ index }}: {{ name }}",
   "collectionNew_createCollection": "erstellen",
   "collectionNew_storeChanges": "speichern",
   "collectionNew_placeholderTitle": "Titel Ihrer Sammlung",
   "collectionNew_placeholderDescription": "Worum geht es in Ihrer Sammlung?",
   "collections_noCollections": "Es sind keine öffentlichen Sammlungen verfügbar.",
-  "collections_noOrgaCollections": "Sie wurden bisher zu keiner Sammlung eingeladen."
+  "collections_noOrgaCollections": "Sie wurden bisher zu keiner Sammlung eingeladen.",
+  "COLOR_NAME": {
+    "BLACK": "Schwarz",
+    "WHITE": "Weiß",
+    "GRAY": "Grau",
+    "DARK": "Dunkel{{ color }}",
+    "LIGHT": "Hell{{ color }}",
+    "RED": "Rot",
+    "ORANGE": "Orange",
+    "YELLOW": "Gelb",
+    "GREEN": "Grün",
+    "TURQUOISE": "Türkis",
+    "BLUE": "Blau",
+    "VIOLET": "Violett",
+    "PURPLE": "Lila",
+    "PINK": "Pink",
+    "BROWN": "Braun",
+    "OLIVE": "Oliv",
+    "PETROL": "Petrol"
+  }
 }

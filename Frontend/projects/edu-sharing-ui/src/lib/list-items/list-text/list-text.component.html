@@ -159,12 +159,17 @@
   @if (provideLabel) {
   <span class="cdk-visually-hidden">{{ getI18n(item) | translate }}:</span>
   } @if (['title', 'cm:title', 'cclom:title'].includes(item.name)) {
-  {{ $any(getNode()) | nodeTitle }}
+  <span [attr.lang]="$any(getNode()) | nodeContentLanguage">{{ $any(getNode()) | nodeTitle }}</span>
   } @if (['name', 'cm:name'].includes(item.name)) {
   {{ $any(getNode()) | nodeTitle : { type: 'name' } }}
   } @if (!['name', 'cm:name', 'title', 'cm:title', 'cclom:title'].includes(item.name)) { @if
   (DATE_FIELDS.indexOf(item.name) === -1 && VCARD_FIELDS.indexOf(item.name) === -1) {
-  {{ displayName$ | async }}
+  <span
+    [attr.lang]="
+      item.name === 'cclom:general_description' ? ($any(getNode()) | nodeContentLanguage) : null
+    "
+    >{{ displayName$ | async }}</span
+  >
   } @if (DATE_FIELDS.includes(item.name)) {
   {{
                         ($any(getNode()).properties?.[item.name + '_LONG']?.[0] || $any(getNode()).properties[item.name]?.[0])

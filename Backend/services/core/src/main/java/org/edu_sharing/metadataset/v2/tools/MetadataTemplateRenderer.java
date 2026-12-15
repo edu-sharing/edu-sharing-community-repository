@@ -153,10 +153,11 @@ public class MetadataTemplateRenderer {
 		String content=template.getHtml();
 		content = replaceI18nStrings(content);
 		for(MetadataWidget srcWidget : mds.getWidgets()){
-			MetadataWidget widget=mds.findWidgetForTemplateAndCondition(srcWidget.getId(),template.getId(),properties);
 			int start=content.indexOf("<"+srcWidget.getId());
 			if(start==-1)
 				continue;
+			// only resolve widgets used in this template: a widget restricted to other templates (e.g. <template>search</template>) has no variant for this one
+			MetadataWidget widget=mds.findWidgetForTemplateAndCondition(srcWidget.getId(),template.getId(),properties);
 			int end=content.indexOf(">",start);
 			String first=content.substring(0, start);
 			String second=content.substring(end+1);

@@ -242,6 +242,8 @@ $imagePath: '../../../../assets/images/collections/';
             height: 30px;
             margin: 4px 3px;
             cursor: pointer;
+            // faint edge so swatches close to the background color stay distinguishable
+            border: 1px solid color-mix(in srgb, var(--textBlack) 20%, transparent);
         }
         .color-selected {
             // ring reaching outside the swatch, independent of its color

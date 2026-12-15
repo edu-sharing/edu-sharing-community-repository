@@ -1008,6 +1008,7 @@
     "DEFAULT_MODULE_DOWNLOAD": "Download material",
     "DEFAULT_MODULE_OPEN": "Open the material to use it.",
     "DEFAULT_MODULE_OPEN_OR_DOWNLOAD": "Open or download the material to use it.",
+    "MEDIA_UNAVAILABLE": "The file could not be loaded from the external provider. It may have been removed there.",
     "DOWNLOAD": "Download",
     "GO_TO_COURSE": "Go to course",
     "OPEN": "Open",

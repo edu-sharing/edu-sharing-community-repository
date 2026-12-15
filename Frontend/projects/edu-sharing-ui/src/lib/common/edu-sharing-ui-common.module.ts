@@ -21,6 +21,7 @@ import { NodeImageSizePipe } from '../pipes/node-image-size.pipe';
 import { NodeImagePipe } from '../pipes/node-image.pipe';
 import { NodePersonNamePipe } from '../pipes/node-person-name.pipe';
 import { NodeTitlePipe } from '../pipes/node-title.pipe';
+import { NodeContentLanguagePipe } from '../pipes/node-content-language.pipe';
 import { OptionTooltipPipe } from '../pipes/option-tooltip.pipe';
 import { ReplaceCharsPipe } from '../pipes/replace-chars.pipe';
 import { VCardNamePipe } from '../pipes/vcard-name.pipe';
@@ -71,6 +72,7 @@ import { DropdownBottomSheetComponent } from '../dropdown/dropdown-bottom-sheet/
         NodeLicensePipe,
         NodePersonNamePipe,
         NodeTitlePipe,
+        NodeContentLanguagePipe,
         AssignmentPipe,
         NodeUrlComponent,
         OptionTooltipPipe,
@@ -123,6 +125,7 @@ import { DropdownBottomSheetComponent } from '../dropdown/dropdown-bottom-sheet/
         NodeImageSizePipe,
         NodePersonNamePipe,
         NodeTitlePipe,
+        NodeContentLanguagePipe,
         AssignmentPipe,
         NodeUrlComponent,
         ToolpermissionPipe,

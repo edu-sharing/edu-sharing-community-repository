@@ -71,7 +71,8 @@ public class MetadataQuery extends MetadataQueryBase implements Serializable {
 	public void overrideWith(MetadataQuery query) {
 		if(query.applyBasequery!=null)
 			this.applyBasequery=query.applyBasequery;
-		if(query.basequery!=null)
+		// the reader always sets a (possibly empty) map, an override without own <basequery> must keep the inherited one
+		if(query.basequery!=null && !query.basequery.isEmpty())
 			this.basequery=query.basequery;
 		if(query.conditions!=null && !query.conditions.isEmpty())
 			this.conditions=query.conditions;

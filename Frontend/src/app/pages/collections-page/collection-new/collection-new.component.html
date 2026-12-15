@@ -267,7 +267,21 @@
                 (click)="setColor(color)"
               >
                 <span class="cdk-visually-hidden">
+                  @if (colorNames[index]; as colorName) {
+                  {{
+                    'collectionNew_colorIndexName'
+                      | translate
+                        : {
+                            index: index + 1,
+                            name: colorName.shadeKey
+                              ? (colorName.shadeKey
+                                | translate : { color: (colorName.key | translate | lowercase) })
+                              : (colorName.key | translate)
+                          }
+                  }}
+                  } @else {
                   {{ 'collectionNew_colorIndex' | translate : { index: index + 1 } }}
+                  }
                 </span>
               </li>
               }

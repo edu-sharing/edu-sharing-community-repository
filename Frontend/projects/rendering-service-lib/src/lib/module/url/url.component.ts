@@ -21,12 +21,11 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { RenderData } from '../../dto/RenderData';
 import { UrlEmbeddings } from '../../dto/FrontendModuleConfig';
-import { AccessibilityService, EduSharingUiModule } from 'ngx-edu-sharing-ui';
+import { AccessibilityService, EduSharingUiModule, InfoMessageComponent } from 'ngx-edu-sharing-ui';
 import { TrackingService } from '../../../tracking.service';
 import { GdprService } from '../../../gdpr.service';
 import { GdprConfig } from '../../dto/GdprConfig';
-import { TranslateService } from '@ngx-translate/core';
-import { firstValueFrom, Subscription } from 'rxjs';
+import { Subscription } from 'rxjs';
 import { GlobalStateService } from 'ngx-rendering-service-api';
 
 @Component({
@@ -37,6 +36,7 @@ import { GlobalStateService } from 'ngx-rendering-service-api';
         MatIconModule,
         MatProgressSpinnerModule,
         EduSharingUiModule,
+        InfoMessageComponent,
     ],
     templateUrl: './url.component.html',
     styleUrl: './url.component.scss',
@@ -45,7 +45,6 @@ export class UrlComponent implements RenderModule, OnInit, OnChanges, OnDestroy 
     private sanitizer = inject(DomSanitizer);
     private trackingService = inject(TrackingService);
     private gdprService = inject(GdprService);
-    private translate = inject(TranslateService);
     private accessibilityService = inject(AccessibilityService);
     private globalStateService = inject(GlobalStateService);
     private elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -64,13 +63,20 @@ export class UrlComponent implements RenderModule, OnInit, OnChanges, OnDestroy 
     sanitizedUrl: SafeResourceUrl | null = null;
     url: string = '';
     previewUrl: string = '';
-    gdprInfoText: string = '';
     isContrastMode: boolean = false;
     private hasBeenClicked: boolean = false;
     private contrastModeSubscription?: Subscription;
     // True while a fresh link is being fetched for the Sodix "to original page" button: shows a
     // spinner, disables the button, and marks that the fetched link should be opened once it lands.
     loading = false;
+    // True when a directly embedded external image/audio/video failed to load (e.g. the provider
+    // removed the file and answers with 404). The template then falls back to the link view with
+    // a notice instead of leaving a broken or collapsed media element.
+    mediaUnavailable = false;
+    // True for a free Sodix medium whose mimetype is not played out: it links straight to the node's
+    // own page (ccm:wwwurl), as the legacy rendering service did - no fetch and no Sodix player, which
+    // can only show "Failed to resolve webviewer type" for such a medium (e.g. a web page, text/html).
+    sodixNodeLink = false;
     static readonly LTI_QUERY = '&editMode=false&launchPresentation=iframe';
 
     async ngOnInit() {
@@ -82,7 +88,6 @@ export class UrlComponent implements RenderModule, OnInit, OnChanges, OnDestroy 
             });
         if (this.node) {
             this.gdpr = await this.gdprService.getGdprConfig(this.node);
-            await this.getGdprText();
         }
     }
 
@@ -125,7 +130,15 @@ export class UrlComponent implements RenderModule, OnInit, OnChanges, OnDestroy 
         this.reload.emit();
     }
 
+    /** Error handler of the directly embedded external media elements. */
+    onMediaError(): void {
+        this.mediaUnavailable = true;
+    }
+
     private setupContent(): void {
+        // A (re)computed link gets a fresh chance to load.
+        this.mediaUnavailable = false;
+        this.sodixNodeLink = false;
         if (this.data?.module === 'SODIX') {
             this.processSodix();
         } else if (this.data?.module === 'OMEGA') {
@@ -157,7 +170,13 @@ export class UrlComponent implements RenderModule, OnInit, OnChanges, OnDestroy 
 
     consentToGdprWarning() {
         if (this.isGdprGeneric()) {
-            window.open(this.url, '_blank');
+            if (this.url) {
+                window.open(this.url, '_blank');
+            } else if (this.data?.module === 'SODIX') {
+                // A deferred Sodix link is not known yet: fetch it and open it once it arrives,
+                // instead of opening an empty window.
+                this.onFetchAndOpen();
+            }
         }
         this.gdpr = null;
         if (this.node?.ref.id && this.node?.ref.repo) {
@@ -255,23 +274,15 @@ export class UrlComponent implements RenderModule, OnInit, OnChanges, OnDestroy 
         return this.embedding === UrlEmbeddings.LINK;
     }
 
-    async getGdprText() {
-        if (this.gdpr !== null) {
-            if (this.isGdprGeneric()) {
-                this.gdprInfoText = await firstValueFrom(
-                    this.translate.get('RENDERING.GDPR.EXTERNAL_SITE_INFO'),
-                );
-            } else {
-                const name =
-                    this.gdpr.name === 'EXTERNAL_SOURCES'
-                        ? await firstValueFrom(this.translate.get('RENDERING.GDPR.EXTERNAL_SOURCE'))
-                        : this.gdpr.name;
-                const template = await firstValueFrom(
-                    this.translate.get('RENDERING.GDPR.EXTERNAL_CONTENT_INFO'),
-                );
-                this.gdprInfoText = template.replace('{{EXTERNAL_RESOURCE}}', name);
-            }
-        }
+    /**
+     * The name of the external resource in the consent notice. Translated in the template (as is the
+     * whole notice), so the text follows the language once it is loaded - a one-off lookup on init
+     * could run before that and leave the raw translation key on screen.
+     */
+    gdprResourceName(): string {
+        return this.gdpr?.name === 'EXTERNAL_SOURCES'
+            ? 'RENDERING.GDPR.EXTERNAL_SOURCE'
+            : this.gdpr?.name ?? '';
     }
 
     private processSodix(): void {
@@ -282,15 +293,22 @@ export class UrlComponent implements RenderModule, OnInit, OnChanges, OnDestroy 
         const additionalData = jobData?.additionalData;
         const downloadUrl = additionalData?.['downloadUrl'] ?? undefined;
         this.globalStateService.setDownloadUrl(downloadUrl);
+        const playoutMimetypes = additionalData?.['playoutMimetypes'] ?? '';
+        // The service defers a free medium only when its mimetype is not played out (paid media are
+        // always deferred); once links were fetched, the repository's pattern tells.
+        const notPlayedOut =
+            this.data?.deferred === true ||
+            (playoutMimetypes !== '' &&
+                !new RegExp(playoutMimetypes).test(this.node?.mimetype || ''));
+        const nodeUrl = this.node?.properties?.['ccm:wwwurl']?.[0] ?? '';
+        if (!isPaidMedia && notPlayedOut && /^https?:\/\//i.test(nodeUrl)) {
+            this.url = nodeUrl;
+            this.embedding = UrlEmbeddings.LINK;
+            this.sodixNodeLink = true;
+            return;
+        }
         const checkIfIframeAllowed = (): boolean => {
-            if (isPaidMedia) {
-                return false;
-            }
-            const playoutMimetypes = additionalData?.['playoutMimetypes'] ?? '';
-            if (
-                playoutMimetypes !== '' &&
-                !new RegExp(playoutMimetypes).test(this.node?.mimetype || '')
-            ) {
+            if (isPaidMedia || notPlayedOut) {
                 return false;
             }
             const allowExternalFrameSrc =

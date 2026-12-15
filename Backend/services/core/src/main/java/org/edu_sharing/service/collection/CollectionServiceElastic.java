@@ -411,10 +411,16 @@ public class CollectionServiceElastic implements CollectionService {
     public String mapNodeId(String originalNodeId, String sourceRepositoryId) throws Throwable {
         if (sourceRepositoryId != null) {
             ApplicationInfo rep = ApplicationInfoList.getRepositoryInfoById(sourceRepositoryId);
-            if (rep.ishomeNode() || ApplicationInfo.REPOSITORY_TYPE_LOCAL.equals(rep.getRepositoryType())) {
-                return originalNodeId;
+            if (!rep.ishomeNode() && !ApplicationInfo.REPOSITORY_TYPE_LOCAL.equals(rep.getRepositoryType())) {
+                // getOrCreateRemoteMetadataObject runs as system, so check the toolpermission for the calling user first
+                ToolPermissionHelper.throwIfToolpermissionMissing(CCConstants.CCM_VALUE_TOOLPERMISSION_REPOSITORY_PREFIX + sourceRepositoryId);
+                return RemoteObjectService.getOrCreateRemoteMetadataObject(sourceRepositoryId, originalNodeId);
             }
-            return RemoteObjectService.getOrCreateRemoteMetadataObject(sourceRepositoryId, originalNodeId);
+        }
+        // an already existing local remote object (e.g. from app:company_home/ccm:remote_ios) may be passed directly by its local id
+        String remoteRepositoryToolPermission = RemoteObjectService.getRemoteRepositoryToolPermission(originalNodeId);
+        if (remoteRepositoryToolPermission != null) {
+            ToolPermissionHelper.throwIfToolpermissionMissing(remoteRepositoryToolPermission);
         }
         return originalNodeId;
     }
@@ -1254,16 +1260,32 @@ public class CollectionServiceElastic implements CollectionService {
                 temp = create(null,temp);
 
                 NodeRef tempNodeRef = new NodeRef(StoreRef.STORE_REF_WORKSPACE_SPACESSTORE,temp.nodeId);
-                copyInternal(copyResult,null,src, tempNodeRef, copyRoot, copyRefs, copyPermissions,copyChildCollections);
+                // the steps run in transactions of their own, so the temp collection is removed explicitly
+                try {
+                    copyInternal(copyResult,null,src, tempNodeRef, copyRoot, copyRefs, copyPermissions,copyChildCollections);
 
-                for(ChildAssociationRef childAssociationRef : nodeService.getChildAssocs(tempNodeRef)){
-                    eduNodeService.moveNode(dst.getId(),CCConstants.CM_ASSOC_FOLDER_CONTAINS,childAssociationRef.getChildRef().getId());
+                    for(ChildAssociationRef childAssociationRef : nodeService.getChildAssocs(tempNodeRef)){
+                        eduNodeService.moveNode(dst.getId(),CCConstants.CM_ASSOC_FOLDER_CONTAINS,childAssociationRef.getChildRef().getId());
+                    }
+                } finally {
+                    removeTempCollection(temp.nodeId);
                 }
-                eduNodeService.removeNode(temp.nodeId, null, false);
                 copyResult.root = dst;
             }
         }
         return copyResult;
+    }
+
+    /**
+     * Deletes the temp collection of a copy, including what is left in it. A failure is only logged,
+     * so it never hides the exception the copy itself may be propagating.
+     */
+    private void removeTempCollection(String nodeId) {
+        try {
+            eduNodeService.removeNode(nodeId, null, false);
+        } catch (Throwable t) {
+            log.warn("Could not remove the temporary collection {} of a collection copy", nodeId, t);
+        }
     }
 
     private String getNodeIdPath(NodeRef nodeRef){
@@ -1336,7 +1358,11 @@ public class CollectionServiceElastic implements CollectionService {
             try {
                 ACL acl = eduPermissionService.getPermissions(src.getId());
                 eduPermissionService.setPermissions(result, Arrays.asList(acl.getAces()));
-            }catch (AccessDeniedException e){
+            }catch (AccessDeniedException | ToolPermissionException e){
+                copyResult.entries.add(new CopyResult.Entry(result,CopyResult.ErrorCode.NO_RIGHTS_ON_PERMISSIONS));
+            }catch (Exception e){
+                // e.g. a shared authority that was deleted meanwhile: the copy stays without the permissions
+                log.warn("Could not copy the permissions of {} to the collection copy {}", src.getId(), result, e);
                 copyResult.entries.add(new CopyResult.Entry(result,CopyResult.ErrorCode.NO_RIGHTS_ON_PERMISSIONS));
             }
         }

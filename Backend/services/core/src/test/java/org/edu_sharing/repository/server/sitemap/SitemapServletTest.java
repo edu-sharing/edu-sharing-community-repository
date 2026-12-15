@@ -65,6 +65,20 @@ class SitemapServletTest {
     }
 
     @Test
+    void staticPageImageIsListedAsSitemapImage() {
+        Urlset set = SitemapServlet.buildStaticUrlset(pages("""
+                pages: [
+                    { path: "components/search", image: { url: "/assets/images/search.jpg", width: 1200, height: 630 } }
+                    { path: "components/collections", image: { url: "https://cdn.example.org/collections.jpg" } }
+                    { path: "" }
+                ]"""), "https://repository.example.org/edu-sharing");
+        List<Urlset.Url> urls = List.copyOf(set.url);
+        assertEquals("https://repository.example.org/edu-sharing/assets/images/search.jpg", urls.get(0).image.iterator().next().loc);
+        assertEquals("https://cdn.example.org/collections.jpg", urls.get(1).image.iterator().next().loc);
+        assertTrue(urls.get(2).image.isEmpty());
+    }
+
+    @Test
     void sessionIdIsRemovedFromTheDownloadUrl() {
         assertEquals(
                 "https://host/edu-sharing/eduservlet/redirect?APP_ID=local&NODE_ID=abc&params=display%3Ddownload",

@@ -11,6 +11,7 @@ import org.alfresco.repo.security.authentication.AuthenticationUtil.RunAsWork;
 import org.alfresco.repo.security.permissions.AccessDeniedException;
 import org.alfresco.service.ServiceRegistry;
 import org.alfresco.service.cmr.repository.ChildAssociationRef;
+import org.alfresco.service.cmr.repository.InvalidNodeRefException;
 import org.alfresco.service.cmr.repository.StoreRef;
 import org.alfresco.service.cmr.security.NoSuchPersonException;
 import org.alfresco.service.cmr.security.PermissionService;
@@ -496,7 +497,13 @@ public class PersonDao {
             profile.setEmail("");
         }
         profile.setPrimaryAffiliation(getPrimaryAffiliation());
-        profile.setAvatar(getAvatar(getAvatarNode()));
+        org.alfresco.service.cmr.repository.NodeRef avatarNode = getAvatarNode();
+        String avatar = getAvatar(avatarNode);
+        if (avatarNode != null && avatar == null) {
+            // cached avatar node no longer exists (deleted without removeAvatar), drop the stale cache entry
+            PersonCache.reset(getAuthorityName());
+        }
+        profile.setAvatar(avatar);
         profile.setAbout(getAbout());
         profile.setSkills(getSkills());
         profile.setVCard(getVCard());
@@ -610,7 +617,13 @@ public class PersonDao {
         if (avatarNode == null || avatarNode.getId() == null) {
             return null;
         }
-        return NodeServiceHelper.getPreview(avatarNode).getUrl();
+        try {
+            return NodeServiceHelper.getPreview(avatarNode).getUrl();
+        } catch (InvalidNodeRefException e) {
+            // avatar node was deleted (e.g. via workspace/search) but is still referenced by a person / user cache
+            Logger.getLogger(PersonDao.class).info("Avatar node " + avatarNode + " no longer exists");
+            return null;
+        }
     }
 
     public void removeAvatar() throws DAOException {
@@ -618,7 +631,12 @@ public class PersonDao {
         try {
             org.alfresco.service.cmr.repository.NodeRef currentAvatar = getAvatarNode();
             if (currentAvatar != null) {
-                this.nodeService.removeNode(currentAvatar.getId(), getNodeId(), false);
+                try {
+                    this.nodeService.removeNode(currentAvatar.getId(), getNodeId(), false);
+                } catch (InvalidNodeRefException e) {
+                    // cached avatar was already deleted elsewhere (e.g. via workspace/search), nothing left to remove
+                    logger.info("Avatar node " + currentAvatar + " of " + getAuthorityName() + " no longer exists");
+                }
 				PersonCache.reset(getAuthorityName());
             }
         } catch (Throwable t) {
@@ -632,13 +650,22 @@ public class PersonDao {
             org.alfresco.service.cmr.repository.NodeRef currentAvatar = getAvatarNode();
             ImageTool.VerifyResult result = ImageTool.verifyAndPreprocessImage(is, ImageTool.MAX_THUMB_SIZE);
             String nodeId = null;
-            if (currentAvatar == null) {
+            if (currentAvatar != null) {
+                nodeId = currentAvatar.getId();
+                try {
+                    NodeServiceHelper.setCreateVersion(nodeId, false);
+                } catch (InvalidNodeRefException e) {
+                    // cached avatar was deleted elsewhere (e.g. via workspace/search) without resetting the PersonCache, create a new one
+                    logger.info("Avatar node " + currentAvatar + " of " + getAuthorityName() + " no longer exists, creating a new one");
+                    PersonCache.reset(getAuthorityName());
+                    nodeId = null;
+                }
+            }
+            if (nodeId == null) {
                 nodeId = this.nodeService.createNode(getNodeId(), CCConstants.CCM_TYPE_IO, new HashMap<>(), CCConstants.ASSOC_USER_PREFERENCEIMAGE);
                 this.baseClient.createAssociation(getNodeId(), nodeId, CCConstants.ASSOC_USER_AVATAR);
-            } else {
-                nodeId = currentAvatar.getId();
+                NodeServiceHelper.setCreateVersion(nodeId, false);
             }
-            NodeServiceHelper.setCreateVersion(nodeId, false);
             nodeService.writeContent(StoreRef.STORE_REF_WORKSPACE_SPACESSTORE, nodeId, result.getInputStream(), result.getMediaType().toString(), null, CCConstants.CM_PROP_CONTENT);
             this.nodeService.setPermissions(nodeId, CCConstants.AUTHORITY_GROUP_EVERYONE, new String[]{CCConstants.PERMISSION_CONSUMER}, true);
 		    PersonCache.reset(getAuthorityName());

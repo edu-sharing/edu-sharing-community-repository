@@ -73,6 +73,13 @@ public class MetadataReader {
                 true);
     }
 
+    static String stripXmlSuffix(String mdsSet) {
+        if (mdsSet != null && mdsSet.toLowerCase().endsWith(".xml")) {
+            return mdsSet.substring(0, mdsSet.length() - 4);
+        }
+        return mdsSet;
+    }
+
     public static MetadataSet getMetadataset(ApplicationInfo appId, String mdsSet, String locale) throws Exception {
         return getMetadataset(appId, mdsSet, locale, true);
     }
@@ -92,12 +99,11 @@ public class MetadataReader {
         if (!mdsSet.equals("-default-") && !mdsSet.equals(CCConstants.metadatasetdefault_id)) {
             if (checkConfigurationState) {
 
-                if (ApplicationInfoList.getApplicationInfos().values().stream().map(ApplicationInfo::getMetadatsets).
-                        anyMatch((a) -> Arrays.asList(a).contains(mdsSet))) {
-                    mdsName = mdsSet;
-                    if (mdsName.toLowerCase().endsWith(".xml")) {
-                        mdsName = mdsName.substring(0, mdsName.length() - 4);
-                    }
+                // an mds may be requested with or without its .xml suffix (e.g. "mds_pixabay.xml" as stored on remote objects)
+                if (ApplicationInfoList.getApplicationInfos().values().stream().map(ApplicationInfo::getMetadatsets)
+                        .filter(Objects::nonNull)
+                        .anyMatch((a) -> Arrays.stream(a).map(MetadataReader::stripXmlSuffix).anyMatch(stripXmlSuffix(mdsSet)::equals))) {
+                    mdsName = stripXmlSuffix(mdsSet);
                 } else {
                     throw new IllegalArgumentException("Invalid mds set " + mdsSet + ", was not found in any app");
                 }

@@ -1146,6 +1146,7 @@
     "DEFAULT_MODULE_DOWNLOAD": "Laden Sie das Material herunter, um es zu benutzen.",
     "DEFAULT_MODULE_OPEN": "Öffnen Sie das Material, um es zu benutzen.",
     "DEFAULT_MODULE_OPEN_OR_DOWNLOAD": "Öffnen Sie das Material oder laden Sie es herunter, um es zu benutzen.",
+    "MEDIA_UNAVAILABLE": "Die Datei konnte beim externen Anbieter nicht geladen werden. Möglicherweise wurde sie dort entfernt.",
     "DOWNLOAD": "Herunterladen",
     "GO_TO_COURSE": "Zum Kurs springen",
     "OPEN": "Öffnen",
