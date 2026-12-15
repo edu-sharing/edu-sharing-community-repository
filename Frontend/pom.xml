@@ -89,6 +89,16 @@
                             <arguments>run print-licenses</arguments>
                         </configuration>
                     </execution>
+                    <execution>
+                        <id>frontend-sbom</id>
+                        <goals>
+                            <goal>npm</goal>
+                        </goals>
+                        <phase>process-classes</phase>
+                        <configuration>
+                            <arguments>run sbom</arguments>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
 
