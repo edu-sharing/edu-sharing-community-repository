@@ -441,11 +441,12 @@ public class ActivityStatisticService {
     /**
      * delete all tracked data for a given user
      * This method can do nothing, depending on the configured @UserTrackingMode
-     * It will only do something if the mode is NOT set to "none"
+     * It will only do something if the mode is NOT set to "none" or "session"
+     * (in session mode the tracked authority depends on the session of the tracked user and can not be resolved afterwards)
      */
     public void deleteUserData(String username) {
-        if (config.getUserMode().equals(UserTrackingMode.none)) {
-            log.info("User tracking is set to none, deleteUserData will do nothing");
+        if (Arrays.asList(UserTrackingMode.none, UserTrackingMode.session).contains(config.getUserMode())) {
+            log.info("User tracking is set to " + config.getUserMode() + ", deleteUserData will do nothing");
             return;
         }
         nodeTrackingMapper.deleteNodesByAuthority(activityStatisticsUtil.getTrackedUsername(username));
@@ -455,11 +456,11 @@ public class ActivityStatisticService {
     /**
      * reassign all tracked data for a given user to a new user (usually a dummy)
      * This method can do nothing, depending on the configured @UserTrackingMode
-     * It will only do something if the mode is NOT set to "none"
+     * It will only do something if the mode is NOT set to "none" or "session"
      */
     public void reassignUserData(String oldUsername, String newUsername) {
         if (Arrays.asList(UserTrackingMode.none, UserTrackingMode.session).contains(config.getUserMode())) {
-            log.info("User tracking is set to none or session, reassignUserData will do nothing");
+            log.info("User tracking is set to " + config.getUserMode() + ", reassignUserData will do nothing");
             return;
         }
 
