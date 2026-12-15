@@ -26,6 +26,7 @@
     [showStampEditor]="false"
     [authorization]="true"
     [useInlineScripts]="false"
+    (pagesLoaded)="applyContentLanguageFallback()"
   >
   </ngx-extended-pdf-viewer>
 </div>

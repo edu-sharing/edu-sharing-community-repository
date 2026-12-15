@@ -3,6 +3,7 @@
   <iframe
     #iframeEl
     [title]="node?.title ?? 'H5P'"
+    [attr.lang]="node?.title ? (node | nodeContentLanguage) : null"
     class="frame"
     [src]="sanitizedUrl"
     allow="camera; microphone; fullscreen"
