@@ -15,7 +15,9 @@
 
         .node-data-primary {
             font-weight: bold;
-            padding-bottom: 5px;
+            /* margin, not padding: overflow clips at the padding edge, so padding would
+               expose the top of the next clamped line */
+            margin-bottom: 5px;
             @include limitLineCount(1, 1.25);
         }
 

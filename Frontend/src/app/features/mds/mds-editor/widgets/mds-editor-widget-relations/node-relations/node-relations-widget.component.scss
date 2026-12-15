@@ -1,4 +1,5 @@
 @use 'projects/edu-sharing-ui/assets/scss/variables-scss' as *;
+@use 'projects/edu-sharing-ui/assets/scss/mixins' as *;
 
 .node-relations-widget {
     padding: 15px 20px;
@@ -16,6 +17,10 @@
         es-node-row {
             ::ng-deep .node-row {
                 background-color: $cardLightBackground;
+            }
+            /* related materials often have long titles: show up to two lines */
+            ::ng-deep .node-data-primary {
+                @include limitLineCount(2, 1.25);
             }
         }
         .current-version {
