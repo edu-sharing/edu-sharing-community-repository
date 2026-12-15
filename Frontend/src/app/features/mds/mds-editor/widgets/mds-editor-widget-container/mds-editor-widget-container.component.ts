@@ -243,6 +243,14 @@ export class MdsEditorWidgetContainerComponent
         return !!this.control?.invalid && (this.control.touched || this.control.dirty);
     }
 
+    /** Required markers are only relevant when editing, not in any search context. */
+    shouldShowRequiredMarker(): boolean {
+        return (
+            this.widget?.definition?.isRequired === 'mandatory' &&
+            !['search', 'searchFacetSuggestion'].includes(this.mdsEditorInstance.editorMode)
+        );
+    }
+
     shouldShowBulkEditToggle(): boolean {
         return (
             this.editorBulkMode?.isBulk &&
