@@ -147,7 +147,12 @@ public class DelegatedAccessAuthenticator {
         try {
             proofValidator.validate(proofs.get(0), request.getMethod(), request.getRequestURI(), dPoPToken(request.getHeader("Authorization")), true, jkt);
         } catch (DPoPProofException e) {
-            log.info("DPoP proof rejected: {}", e.getMessage());
+            if (DPoPProofException.USE_DPOP_NONCE.equals(e.getError())) {
+                // the regular nonce handshake of RFC 9449: the client retries with the nonce of the response
+                log.debug("DPoP proof without a current nonce, asking for the nonce: {}", e.getMessage());
+            } else {
+                log.info("DPoP proof rejected: {}", e.getMessage());
+            }
             return unauthorized(response, e.getError(), e.getMessage());
         }
 
