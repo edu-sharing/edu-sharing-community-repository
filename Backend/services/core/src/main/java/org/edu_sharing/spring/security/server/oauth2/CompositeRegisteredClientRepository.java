@@ -1,5 +1,6 @@
 package org.edu_sharing.spring.security.server.oauth2;
 
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 
@@ -11,8 +12,12 @@ import java.util.List;
  * Documents, later) are consulted only for a client the earlier ones do not know. So a configured client can never be shadowed by a
  * dynamically discovered one.
  * <p>
- * Read only: the clients are not saved here.
+ * Read only: the clients are not saved here. The one exception is a save of a client that one of the repositories already knows: Spring's
+ * {@code ClientSecretAuthenticationProvider} saves the client again whenever the password encoder reports that the stored secret should be
+ * upgraded (always the case for a {@code {noop}} secret, the documented format), and that must not fail the token request. Such a save is
+ * ignored; the secret stays as configured. Saving an unknown client is still refused.
  */
+@Slf4j
 public final class CompositeRegisteredClientRepository implements RegisteredClientRepository {
 
     private final List<RegisteredClientRepository> delegates;
@@ -30,6 +35,11 @@ public final class CompositeRegisteredClientRepository implements RegisteredClie
 
     @Override
     public void save(RegisteredClient registeredClient) {
+        if (findById(registeredClient.getId()) != null || findByClientId(registeredClient.getClientId()) != null) {
+            log.debug("ignoring the save of oauth2 client {}: it is read from the configuration, the secret stays as configured",
+                    registeredClient.getClientId());
+            return;
+        }
         throw new UnsupportedOperationException("the oauth2 clients of this repository are read from the configuration");
     }
 
