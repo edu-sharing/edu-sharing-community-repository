@@ -66,7 +66,8 @@ class OAuth2TokenServiceTest {
         home = mock(ApplicationInfo.class);
         when(home.isTrustedHost("repo.example.org")).thenReturn(true);
         when(home.isTrustedHost("alias.example.org")).thenReturn(true);
-        when(home.getBaseUrl()).thenReturn("https://repo.example.org");
+        when(home.getBaseUrl()).thenReturn("http://repository-service:8080");
+        when(home.getClientBaseUrl()).thenReturn("https://repo.example.org/edu-sharing");
 
         clients = mock(RegisteredClientRepository.class);
         when(clients.findByClientId("known-client")).thenReturn(mock(RegisteredClient.class));

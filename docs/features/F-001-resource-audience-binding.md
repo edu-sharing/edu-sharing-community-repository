@@ -12,7 +12,7 @@ Client configuration
 - AC-2 A client whose `resources` contains an entry that is not an absolute `http(s)` URL, or that has a fragment, is rejected when its configuration is mapped (`IllegalArgumentException`), like any other misconfigured client; the other clients are not affected.
 - AC-3 A client without `resources` (or with an empty list) has no resource setting.
 - AC-26 A client with `resources` that is connector-like (`private_key_jwt` and the token exchange grant, see `RegisteredClientMapper.isConnector`) is rejected when its configuration is mapped (`IllegalArgumentException`); the other clients are not affected.
-- AC-27 A client whose `resources` contains the REST audience `<base-url>/edu-sharing/rest` (`<base-url>` is the base URL of the home repository, exact string comparison) is rejected when its configuration is mapped (`IllegalArgumentException`), so that no client gets a token for the REST API without the token exchange of the separate token exchange spec.
+- AC-27 A client whose `resources` contains the REST audience `<base-url>/edu-sharing/rest` (`<base-url>` is the public base URL of the home repository: client protocol, domain and client port, so `<base-url>/edu-sharing` is `ApplicationInfo.getClientBaseUrl()`, not the internal host and port of `ApplicationInfo.getBaseUrl()`; exact string comparison) is rejected when its configuration is mapped (`IllegalArgumentException`), so that no client gets a token for the REST API without the token exchange of the separate token exchange spec.
 
 Authorization request (RFC 8707)
 The errors of AC-5 to AC-7 and AC-24 are delivered following Spring's rule for request errors: a redirect to the validated redirect uri with `error=invalid_target` when the redirect uri is valid, otherwise an error response without redirect. The `resource` value is compared with the entries of `resources` as an exact string, without normalisation.
@@ -38,7 +38,7 @@ Access token audience
 - AC-17 The one token customizer sets `aud` as in AC-14 and in the same token still sets `node` and `actions` for a delegated authorization (behaviour of the connector flow unchanged).
 
 REST API
-- AC-18 A request to the REST API with an own bearer token whose `aud` contains `<base-url>/edu-sharing/rest` (`<base-url>` is the base URL of the home repository) is authenticated as the user of the token.
+- AC-18 A request to the REST API with an own bearer token whose `aud` contains `<base-url>/edu-sharing/rest` (`<base-url>` is the public base URL of the home repository, as in AC-27) is authenticated as the user of the token.
 - AC-19 A request to the REST API with an own bearer token whose `aud` is the client id of a static client without `resources` is authenticated as the user of the token (legacy).
 - AC-20 A request to the REST API with an own bearer token whose `aud` is a resource of a client with `resources` is answered with 401.
 - AC-21 A request to the REST API with an own bearer token whose `aud` is the client id of a static client with `resources` is answered with 401.
@@ -91,7 +91,7 @@ Existing tests that stay unchanged and keep guarding the legacy behaviour: `OAut
 | AC-15 | `ResourceAudienceTokenCustomizerTest`: `F-001 AC-15 sets the same aud on a refreshed access token` |
 | AC-16 | `ResourceAudienceTokenCustomizerTest`: `F-001 AC-16 leaves aud untouched without a granted resource` |
 | AC-17 | `ResourceAudienceTokenCustomizerTest`: `F-001 AC-17 sets aud and keeps node and actions of a delegated authorization` |
-| AC-18 | `OAuth2TokenServiceTest`: `F-001 AC-18 accepts a token with the rest audience` |
+| AC-18 | `OAuth2TokenServiceTest`: `F-001 AC-18 accepts a token with the rest audience`<br>`ResourceBindingTest`: `F-001 AC-18 the rest audience is built from the client base url, not from host and port`<br>`ResourceBindingTest`: `F-001 AC-18 the rest audience contains a non-default client port`<br>`ResourceBindingTest`: `F-001 AC-18 there is no rest audience without a home repository` |
 | AC-19 | `OAuth2TokenServiceTest`: `F-001 AC-19 accepts a token with the client id of a client without resources` |
 | AC-20 | `OAuth2TokenServiceTest`: `F-001 AC-20 rejects a token with the resource of a client with resources` |
 | AC-21 | `OAuth2TokenServiceTest`: `F-001 AC-21 rejects a token with the client id of a client with resources` |

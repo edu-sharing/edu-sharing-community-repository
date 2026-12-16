@@ -1,6 +1,7 @@
 package org.edu_sharing.spring.security.server.oauth2;
 
 import org.apache.commons.lang3.StringUtils;
+import org.edu_sharing.repository.server.tools.ApplicationInfo;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
 import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
@@ -35,18 +36,21 @@ public final class ResourceBinding {
      */
     public static final String SETTING_EXCHANGE_FROM = "settings.client.edu-sharing.exchange-from";
 
-    /** Path of the REST API below the base url of the home repository. */
-    static final String REST_PATH = OAuth2TokenService.OWN_ISSUER_PATH + "/rest";
+    /** Path of the REST API below the public base url of the home repository (which already ends with the web application name). */
+    static final String REST_PATH = "/rest";
 
     private ResourceBinding() {
     }
 
     /**
-     * The audience of the REST API: {@code <base-url>/edu-sharing/rest}, with the base url of the home repository (not the host of a request).
+     * The audience of the REST API: {@code <base-url>/edu-sharing/rest}, where {@code <base-url>/edu-sharing} is the public client base url of the
+     * home repository ({@link ApplicationInfo#getClientBaseUrl()}: client protocol, domain and client port; not the internal host and port, and not
+     * the host of a request). This is the only place that derives it.
      *
-     * @return null if the base url is not known
+     * @return null if the home repository is not known
      */
-    public static String restAudience(String baseUrl) {
+    public static String restAudience(ApplicationInfo home) {
+        String baseUrl = home == null ? null : home.getClientBaseUrl();
         return StringUtils.isBlank(baseUrl) ? null : baseUrl + REST_PATH;
     }
 

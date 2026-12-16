@@ -112,11 +112,7 @@ public class OAuth2AuthorizationServerConfig {
                 // looks the same. spring registers an HttpStatusEntryPoint for them itself, but an
                 // explicitly set entry point wins unconditionally over those mappings, see
                 // ExceptionHandlingConfigurer.getAuthenticationEntryPoint
-                .exceptionHandling(e ->
-                        e.authenticationEntryPoint(new DelegatingAuthenticationEntryPoint(
-                                new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
-                                List.of(new RequestMatcherEntry<AuthenticationEntryPoint>(
-                                        browserFacingEndpoints(), loginUrlAuthenticationEntryPoint)))))
+                .exceptionHandling(e -> e.authenticationEntryPoint(entryPoint(loginUrlAuthenticationEntryPoint)))
                 .with(authorizationServerConfigurer, Customizer.withDefaults());
         http.getConfigurer(OAuth2AuthorizationServerConfigurer.class)
                 .deviceAuthorizationEndpoint(d -> d.verificationUri("/oauth2server/device_verification"))
@@ -159,7 +155,7 @@ public class OAuth2AuthorizationServerConfig {
                 .tokenEndpoint(t -> t.authenticationProviders(providers -> tokenEndpointProviders(providers,
                         http.getSharedObject(OAuth2TokenGenerator.class), http.getSharedObject(OAuth2AuthorizationService.class),
                         dPoPProofValidator, launchTokenVerifier, ResourceTokenExchangeAuthenticationProvider.repositoryToolPermissions(),
-                        () -> ResourceBinding.restAudience(ApplicationInfoList.getHomeRepository().getBaseUrl()))));
+                        () -> ResourceBinding.restAudience(ApplicationInfoList.getHomeRepository()))));
         return http.build();
     }
 
@@ -237,6 +233,27 @@ public class OAuth2AuthorizationServerConfig {
                 PathPatternRequestMatcher.withDefaults().matcher("/components/oauth2consent"));
     }
 
+    /**
+     * The entry point of the authorization server chain: the login page for the endpoints a browser is sent to, the oauth2 error
+     * {@code invalid_client} (F-002 AC-21) for the endpoints a client has to authenticate at, an empty 401 for everything else.
+     */
+    static AuthenticationEntryPoint entryPoint(AuthenticationEntryPoint loginEntryPoint) {
+        return new DelegatingAuthenticationEntryPoint(
+                new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
+                List.of(new RequestMatcherEntry<AuthenticationEntryPoint>(browserFacingEndpoints(), loginEntryPoint),
+                        new RequestMatcherEntry<AuthenticationEntryPoint>(clientAuthenticatedEndpoints(), new ClientAuthenticationEntryPoint())));
+    }
+
+    /**
+     * the endpoints a client has to authenticate at: token, introspection and revocation
+     */
+    private static RequestMatcher clientAuthenticatedEndpoints() {
+        return new OrRequestMatcher(
+                PathPatternRequestMatcher.withDefaults().matcher("/oauth2server/token"),
+                PathPatternRequestMatcher.withDefaults().matcher("/oauth2server/introspect"),
+                PathPatternRequestMatcher.withDefaults().matcher("/oauth2server/revoke"));
+    }
+
     String getLoginPath(){
         if(Arrays.asList(env.getActiveProfiles()).contains(SecurityConfigurationSaml.PROFILE_ID)){
             return SecurityConfigurationSaml.getLoginPath();
@@ -257,7 +274,7 @@ public class OAuth2AuthorizationServerConfig {
     private RegisteredClientRepository staticRegisteredClients() {
         List<RegisteredClient> clients = new ArrayList<>();
         try {
-            String restAudience = ResourceBinding.restAudience(ApplicationInfoList.getHomeRepository().getBaseUrl());
+            String restAudience = ResourceBinding.restAudience(ApplicationInfoList.getHomeRepository());
             for (OAuth2Config.Client client : oAuth2ConfigService.getDefaultConfig().getClients()) {
                 try {
                     clients.add(RegisteredClientMapper.toRegisteredClient(client, restAudience));

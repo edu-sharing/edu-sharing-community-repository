@@ -14,7 +14,7 @@ Client configuration
 - AC-3 A client without `exchangeFrom` (or with an empty list) has no exchange setting.
 - AC-4 A client with `exchangeFrom` whose `clientAuthenticationMethod` is neither `private_key_jwt` nor `client_secret_basic` (for example `none`) is rejected when its configuration is mapped (`IllegalArgumentException`).
 - AC-5 A client with `exchangeFrom` whose `authorizationGrantTypes` do not contain the token exchange grant is rejected when its configuration is mapped (`IllegalArgumentException`).
-- AC-6 A client whose `exchangeFrom` contains the REST audience `<base-url>/edu-sharing/rest` (exact string comparison) is rejected when its configuration is mapped (`IllegalArgumentException`), so that an exchanged token cannot be exchanged again.
+- AC-6 A client whose `exchangeFrom` contains the REST audience `<base-url>/edu-sharing/rest` (`<base-url>` is the public base URL of the home repository: client protocol, domain and client port, so `<base-url>/edu-sharing` is `ApplicationInfo.getClientBaseUrl()`, not the internal host and port; exact string comparison) is rejected when its configuration is mapped (`IllegalArgumentException`), so that an exchanged token cannot be exchanged again.
 - AC-7 A client with `exchangeFrom`, `private_key_jwt` and the token exchange grant is not a connector: it gets neither the connector default lifetime of access tokens (5 minutes) nor the forced rotation of refresh tokens, and the connector rule of F-001 AC-26 does not apply to it.
 - AC-40 A client with both `resources` and `exchangeFrom` is rejected when its configuration is mapped (`IllegalArgumentException`).
 - AC-41 An `exchangeFrom` entry that is not the `resources` entry of any registered client is logged as a warning at startup; the client is still registered (it is not rejected).
@@ -39,7 +39,7 @@ Every failure below is an OAuth2 error response (HTTP 400, or 401 for `invalid_c
 - AC-23 A request with `requested_token_type` other than `urn:ietf:params:oauth:token-type:access_token` is answered with `error=invalid_request`.
 - AC-24 A request with a `resource` or `audience` parameter that is not exactly the REST audience, or with more than one such value, is answered with `error=invalid_target`; with exactly the REST audience (or without both) the request is processed as before.
 - AC-37 A subject token that is bound to a DPoP key (`cnf.jkt`) is exchanged without a proof of that key: the exchanging client is confidential and authenticated and does not hold the key of the client that obtained the subject token. The DPoP rules of AC-14 and AC-15 apply to the issued token only.
-- AC-38 A request whose scope intersection (AC-12) is empty is answered with `error=invalid_scope`; no token is issued and no authorization is saved.
+- AC-38 A request whose scope intersection (AC-12) is empty is answered with `error=invalid_scope`; no token is issued and no authorization is saved. The tool permission of AC-28 is checked before the scope intersection, so a user without `TOOLPERMISSION_MCP` gets `invalid_grant` regardless of the requested scopes.
 
 Spring's standard exchange
 - AC-25 A token exchange request that is neither a launch token exchange of a connector nor an access-token exchange handled by this feature (for example `subject_token_type=urn:ietf:params:oauth:token-type:jwt` with a foreign JWT) is answered with HTTP 400 and an OAuth2 error (`invalid_request`), never with a token and never with a server error; Spring's standard token exchange provider is not part of the provider list, and the refusal with `invalid_request` of every token exchange request that no handler took is the last step of the single token exchange provider chain (`TokenExchangeProviderChain`) of the token endpoint, which asks the launch token exchange and the resource token exchange in turn (instead of the `ProviderNotFoundException` of `ProviderManager`); it is not a separate last provider, because that would replace the error of the refusing provider, as `ProviderManager` keeps only the last exception.
@@ -111,14 +111,14 @@ Test classes are under `Backend/services/core/src/test/java/org/edu_sharing/spri
 | AC-18 | `ResourceTokenExchangeAuthenticationProviderTest`: `F-002 AC-18 refuses a subject token of a resource that is not in exchangeFrom` |
 | AC-19 | `ResourceTokenExchangeAuthenticationProviderTest`: `F-002 AC-19 refuses a client without exchangeFrom` |
 | AC-20 | `ResourceTokenExchangeAuthenticationProviderTest`: `F-002 AC-20 refuses a client without the token exchange grant` |
-| AC-21 | `ResourceTokenExchangeAuthenticationProviderTest`: `F-002 AC-21 refuses a client that is not confidential` |
+| AC-21 | `ResourceTokenExchangeAuthenticationProviderTest`: `F-002 AC-21 refuses a client that is not confidential`<br>`ClientAuthenticationEntryPointTest`: `F-002 AC-21 the entry point answers 401 with a json invalid_client error`<br>`ClientAuthenticationEntryPointTest`: `F-002 AC-21 a token, introspection or revocation request without client authentication gets invalid_client` |
 | AC-22 | `ResourceTokenExchangeAuthenticationProviderTest`: `F-002 AC-22 refuses an actor token` |
 | AC-23 | `ResourceTokenExchangeAuthenticationProviderTest`: `F-002 AC-23 refuses another requested token type` |
 | AC-24 | `ResourceTokenExchangeAuthenticationProviderTest`: `F-002 AC-24 accepts only the rest audience as resource or audience` |
 | AC-25 | `ResourceTokenExchangeAuthenticationProviderTest`: `F-002 AC-25 refuses an exchange that no provider of this repository handles` |
 | AC-26 | `ConnectorLaunchTokenExchangeAuthenticationProviderTest`: `F-002 AC-26 the launch token exchange is unchanged next to the resource exchange`<br>`DelegatedRefreshTokenAuthenticationProviderTest`: `F-002 AC-26 the refresh of a delegated token is unchanged next to the resource exchange` |
 | AC-27 | `ResourceTokenExchangeAuthenticationProviderTest`: `F-002 AC-27 the provider chain refuses and does not issue a token through another provider` |
-| AC-28 | `ResourceTokenExchangeAuthenticationProviderTest`: `F-002 AC-28 refuses a user without TOOLPERMISSION_MCP and checks it for the user of the subject token` |
+| AC-28 | `ResourceTokenExchangeAuthenticationProviderTest`: `F-002 AC-28 refuses a user without TOOLPERMISSION_MCP and checks it for the user of the subject token`<br>`ResourceTokenExchangeAuthenticationProviderTest`: `F-002 AC-28 checks the tool permission before the scope intersection, so a user without it gets invalid_grant` |
 | AC-29 | `ResourceTokenExchangeAuthenticationProviderTest`: `F-002 AC-29 drops mcp:write without TOOLPERMISSION_MCP_WRITE` |
 | AC-30 | `ToolPermissionServiceMcpTest`: `F-002 AC-30 the mcp tool permissions are predefined and not granted to everyone` |
 | AC-31 | `toolpermission-manager.component.spec.ts`: `F-002 AC-31 offers the mcp tool permissions` |

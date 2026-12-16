@@ -42,7 +42,8 @@ class OAuth2AuthorizationServerConfigTest {
         OAuth2ConfigService configService = Mockito.mock(OAuth2ConfigService.class);
         Mockito.when(configService.getDefaultConfig()).thenReturn(config);
         ApplicationInfo home = Mockito.mock(ApplicationInfo.class);
-        Mockito.when(home.getBaseUrl()).thenReturn("https://repo.example.org");
+        Mockito.when(home.getBaseUrl()).thenReturn("http://repository-service:8080");
+        Mockito.when(home.getClientBaseUrl()).thenReturn("https://repo.example.org/edu-sharing");
         OAuth2AuthorizationServerConfig underTest = new OAuth2AuthorizationServerConfig();
         underTest.oAuth2ConfigService = configService;
 

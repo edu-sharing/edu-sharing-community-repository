@@ -481,6 +481,20 @@ class ResourceTokenExchangeAuthenticationProviderTest {
     }
 
     @Test
+    @DisplayName("F-002 AC-28 checks the tool permission before the scope intersection, so a user without it gets invalid_grant")
+    void checksTheToolPermissionBeforeTheScopeIntersection() {
+        // Arrange
+        OAuth2Authorization bob = fixture.subject(spec -> spec.user = "bob");
+
+        // Act
+        String error = refused(bob, request -> request.scopes = Set.of("other"));
+
+        // Assert
+        assertEquals(OAuth2ErrorCodes.INVALID_GRANT, error);
+        assertEquals(List.of("bob:TOOLPERMISSION_MCP"), fixture.toolPermissionChecks);
+    }
+
+    @Test
     @DisplayName("F-002 AC-29 drops mcp:write without TOOLPERMISSION_MCP_WRITE")
     void dropsMcpWriteWithoutToolpermissionMcpWrite() {
         // Arrange

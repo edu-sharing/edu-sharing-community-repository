@@ -226,7 +226,7 @@ public class OAuth2TokenService {
     OAuth2TokenValidator<Jwt> ownAudienceValidator() {
         return jwt -> {
             List<String> audience = jwt.getAudience();
-            String restAudience = ResourceBinding.restAudience(homeRepository().getBaseUrl());
+            String restAudience = ResourceBinding.restAudience(homeRepository());
             if (audience != null && restAudience != null && audience.contains(restAudience)) {
                 return OAuth2TokenValidatorResult.success();
             }
