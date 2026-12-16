@@ -104,6 +104,11 @@ public class ShibbolethServlet extends SpringHttpServlet {
 
         Map<String, String> ssoMap = new HashMap<>();
         mapAttributes(ssoMap, req);
+        if (isLocalSessionWithoutSso(validAuthInfo, ssoMap)) {
+            log.info("no sso username provided, but got valid ticket from session for user:{}", validAuthInfo.get(CCConstants.AUTH_USERNAME));
+            redirect(resp, req, redirectUrl);
+            return;
+        }
         Mapping mapping = ssoMappingProvider.getMapping(ssoMap);
         String username = mapping.isPreferRemoteUser() ? req.getRemoteUser() : ssoMap.get(mapping.getPerson().inverseBidiMap().get(CCConstants.CM_PROP_PERSON_USERNAME));
 
@@ -160,6 +165,13 @@ public class ShibbolethServlet extends SpringHttpServlet {
         } catch (org.alfresco.repo.security.authentication.AuthenticationException e) {
             processError(resp, e);
         }
+    }
+
+    /**
+     * a valid session without any sso attributes, e.g. after a local login: nothing to map, just continue
+     */
+    static boolean isLocalSessionWithoutSso(Map<String, String> validAuthInfo, Map<String, String> ssoMap) {
+        return validAuthInfo != null && ssoMap.get(SSOAuthorityMapper.PARAM_SSO_TYPE) == null;
     }
 
     private static void processError(HttpServletResponse resp, AuthenticationException e) throws IOException {

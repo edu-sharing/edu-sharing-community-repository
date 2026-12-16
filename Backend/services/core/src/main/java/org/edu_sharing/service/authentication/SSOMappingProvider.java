@@ -31,6 +31,10 @@ public class SSOMappingProvider {
     @NotNull
     public Mapping getMapping(Map<String, String> ssoAttributes) {
         String ssoType = ssoAttributes.get(SSOAuthorityMapper.PARAM_SSO_TYPE);
+        if (ssoType == null) {
+            // no sso attributes, e.g. a local login: no attribute mapping, but the security.sso.settings defaults
+            return getDefaultMapping();
+        }
         Mapping mapping = switch (ssoType) {
             case SSOAuthorityMapper.SSO_TYPE_OAUTH -> getOAuthMapping(ssoAttributes);
             case SSOAuthorityMapper.SSO_TYPE_SAML2 -> getSAMLMapping();
@@ -43,10 +47,14 @@ public class SSOMappingProvider {
 
         if (mapping == null) {
             // e.g. oauth registration without mapping: no attribute mapping, but the security.sso.settings defaults
-            return MappingBeanFactory.getMapping(ConfigFactory.empty(), configLoader.getConfig().getConfig(SSOAuthorityMapper.CONFIG_PATH));
+            return getDefaultMapping();
         }
 
         return mapping;
+    }
+
+    private Mapping getDefaultMapping() {
+        return MappingBeanFactory.getMapping(ConfigFactory.empty(), configLoader.getConfig().getConfig(SSOAuthorityMapper.CONFIG_PATH));
     }
 
     private Mapping getLtiMapping() {
