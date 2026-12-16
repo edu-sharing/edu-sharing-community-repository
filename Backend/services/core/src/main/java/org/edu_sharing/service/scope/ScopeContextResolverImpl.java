@@ -1,5 +1,7 @@
 package org.edu_sharing.service.scope;
 
+import org.edu_sharing.alfresco.authentication.LoginInterceptor;
+import org.edu_sharing.alfresco.authentication.subsystems.SubsystemChainingAuthenticationService;
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigUtil;
 import jakarta.servlet.http.HttpServletRequest;
@@ -48,6 +50,21 @@ public class ScopeContextResolverImpl implements ScopeContextResolver {
     void registerQueryPlaceholder() {
         // ${scope} in mds queries (work set filters)
         org.edu_sharing.metadataset.v2.QueryUtils.setActiveScopeSupplier(() -> resolve().map(ActiveScope::getScopeId).orElse(null));
+        // scope of the login request for the login interceptors (e.g. the default upload folder of WLO)
+        SubsystemChainingAuthenticationService.setRequestScopeSupplier(this::getRequestScope);
+    }
+
+    /**
+     * scope of the current request without the checks of {@link #resolve()} (which would cache a result while the
+     * user is still being authenticated): the scope group of the context of the domain, else the scope selected in
+     * the switcher. null while scopes are disabled or without a request
+     */
+    String getRequestScope() {
+        if (!scopesSettings.isEnabled() || getRequest() == null) {
+            return null;
+        }
+        String contextScope = getContextScopeGroup(getCurrentContextId());
+        return contextScope != null ? contextScope : getSelectedScope();
     }
 
     @Override
@@ -166,6 +183,7 @@ public class ScopeContextResolverImpl implements ScopeContextResolver {
         }
         if (scopeId == null) {
             session.removeAttribute(CCConstants.SESSION_SCOPE_ACTIVE);
+            notifyScopeChanged(null);
             return;
         }
         if (definitionService.getDefinition(scopeId).isEmpty()) {
@@ -175,6 +193,19 @@ public class ScopeContextResolverImpl implements ScopeContextResolver {
             throw new InsufficientPermissionException("not a member of scope " + scopeId);
         }
         session.setAttribute(CCConstants.SESSION_SCOPE_ACTIVE, scopeId);
+        notifyScopeChanged(scopeId);
+    }
+
+    /**
+     * login interceptors react to the switch like to a login in this scope ({@link LoginInterceptor#onScopeChanged}),
+     * a failing interceptor does not fail the switch
+     */
+    protected void notifyScopeChanged(String scopeId) {
+        try {
+            SubsystemChainingAuthenticationService.callScopeChangedInterceptors(AuthenticationUtil.getFullyAuthenticatedUser(), scopeId);
+        } catch (Throwable t) {
+            log.warn("login interceptors failed for the scope switch to {}: {}", scopeId, t.getMessage(), t);
+        }
     }
 
     @Override

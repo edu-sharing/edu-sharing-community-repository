@@ -15,6 +15,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +38,8 @@ class ScopeContextResolverImplTest {
     private org.edu_sharing.service.authority.AuthorityService authorityService;
     private MockedStatic<AuthenticationUtil> authenticationUtil;
     private String contextId;
+    /** scopes the login interceptors were notified about (switcher) */
+    private final List<String> notifiedScopes = new ArrayList<>();
     private ScopeContextResolverImpl underTest;
 
     private static Object attributes(Map<String, Object> map, org.mockito.invocation.InvocationOnMock i) {
@@ -95,6 +98,11 @@ class ScopeContextResolverImplTest {
             @Override
             protected String getContextScopeGroup(String contextId) {
                 return "kunde_a".equals(contextId) ? DOMAIN_SCOPE : null;
+            }
+
+            @Override
+            protected void notifyScopeChanged(String scopeId) {
+                notifiedScopes.add(scopeId);
             }
         };
     }
@@ -205,6 +213,35 @@ class ScopeContextResolverImplTest {
 
         underTest.setSelectedScope(null);
         assertNull(sessionAttributes.get(CCConstants.SESSION_SCOPE_ACTIVE));
+    }
+
+    @Test
+    void switcherNotifiesTheLoginInterceptors() {
+        underTest.setSelectedScope(OWN_SCOPE);
+        assertThrows(InsufficientPermissionException.class, () -> underTest.setSelectedScope(DOMAIN_SCOPE));
+        underTest.setSelectedScope(null);
+
+        // only successful switches, null = back to global
+        assertEquals(java.util.Arrays.asList(OWN_SCOPE, null), notifiedScopes);
+    }
+
+    @Test
+    void requestScopeForTheLoginPrefersTheDomain() {
+        // no domain scope, no selection
+        assertNull(underTest.getRequestScope());
+
+        // selection of the switcher
+        sessionAttributes.put(CCConstants.SESSION_SCOPE_ACTIVE, OWN_SCOPE);
+        assertEquals(OWN_SCOPE, underTest.getRequestScope());
+
+        // the domain wins, also without membership (the interceptor checks it)
+        contextId = "kunde_a";
+        assertEquals(DOMAIN_SCOPE, underTest.getRequestScope());
+        // nothing is cached for the rest of the request
+        assertTrue(requestAttributes.isEmpty());
+
+        settings.setEnabled(false);
+        assertNull(underTest.getRequestScope());
     }
 
     @Test

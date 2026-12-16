@@ -21,6 +21,9 @@ import org.edu_sharing.repository.client.tools.CCConstants;
 import org.edu_sharing.repository.server.tools.ApplicationInfoList;
 import org.springframework.dao.ConcurrencyFailureException;
 
+import org.alfresco.service.ServiceRegistry;
+import org.edu_sharing.alfrescocontext.gate.AlfAppContextGate;
+import java.util.function.Supplier;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Date;
@@ -70,15 +73,62 @@ public class SubsystemChainingAuthenticationService extends org.alfresco.repo.se
 
     }
 
-    static public void callLoginInterceptors(String userName) {
+    /**
+     * scope of the current request for the login interceptors, set by the webapp (scopes live there), see
+     * {@link LoginInterceptor.LoginContext#getScopeId()}
+     */
+    private static volatile Supplier<String> requestScopeSupplier = () -> null;
+
+    public static void setRequestScopeSupplier(Supplier<String> supplier) {
+        requestScopeSupplier = supplier == null ? () -> null : supplier;
+    }
+
+    private static String getRequestScope() {
+        try {
+            return requestScopeSupplier.get();
+        } catch (Throwable t) {
+            Logger.getLogger(SubsystemChainingAuthenticationService.class).warn("could not resolve the scope of the request: " + t.getMessage());
+            return null;
+        }
+    }
+
+    private static List<LoginInterceptor> getLoginInterceptors() {
         List<String> className = new ArrayList<>(LightbendConfigLoader.get().getStringList("repository.interceptors.authentication.login"));
-        List<LoginInterceptor> clazz = InterceptorHelper.getInterceptors(className, SubsystemChainingAuthenticationService.class.getClassLoader());
+        return InterceptorHelper.getInterceptors(className, SubsystemChainingAuthenticationService.class.getClassLoader());
+    }
+
+    static public void callLoginInterceptors(String userName) {
+        List<LoginInterceptor> clazz = getLoginInterceptors();
         if(!clazz.isEmpty()) {
-            LoginInterceptor.LoginContext context = LoginInterceptor.LoginContext.builder().authorityName(userName).build();
+            LoginInterceptor.LoginContext context = LoginInterceptor.LoginContext.builder()
+                    .authorityName(userName)
+                    .scopeId(getRequestScope())
+                    .build();
             for (LoginInterceptor loginInterceptor : clazz) {
                 loginInterceptor.onLogin(context);
             }
         }
+    }
+
+    /**
+     * the user switched the active scope: {@link LoginInterceptor#onScopeChanged}, as system in its own transaction
+     */
+    static public void callScopeChangedInterceptors(String userName, String scopeId) {
+        List<LoginInterceptor> clazz = getLoginInterceptors();
+        if (clazz.isEmpty()) {
+            return;
+        }
+        LoginInterceptor.LoginContext context = LoginInterceptor.LoginContext.builder()
+                .authorityName(userName)
+                .scopeId(scopeId)
+                .build();
+        ServiceRegistry serviceRegistry = (ServiceRegistry) AlfAppContextGate.getApplicationContext().getBean(ServiceRegistry.SERVICE_REGISTRY);
+        AuthenticationUtil.runAsSystem(() -> serviceRegistry.getRetryingTransactionHelper().doInTransaction(() -> {
+            for (LoginInterceptor loginInterceptor : clazz) {
+                loginInterceptor.onScopeChanged(context);
+            }
+            return null;
+        }, false, true));
     }
 
     public void setLoginTimestampToNow(String userName, String property) {
