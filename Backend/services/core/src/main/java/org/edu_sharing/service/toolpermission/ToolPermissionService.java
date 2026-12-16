@@ -71,6 +71,9 @@ public class ToolPermissionService extends ToolPermissionBaseService {
 		try {
 			migrateToolpermissions();
 			initToolPermissions(getAllPredefinedToolPermissions());
+			// initToolPermissions only caches predefined/managed tps, since the cache keys are used as the list of all
+			// tps (getAllToolPermissions), load all existing (custom) tps from the folder once
+			getAllToolPermissions(true);
 		} catch (Throwable throwable) {
 			throw new RuntimeException(throwable);
 		}
