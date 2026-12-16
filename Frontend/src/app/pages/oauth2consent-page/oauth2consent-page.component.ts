@@ -66,7 +66,7 @@ export class Oauth2consentPageComponent {
             }),
         );
 
-        this.oauth2Consent.scopes.forEach((s) => {
+        selectedScopes.forEach((s) => {
             form.appendChild(
                 Object.assign(document.createElement('input'), {
                     type: 'hidden',

@@ -374,7 +374,7 @@ public class LoginApi {
 
         session.setAttribute(OAuth2Consent.SESS_ATT_CLIENT_ID, clientId);
         session.setAttribute(OAuth2Consent.SESS_ATT_STATE, state);
-        session.setAttribute(OAuth2Consent.SESS_ATT_SCOPES, scopes);
+        session.setAttribute(OAuth2Consent.SESS_ATT_SCOPES, OAuth2Consent.splitScopes(scopes));
 
         return Response.status(302).location(new URI("/edu-sharing/components/oauth2consent")).build();
     }
