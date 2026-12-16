@@ -30,7 +30,11 @@ const apps: FastifyInstance[] = [];
 function startBackend(): Promise<http.Server> {
     const server = http.createServer((request, response) => {
         hits.push({ url: request.url ?? '', method: request.method ?? '', headers: request.headers });
-        if (request.url === `/edu-sharing${RFC8414}`) {
+        if (request.url?.endsWith(RFC8414) && request.method !== 'GET') {
+            // like Spring's metadata endpoint: GET only
+            response.writeHead(404, { 'content-type': 'text/plain' });
+            response.end();
+        } else if (request.url === `/edu-sharing${RFC8414}`) {
             response.writeHead(200, { 'content-type': 'application/json;charset=UTF-8', 'x-backend': 'yes' });
             response.end(METADATA);
         } else if (request.url === `/disabled${RFC8414}`) {
@@ -44,7 +48,7 @@ function startBackend(): Promise<http.Server> {
     return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
 
-async function startApp(contextPath: string, port = backendPort): Promise<FastifyInstance> {
+async function startApp(contextPath: string, port = backendPort, dev = false): Promise<FastifyInstance> {
     const config: Config = {
         host: '127.0.0.1',
         port: 0,
@@ -58,7 +62,7 @@ async function startApp(contextPath: string, port = backendPort): Promise<Fastif
         proxyTimeoutMs: 5000,
         bodyLimitBytes: 1024 * 1024,
         logLevel: 'silent',
-        dev: false,
+        dev,
         trustProxy: true,
         enrichTimeoutMs: 2000,
         configTimeoutMs: 10_000,
@@ -136,7 +140,75 @@ test('F-003 AC-3 answers HEAD without a body', async () => {
     assert.equal(head.headers['content-type'], get.headers['content-type']);
     assert.equal(head.headers['x-backend'], get.headers['x-backend']);
     assert.equal(head.body, '');
+    assert.equal(head.headers['content-length'], get.headers['content-length']);
+    assert.equal(hits.at(-1)!.method, 'GET');
 });
+
+for (const [label, chunks] of [['a complete', 1], ['a still streaming', 8]] as const) {
+test(`F-003 AC-3 answers HEAD over a real socket without a body, ${label} backend answer, and stays alive`, async () => {
+    const chunk = Buffer.alloc(64 * 1024, 'x');
+    const slow = http.createServer((request, response) => {
+        if (request.url === `/edu-sharing${RFC8414}`) {
+            response.writeHead(200, { 'content-type': 'application/json;charset=UTF-8', 'x-backend': 'yes' });
+            if (chunks === 1) {
+                response.end(METADATA);
+                return;
+            }
+            let sent = 0;
+            const timer = setInterval(() => {
+                if (response.destroyed || sent >= chunks) {
+                    clearInterval(timer);
+                    response.end();
+                    return;
+                }
+                sent++;
+                response.write(chunk);
+            }, 50);
+            response.on('close', () => clearInterval(timer));
+        } else {
+            response.writeHead(200, { 'content-type': 'text/plain' });
+            response.end(`backend:${request.url}`);
+        }
+    });
+    await new Promise<void>((resolve) => slow.listen(0, '127.0.0.1', () => resolve()));
+    const slowApp = await startApp('/edu-sharing', (slow.address() as AddressInfo).port, true);
+    await slowApp.listen({ host: '127.0.0.1', port: 0 });
+    const port = (slowApp.server.address() as AddressInfo).port;
+    const escaped: unknown[] = [];
+    const onEscape = (error: unknown): void => {
+        escaped.push(error);
+    };
+    process.on('uncaughtException', onEscape);
+    try {
+        const request = (method: string, url: string) =>
+            new Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }>((resolve, reject) => {
+                const req = http.request({ host: '127.0.0.1', port, method, path: url, agent: false }, (res) => {
+                    const parts: Buffer[] = [];
+                    res.on('data', (part: Buffer) => parts.push(part));
+                    res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(parts).toString() }));
+                    res.on('error', reject);
+                });
+                req.on('error', reject);
+                req.end();
+            });
+        const head = await request('HEAD', `${RFC8414}/edu-sharing`);
+        assert.equal(head.status, 200);
+        assert.equal(head.headers['content-type'], 'application/json;charset=UTF-8');
+        assert.equal(head.headers['x-backend'], 'yes');
+        assert.equal(head.body, '');
+        // give a stray stream error time to surface, then prove the process and the app are alive
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        const next = await request('GET', '/edu-sharing/rest/_about');
+        assert.equal(next.status, 200);
+        assert.equal(next.body, 'backend:/edu-sharing/rest/_about');
+        assert.deepEqual(escaped, []);
+    } finally {
+        process.off('uncaughtException', onEscape);
+        slow.closeAllConnections();
+        await new Promise<void>((resolve) => slow.close(() => resolve()));
+    }
+});
+}
 
 test('F-003 AC-4 passes a backend status other than 200 through', async () => {
     const disabled = await startApp('/disabled');

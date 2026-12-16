@@ -260,11 +260,13 @@ export async function buildServer(config: Config, overrides: ServerOverrides = {
         reply: FastifyReply,
         reason: ProxyReason = 'backend-path',
         target: string = request.url,
+        method?: 'GET',
     ): FastifyReply {
         proxied.set(request, { reason, upstream: `${config.backendUrl}${target}`, startedAt: performance.now() });
         // tomcat's errors (ErrorFilter / ErrorPageServlet) redirect relative to the request,
         // so they pass through unchanged - the browser stays on its domain
         return reply.from(target, {
+            ...(method === undefined ? {} : { method }),
             // the default answers every browser with fastify's error json. A connection
             // that never reached tomcat marks the backend unreachable: browsers go to the
             // "service unavailable" page, which returns here once the backend is back
@@ -485,7 +487,7 @@ export async function buildServer(config: Config, overrides: ServerOverrides = {
     // --- discovery at the host root (RFC 8414), forwarded below the context path
     await app.register(wellKnown, {
         contextPath: ctx,
-        forward: (request, reply, target) => toBackend(request, reply, 'backend-path', target),
+        forward: (request, reply, target, method) => toBackend(request, reply, 'backend-path', target, method),
     });
 
     // --- angular shell ----------------------------------------------------------

@@ -20,10 +20,18 @@ services:
     image: "${docker.repository}/${docker.prefix}-deploy-docker-build-frontend-server:${docker.tag}"
     container_name: "repository-frontend-server_${COMPOSE_PROJECT_NAME}"
     environment:
-      VIRTUAL_HOST: "${REPOSITORY_SERVICE_HOST:-repository.127.0.0.1.nip.io}"
-      VIRTUAL_PORT: 8080
-      VIRTUAL_DEST: /edu-sharing/
-      VIRTUAL_PATH: "${REPOSITORY_SERVICE_PATH:-/edu-sharing}/"
+      # Routes of the optional nginx-proxy (replaces VIRTUAL_HOST/PORT/PATH/DEST, which are
+      # ignored once VIRTUAL_HOST_MULTIPORTS is set): the context path, and the OAuth2
+      # authorization server discovery (RFC 8414) at the host root, which must reach the
+      # frontend-server with the URI unchanged (no dest). With an own reverse proxy route
+      # /.well-known/oauth-authorization-server<context path> unchanged to the frontend-server too.
+      VIRTUAL_HOST_MULTIPORTS: |
+        ${REPOSITORY_SERVICE_HOST:-repository.127.0.0.1.nip.io}:
+          "${REPOSITORY_SERVICE_PATH:-/edu-sharing}/":
+            port: 8080
+            dest: /edu-sharing/
+          "/.well-known/oauth-authorization-server${REPOSITORY_SERVICE_PATH:-/edu-sharing}":
+            port: 8080
       # external connector for everything proxied (2FA applies), the internal one
       # only for the config fetches (ValuesBackendInternal)
       BACKEND_URL: "http://repository-service:8081"
