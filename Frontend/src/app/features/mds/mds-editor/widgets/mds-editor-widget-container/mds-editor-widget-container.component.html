@@ -65,6 +65,14 @@
 </div>
 }
 <ng-template #body>
+  <ng-container *ngTemplateOutlet="bodyContent"></ng-container>
+  @if (widget && mdsEditorInstance.widgetFooter) {
+  <ng-container
+    *ngTemplateOutlet="mdsEditorInstance.widgetFooter; context: { $implicit: widget.definition.id }"
+  ></ng-container>
+  }
+</ng-template>
+<ng-template #bodyContent>
   @if (!wrapInFormField) {
   <div
     [attr.role]="wrapInGroup ? 'group' : null"

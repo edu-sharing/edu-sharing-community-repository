@@ -1,6 +1,7 @@
 import {
     AfterViewInit,
     Component,
+    computed,
     effect,
     ElementRef,
     EventEmitter,
@@ -12,6 +13,7 @@ import {
     Output,
     signal,
     SimpleChanges,
+    untracked,
     ViewChild,
     ChangeDetectionStrategy,
 } from '@angular/core';
@@ -117,6 +119,19 @@ export class PreviewContentComponent implements AfterViewInit, OnDestroy, OnChan
     private readonly destroyed = new Subject<void>();
     readonly node = input<Node>();
     renderNode = signal<Node>(null);
+    /** the editor a host offers instead of the metadata (toggle "edit"), see `PreviewEditor` */
+    readonly editor = computed(() => this.editorialSidebarService.previewEditor());
+    /** the user switched to the editor (not stored, starts with the metadata) */
+    readonly editingEnabled = signal(false);
+    readonly editing = computed(() => !!this.editor() && this.editingEnabled());
+    /** stable inputs of the editor (a new object per change detection would reload it) */
+    readonly editorInputs = computed(() => ({
+        ...this.editor()?.inputs,
+        nodes: this.node() ? [this.node()] : [],
+        done: this.leaveEditor,
+    }));
+    /** back to the metadata (stable reference: part of the editor inputs) */
+    private readonly leaveEditor = () => this.editingEnabled.set(false);
     mdsVisible = signal<boolean>(true);
 
     allDetailsLink: string;
@@ -126,6 +141,14 @@ export class PreviewContentComponent implements AfterViewInit, OnDestroy, OnChan
         void this.renderHelperService.prepareRootUrl();
         // offer the sidebar's fullscreen toggle once a node is actually being rendered
         effect(() => this.editorialSidebarService.showFullscreenToggle.set(!!this.renderNode()));
+        // the host changed the shown node in place (e.g. saved in the editor): read the metadata again
+        effect(() => {
+            if (this.editorialSidebarService.nodesUpdated()) {
+                untracked(() => {
+                    void this.mdsRef?.reInit();
+                });
+            }
+        });
         effect(() => {
             const node = this.node();
             this.renderNode.set(null);

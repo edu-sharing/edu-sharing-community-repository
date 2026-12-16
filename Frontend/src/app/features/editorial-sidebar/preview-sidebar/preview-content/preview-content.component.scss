@@ -192,3 +192,13 @@ es-render-wrapper-component {
         color: $textMain;
     }
 }
+
+.editing-toggle-row {
+    display: flex;
+    justify-content: flex-end;
+    margin: 8px 0;
+}
+
+.hidden {
+    display: none;
+}

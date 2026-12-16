@@ -29,10 +29,7 @@ import { MdsModule } from '../../mds/mds.module';
 import { MdsEditorWrapperComponent } from '../../mds/mds-editor/mds-editor-wrapper/mds-editor-wrapper.component';
 import { Toast } from '../../../services/toast';
 import { DialogsService } from '../../dialogs/dialogs.service';
-import {
-    DELETE_OR_CANCEL,
-    OK_OR_CANCEL,
-} from '../../dialogs/dialog-modules/generic-dialog/generic-dialog-data';
+import { OK_OR_CANCEL } from '../../dialogs/dialog-modules/generic-dialog/generic-dialog-data';
 import { ScopeEditorialService } from '../scope-editorial.service';
 import { ScopeMdsService, ScopeWidgets } from '../scope-mds.service';
 import { ScopeHistoryComponent } from './scope-history/scope-history.component';
@@ -84,6 +81,13 @@ export class ScopeEditorialPanelComponent implements OnDestroy {
 
     /** current selection of the sidebar */
     readonly nodes = input<NodeEntriesDataType[]>([]);
+    /**
+     * only the editor of the fields (no tabs, no history), e.g. under the rendering in the preview
+     * of the editorial page
+     */
+    readonly compact = input(false);
+    /** called once the user is done (saved or discarded), e.g. to leave the editor of the preview */
+    readonly done = input<(() => void) | null>(null);
 
     protected readonly scope = this.scopesService.activeScope;
     protected readonly searchTarget = this.scopeEditorialService.searchTarget;
@@ -117,9 +121,6 @@ export class ScopeEditorialPanelComponent implements OnDestroy {
     protected readonly inventoryField = computed(() =>
         this.fieldModels().find((f) => f.field.id === RestConstants.CCM_PROP_EDITORIAL_INVENTORY),
     );
-    protected readonly replacingFields = computed(() =>
-        this.fieldModels().filter((f) => f.field.replaces),
-    );
     /** fields of the mds editor: all but the inventory decision */
     protected readonly editorFields = computed(() =>
         this.fieldModels()
@@ -136,9 +137,6 @@ export class ScopeEditorialPanelComponent implements OnDestroy {
                 .join(',')}|${!!this.searchTarget()}|${this.revision()}`,
     );
     /** replacing fields with a value of this scope (single node) */
-    protected readonly overriddenFields = computed(() =>
-        this.replacingFields().filter((f) => this.isOverridden(f.field.id)),
-    );
     /**
      * the editor works on pseudo nodes with the values of the scope entries (replacing fields: the
      * effective value), one per selected node, a single empty one for all hits of a search
@@ -409,6 +407,12 @@ export class ScopeEditorialPanelComponent implements OnDestroy {
         return { properties, appendProperties, removeValues };
     }
 
+    /** "discard" of the user: the stored values again, the user is done */
+    protected cancel() {
+        this.discard();
+        this.done()?.();
+    }
+
     protected discard() {
         this.edits.set({});
         this.reason.set('');
@@ -438,6 +442,7 @@ export class ScopeEditorialPanelComponent implements OnDestroy {
         const properties = { ...changes, ...inventory };
         if (!Object.keys(properties).length) {
             this.toast.toast('TOAST.SCOPE.NOTHING_CHANGED');
+            this.done()?.();
             return;
         }
         await this.saveProperties(properties);
@@ -460,6 +465,7 @@ export class ScopeEditorialPanelComponent implements OnDestroy {
                         assignment,
                     });
                     this.toast.toast('TOAST.SCOPE.SAVED');
+                    this.done()?.();
                 },
                 error: (error) => {
                     this.saving.set(false);
@@ -468,44 +474,12 @@ export class ScopeEditorialPanelComponent implements OnDestroy {
             });
     }
 
+    /** removes the entries of all selected nodes / hits (bulk only, the history is kept) */
     async deleteEntries() {
-        const scopeId = this.scope()?.scopeId;
-        if (!scopeId) {
+        if (!this.scope()?.scopeId) {
             return;
         }
-        if (this.isBulk()) {
-            await this.runBulk({ delete: true, reason: this.reason() || undefined });
-            return;
-        }
-        const dialog = await this.dialogs.openGenericDialog({
-            title: 'SCOPES.EDITORIAL.DELETE.TITLE',
-            message: 'SCOPES.EDITORIAL.DELETE.MESSAGE',
-            buttons: DELETE_OR_CANCEL,
-        });
-        if ((await firstValueFrom(dialog.afterClosed())) !== 'YES_DELETE') {
-            return;
-        }
-        this.saving.set(true);
-        this.scopesService
-            .deleteAssignment(scopeId, this.nodeId(), this.reason() || undefined)
-            .subscribe({
-                next: () => {
-                    this.saving.set(false);
-                    this.assignment.set(null);
-                    this.discard();
-                    this.historyReload.update((r) => r + 1);
-                    this.scopeEditorialService.notifyEntryChanged({
-                        scopeId,
-                        nodeId: this.nodeId(),
-                        assignment: null,
-                    });
-                    this.toast.toast('TOAST.SCOPE.DELETED');
-                },
-                error: (error) => {
-                    this.saving.set(false);
-                    this.toast.error(error);
-                },
-            });
+        await this.runBulk({ delete: true, reason: this.reason() || undefined });
     }
 
     private async runBulk(request: Omit<ScopeBulkRequest, 'nodeIds' | 'search'>) {

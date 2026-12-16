@@ -268,7 +268,8 @@
     "PERMISSIONS_SHORT": "Users",
     "LOGIN_SHORT": "Login",
     "ADMIN_SHORT": "Admin",
-    "EDITORIAL_SCOPE": "Editorial office"
+    "EDITORIAL_SCOPE": "Editorial office",
+    "EDITORIAL_SCOPE_SHORT": "Editorial"
   },
   "WORKFLOW": {
     "100_unchecked": "No status",
@@ -1098,7 +1099,6 @@
     "ASSIGNMENT_DELETE": "The assignment has been deleted.",
     "SCOPE": {
       "SAVED": "Saved.",
-      "DELETED": "Entry removed.",
       "NOTHING_CHANGED": "Nothing was changed.",
       "BULK_FINISHED": "{{done}} of {{total}} items changed.",
       "BULK_FINISHED_WITH_ERRORS": "{{done}} of {{total}} items changed, some with errors. See the editorial panel for details."
@@ -1986,8 +1986,6 @@
       "PUBLISH": "Release",
       "EXCLUDE": "Reject",
       "SECTION_STATUS": "Editorial status",
-      "SECTION_REPLACING": "Adapted metadata",
-      "SECTION_REPLACING_DESCRIPTION": "These values replace the original only within this scope.",
       "VISIBILITY_PUBLIC": "Publicly visible once published",
       "FREE_VALUE_PLACEHOLDER": "Type a value and press Enter",
       "REMOVE_VALUE": "Remove value",
@@ -1996,11 +1994,6 @@
       "REASON": "Change comment (optional)",
       "HINT_NOT_PUBLIC": "This content is not public. Releasing it makes it visible to all users and guests of this scope.",
       "HINT_EXCLUDED_AND_PUBLISHED": "This content is rejected and released at the same time. It stays visible to guests.",
-      "DELETE": {
-        "ACTION": "Remove entry",
-        "TITLE": "Remove entry?",
-        "MESSAGE": "All information of this scope about this content will be removed. The history is kept."
-      },
       "BULK": {
         "TARGET": "{{count}} items",
         "HINT": "Only changed fields are applied to all items.",

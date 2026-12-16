@@ -253,7 +253,9 @@
     "TASKS_SHORT": "Devoirs",
     "EDITORIAL_SUGGESTIONS": "Vérification des contenus",
     "EDITORIAL_SUGGESTIONS_SHORT": "Vérifier",
-    "RENDER": "Rendu"
+    "RENDER": "Rendu",
+    "EDITORIAL_SCOPE": "Rédaction",
+    "EDITORIAL_SCOPE_SHORT": "Rédaction"
   },
   "WORKFLOW": {
     "100_unchecked": "Pas de statut",
@@ -1826,6 +1828,7 @@
   "SCOPES": {
     "BADGES": {
       "RECOMMENDED": "Recommandé par la rédaction"
-    }
+    },
+    "EDITORIAL": {}
   }
 }

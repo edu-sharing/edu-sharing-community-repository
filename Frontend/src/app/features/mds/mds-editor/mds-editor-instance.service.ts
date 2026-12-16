@@ -6,6 +6,7 @@ import {
     Injector,
     NgZone,
     OnDestroy,
+    TemplateRef,
     Type,
     ViewContainerRef,
 } from '@angular/core';
@@ -175,6 +176,11 @@ export class MdsEditorInstanceService
     customWidgetIds: string[] | null = null;
     /** all widgets optional (set before init, see MdsEditorWrapperComponent.ignoreRequired) */
     ignoreRequired = false;
+    /**
+     * rendered by the host under every widget, with the widget id as `$implicit` (see
+     * MdsEditorWrapperComponent.widgetFooter)
+     */
+    widgetFooter: TemplateRef<{ $implicit: string }> | null = null;
 
     static Widget = class implements GeneralWidget, MdsViewerWidget {
         readonly addValue = new EventEmitter<MdsWidgetValue>();

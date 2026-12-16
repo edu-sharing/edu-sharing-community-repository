@@ -310,7 +310,8 @@
     "PERMISSIONS_SHORT": "Konten",
     "LOGIN_SHORT": "Login",
     "ADMIN_SHORT": "Admin",
-    "EDITORIAL_SCOPE": "Redaktion"
+    "EDITORIAL_SCOPE": "Redaktion",
+    "EDITORIAL_SCOPE_SHORT": "Redaktion"
   },
   "WORKFLOW": {
     "100_unchecked": "Kein Status",
@@ -1236,7 +1237,6 @@
     "ASSIGNMENT_DELETE": "Die Aufgabe wurde gelöscht.",
     "SCOPE": {
       "SAVED": "Gespeichert.",
-      "DELETED": "Eintrag entfernt.",
       "NOTHING_CHANGED": "Es wurde nichts geändert.",
       "BULK_FINISHED": "{{done}} von {{total}} Inhalten geändert.",
       "BULK_FINISHED_WITH_ERRORS": "{{done}} von {{total}} Inhalten geändert, einige mit Fehlern. Details im Redaktions-Panel."
@@ -1986,8 +1986,6 @@
       "PUBLISH": "Zulassen",
       "EXCLUDE": "Ablehnen",
       "SECTION_STATUS": "Redaktioneller Status",
-      "SECTION_REPLACING": "Angepasste Metadaten",
-      "SECTION_REPLACING_DESCRIPTION": "Diese Werte ersetzen das Original nur in dieser Redaktion.",
       "VISIBILITY_PUBLIC": "Öffentlich sichtbar, sobald veröffentlicht",
       "FREE_VALUE_PLACEHOLDER": "Wert eingeben und Enter drücken",
       "REMOVE_VALUE": "Wert entfernen",
@@ -1996,11 +1994,6 @@
       "REASON": "Änderungskommentar (optional)",
       "HINT_NOT_PUBLIC": "Der Inhalt ist nicht öffentlich. Mit der Zulassung wird er für alle Nutzer und Gäste dieser Redaktion sichtbar.",
       "HINT_EXCLUDED_AND_PUBLISHED": "Der Inhalt ist abgelehnt und gleichzeitig zugelassen. Er bleibt für Gäste sichtbar.",
-      "DELETE": {
-        "ACTION": "Eintrag entfernen",
-        "TITLE": "Eintrag entfernen?",
-        "MESSAGE": "Alle Angaben dieser Redaktion zu diesem Inhalt werden entfernt. Die Historie bleibt erhalten."
-      },
       "BULK": {
         "TARGET": "{{count}} Inhalte",
         "HINT": "Nur geänderte Felder werden auf alle Inhalte übertragen.",

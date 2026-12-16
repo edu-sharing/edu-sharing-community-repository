@@ -110,8 +110,9 @@ import {
     ScopeEditorialService,
     ScopeEntryChange,
 } from '../../features/scopes/scope-editorial.service';
+import { ScopeEditorialPanelComponent } from '../../features/scopes/scope-editorial-panel/scope-editorial-panel.component';
 import { ScopeMdsService, ScopeWidgets } from '../../features/scopes/scope-mds.service';
-import { applyUserLayout } from '../workspace-page/workspace-columns';
+import { applyUserLayout, buildWorkspaceColumns } from '../workspace-page/workspace-columns';
 
 type RouteConfig = {
     primaryMode: PrimaryMode;
@@ -292,6 +293,18 @@ export class EditorialPageComponent implements AfterViewInit, OnDestroy {
     }
 
     constructor() {
+        // the preview of the scope list offers the fields of the active scope instead of the metadata
+        effect(() =>
+            this.editorialSidebarService.previewEditor.set(
+                this.isScopeMode() && this.scopeAvailable()
+                    ? {
+                          label: 'SCOPES.EDITORIAL.TAB_EDIT',
+                          component: ScopeEditorialPanelComponent,
+                          inputs: { compact: true },
+                      }
+                    : null,
+            ),
+        );
         /*this.isMobile$.pipe(first()).subscribe((mobile) => {
             this.editorialSidebarService.sidebarOpened.set(!mobile);
         });*/
@@ -527,6 +540,7 @@ export class EditorialPageComponent implements AfterViewInit, OnDestroy {
 
     ngOnDestroy(): void {
         console.log('destroy');
+        this.editorialSidebarService.previewEditor.set(null);
         this.destroyed$.next();
         this.destroyed$.complete();
         this.searchFieldInternalService.filterPanelId.next(null);
@@ -1071,8 +1085,9 @@ export class EditorialPageComponent implements AfterViewInit, OnDestroy {
     }
 
     /**
-     * all fields of the active scope as columns (effective value, original value of replaced fields),
-     * the title first. The user layout of the column chooser is stored per scope
+     * the standard columns (for now the `workspaceColumns` of the client config, like "my files" in
+     * the workspace), followed by all fields of the active scope (effective value, original value of
+     * replaced fields). The user layout of the column chooser is stored per scope
      */
     private async getScopeColumns(scopeWidgets: ScopeWidgets): Promise<ListItem[]> {
         const fields = this.scopesService.fields().map((f) => f.id);
@@ -1084,13 +1099,15 @@ export class EditorialPageComponent implements AfterViewInit, OnDestroy {
             column.label = ScopeMdsService.getLabel(scopeWidgets, property);
             return column;
         });
-        // a replaced title is shown by its scope column (effective + original value)
-        const columns = fields.includes(RestConstants.LOM_PROP_TITLE)
-            ? scopeColumns
-            : [new ListItem('NODE', RestConstants.LOM_PROP_TITLE), ...scopeColumns];
-        const modified = new ListItem('NODE', RestConstants.CM_MODIFIED_DATE);
-        modified.visible = false;
-        columns.push(modified);
+        const config = await firstValueFrom(this.configService.observeConfig());
+        const standardColumns = buildWorkspaceColumns({
+            connector: this.connector,
+            config: config?.workspaceColumns,
+            root: 'MY_FILES',
+        })
+            // a field of the scope (e.g. a replaced title) is shown by its scope column
+            .filter((column) => !fields.includes(column.name));
+        const columns = [...standardColumns, ...scopeColumns];
         const stored = await this.storage.get<ListItem[]>(this.getScopeColumnsStorageKey(), null);
         return applyUserLayout(columns, stored);
     }
@@ -1132,6 +1149,8 @@ export class EditorialPageComponent implements AfterViewInit, OnDestroy {
                 node,
                 ScopeEditorialService.applyEntryChange(node, change, this.scopesService.fields()),
             );
+            // same object: views of the sidebar that read it once read it again
+            this.editorialSidebarService.notifyNodesUpdated();
         }
     }
 

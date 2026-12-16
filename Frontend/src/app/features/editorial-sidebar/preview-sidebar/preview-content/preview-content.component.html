@@ -50,23 +50,41 @@
     </div>
     }
     <es-scope-badges [node]="node()"></es-scope-badges>
-    @if (!previewSidebarTemplateService.metadata) { @if (node()?.properties && mdsVisible()) {
-    <es-mds-editor-wrapper
-      #mds
-      [embedded]="true"
-      [editorMode]="editorMode"
-      [groupId]="groupId"
-      [nodes]="[node()]"
-    >
-    </es-mds-editor-wrapper>
-    } } @if (previewSidebarTemplateService.metadata) {
-    <ng-container
-      *ngTemplateOutlet="
-        previewSidebarTemplateService.metadata;
-        context: { element: node(), allDetailsLink, actionbar, autoRender }
-      "
-    ></ng-container>
+    @if (editor(); as editor) {
+    <div class="editing-toggle-row">
+      <mat-slide-toggle
+        [checked]="editing()"
+        (change)="editingEnabled.set($event.checked)"
+        data-test="preview-editing-toggle"
+      >
+        {{ editor.label | translate }}
+      </mat-slide-toggle>
+    </div>
+    <!-- editor and metadata both stay rendered, the toggle only shows one of them (no rebuild, no
+      jumping height) -->
+    <div class="editor" [class.hidden]="!editing()">
+      <ng-container *ngComponentOutlet="editor.component; inputs: editorInputs()"></ng-container>
+    </div>
     }
+    <div class="metadata" [class.hidden]="editing()">
+      @if (!previewSidebarTemplateService.metadata) { @if (node()?.properties && mdsVisible()) {
+      <es-mds-editor-wrapper
+        #mds
+        [embedded]="true"
+        [editorMode]="editorMode"
+        [groupId]="groupId"
+        [nodes]="[node()]"
+      >
+      </es-mds-editor-wrapper>
+      } } @if (previewSidebarTemplateService.metadata) {
+      <ng-container
+        *ngTemplateOutlet="
+          previewSidebarTemplateService.metadata;
+          context: { element: node(), allDetailsLink, actionbar, autoRender }
+        "
+      ></ng-container>
+      }
+    </div>
   </div>
 </div>
 @if (showStickyBar) {

@@ -54,17 +54,6 @@
     flex-direction: column;
     gap: 14px;
 }
-.section-title {
-    margin: 0;
-    font-size: var(--fontSizeSmall);
-    text-transform: uppercase;
-    color: var(--textLight);
-}
-.section-description {
-    margin: 0;
-    color: var(--textLight);
-    font-size: var(--fontSizeXSmall);
-}
 .field {
     display: flex;
     flex-direction: column;
@@ -90,14 +79,12 @@
 }
 .original {
     display: flex;
+    padding: 6px 6px 4px 6px;
     flex-wrap: wrap;
     align-items: center;
     gap: 4px 8px;
     font-size: var(--fontSizeXSmall);
     color: var(--textLight);
-    .original-label {
-        font-weight: bold;
-    }
 }
 .bulk-status {
     display: flex;

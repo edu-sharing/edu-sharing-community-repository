@@ -10,6 +10,7 @@ import {
     OnInit,
     Output,
     SimpleChanges,
+    TemplateRef,
     ChangeDetectionStrategy,
 } from '@angular/core';
 import { Node, SearchService } from 'ngx-edu-sharing-api';
@@ -71,6 +72,13 @@ export class MdsEditorWrapperComponent implements OnInit, OnChanges, OnDestroy {
     @Input() bulkAppend = false;
     /** all widgets optional, e.g. values that only complement an existing node */
     @Input() ignoreRequired = false;
+    /**
+     * content of the host under every widget (context: the widget id as `$implicit`), e.g. the
+     * original value of a field the host replaces
+     */
+    @Input() set widgetFooter(template: TemplateRef<{ $implicit: string }> | null) {
+        this.mdsEditorInstance.widgetFooter = template ?? null;
+    }
     @Input() create: string;
     @Input() currentValues: MdsExtendedValues;
     /**

@@ -8,6 +8,8 @@
   }}</span>
 </div>
 <ng-container *ngTemplateOutlet="editor"></ng-container>
+} @else if (compact()) {
+<ng-container *ngTemplateOutlet="editor"></ng-container>
 } @else {
 <mat-tab-group class="tabs">
   <mat-tab>
@@ -44,7 +46,7 @@
     <div class="entry-state">
       <span class="state">{{ 'SCOPES.EDITORIAL.BULK.HINT' | translate }}</span>
     </div>
-    } @if (inventoryField(); as f) {
+    } @if (!compact() && inventoryField(); as f) {
     <!-- the inventory decision: directly selectable -->
     <es-scope-inventory
       [widgets]="widgets()"
@@ -66,34 +68,9 @@
       [forceBulk]="isBulk()"
       [bulkAppend]="true"
       [ignoreRequired]="true"
+      [widgetFooter]="originalFooter"
     ></es-mds-editor-wrapper>
-    } } @if (!isBulk() && overriddenFields().length) {
-    <!-- replaced values of this scope: the original stays untouched -->
-    <section class="originals">
-      <h3 class="section-title">{{ 'SCOPES.EDITORIAL.SECTION_REPLACING' | translate }}</h3>
-      <p class="section-description">
-        {{ 'SCOPES.EDITORIAL.SECTION_REPLACING_DESCRIPTION' | translate }}
-      </p>
-      @for (f of overriddenFields(); track f.field.id) {
-      <div class="original">
-        <span class="original-label">{{ f.label }}:</span>
-        <span class="original-value"
-          >{{ 'SCOPES.EDITORIAL.ORIGINAL' | translate }}
-          {{ getOriginal(f.field.id).join(', ') || '–' }}</span
-        >
-        <button
-          mat-button
-          color="primary"
-          (click)="resetToOriginal(f.field.id)"
-          [disabled]="saving()"
-        >
-          <i esIcon="undo"></i>
-          {{ 'SCOPES.EDITORIAL.RESET_TO_ORIGINAL' | translate }}
-        </button>
-      </div>
-      }
-    </section>
-    }
+    } }
 
     <mat-form-field class="reason" subscriptSizing="dynamic">
       <mat-label>{{ 'SCOPES.EDITORIAL.REASON' | translate }}</mat-label>
@@ -160,16 +137,14 @@
     }
 
     <div class="actions">
-      @if (isBulk() || assignment()) {
+      @if (isBulk()) {
       <button mat-button color="warn" (click)="deleteEntries()" [disabled]="saving()">
         <i esIcon="delete"></i>
-        {{
-          (isBulk() ? 'SCOPES.EDITORIAL.BULK.DELETE' : 'SCOPES.EDITORIAL.DELETE.ACTION') | translate
-        }}
+        {{ 'SCOPES.EDITORIAL.BULK.DELETE' | translate }}
       </button>
       }
       <span class="spacer"></span>
-      <button mat-button color="primary" (click)="discard()" [disabled]="saving()">
+      <button mat-button color="primary" (click)="cancel()" [disabled]="saving()">
         {{ 'DISCARD' | translate }}
       </button>
       <button mat-flat-button color="primary" (click)="save()" [disabled]="saving()">
@@ -178,4 +153,20 @@
     </div>
     }
   </div>
+</ng-template>
+
+<!-- under a field that replaces the original in this scope: the original value and the way back -->
+<ng-template #originalFooter let-property>
+  @if (!isBulk() && isOverridden(property)) {
+  <div class="original">
+    <span class="original-value"
+      >{{ 'SCOPES.EDITORIAL.ORIGINAL' | translate }}
+      {{ getOriginal(property).join(', ') || '–' }}</span
+    >
+    <button mat-button color="primary" (click)="resetToOriginal(property)" [disabled]="saving()">
+      <i esIcon="undo"></i>
+      {{ 'SCOPES.EDITORIAL.RESET_TO_ORIGINAL' | translate }}
+    </button>
+  </div>
+  }
 </ng-template>

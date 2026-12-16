@@ -253,7 +253,9 @@
     "TASKS_SHORT": "Compiti",
     "EDITORIAL_SUGGESTIONS": "Verifica dei contenuti",
     "EDITORIAL_SUGGESTIONS_SHORT": "Verifica",
-    "RENDER": "Rendering"
+    "RENDER": "Rendering",
+    "EDITORIAL_SCOPE": "Redazione",
+    "EDITORIAL_SCOPE_SHORT": "Redazione"
   },
   "WORKFLOW": {
     "100_unchecked": "Nessuno stato",
@@ -1826,6 +1828,7 @@
   "SCOPES": {
     "BADGES": {
       "RECOMMENDED": "Consigliato dalla redazione"
-    }
+    },
+    "EDITORIAL": {}
   }
 }

@@ -38,6 +38,18 @@ import { distinctUntilChanged, map, skip } from 'rxjs/operators';
  * this description: it offers it in the option list and renders `component` when it is opened, so
  * the implementation can live outside of the core (see `custom-global-extensions` of an extension).
  */
+/**
+ * an editor a host offers in the preview instead of the metadata (toggle "edit"), e.g. the fields of
+ * the active scope. The component gets the previewed node as input `nodes` (`[node]`), a callback
+ * `done` to leave the editor (after saving or discarding) plus `inputs`
+ */
+export interface PreviewEditor {
+    /** i18n key of the toggle */
+    label: string;
+    component: Type<unknown>;
+    inputs?: Record<string, unknown>;
+}
+
 export type CustomSidebarOption = {
     /** identifies the option; also the value of `OptionState.option` while it is open */
     id: string;
@@ -183,6 +195,17 @@ export class EditorialSidebarService {
      * Owned by whoever sets it — the sidebar only reads it.
      */
     readonly titleOverride = signal<string>(null);
+    /** set (and reset) by a host that offers an editor in the preview, see `PreviewEditor` */
+    readonly previewEditor = signal<PreviewEditor | null>(null);
+    /**
+     * increments when a host changed nodes the sidebar shows in place (same objects), so views that
+     * read them once (e.g. the metadata of the preview) read them again
+     */
+    readonly nodesUpdated = signal(0);
+
+    notifyNodesUpdated() {
+        this.nodesUpdated.update((v) => v + 1);
+    }
     /**
      * The list the preview steps through: `undefined` stands for the page's primary list, `null`
      * for none. Reset on close, so it only applies to the preview that set it.
