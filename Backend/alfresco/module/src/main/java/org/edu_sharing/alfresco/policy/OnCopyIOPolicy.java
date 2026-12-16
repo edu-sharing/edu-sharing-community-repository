@@ -100,6 +100,7 @@ public class OnCopyIOPolicy implements OnCopyCompletePolicy, CopyServicePolicies
                 @Override
                 public void afterCommit()
                 {
+                    logger.debug("afterCommit: queue preview for copied node " + targetNodeRef);
                     new ThumbnailHandling().thumbnailHandling(targetNodeRef);
                 }
             },0);
