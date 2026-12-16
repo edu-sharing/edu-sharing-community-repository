@@ -2031,7 +2031,8 @@
       "FOREIGN": "Information from other scopes",
       "NO_ENTRY": "Not in this scope",
       "PUBLISHED": "Published",
-      "NOT_PUBLISHED": "Not published"
+      "NOT_PUBLISHED": "Not published",
+      "RECOMMENDED": "Editorially recommended"
     },
     "JOIN": {
       "TITLE": "Invitation",

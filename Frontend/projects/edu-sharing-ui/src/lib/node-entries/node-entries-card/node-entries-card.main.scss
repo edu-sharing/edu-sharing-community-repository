@@ -167,9 +167,29 @@ $cardLineHeight: 1.4;
         @include setGlobalKeyboardFocus();
     }
     .card-image-area {
+        position: relative;
         height: $imageHeight;
         padding: 0;
         display: flex;
+        // icon label on the image (text as tooltip), e.g. "recommended" in the active scope
+        .card-image-label {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            // above the stretched click area of the card body, so the tooltip works on hover
+            z-index: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background-color: var(--cardImageLabelBackground);
+            color: var(--cardImageLabelColor);
+            i {
+                font-size: 18px;
+            }
+        }
         es-preview-image {
             flex-grow: 1;
         }

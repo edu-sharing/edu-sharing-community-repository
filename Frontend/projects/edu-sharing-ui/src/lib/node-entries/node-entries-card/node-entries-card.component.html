@@ -163,7 +163,18 @@
       <div class="card-collection-image">
         <i esIcon="layers"></i>
       </div>
-      } }
+      } } @if (isRecommended()) {
+      <!-- recommended in the active scope (editorial team) -->
+      <span
+        class="card-image-label card-label-recommended"
+        [matTooltip]="'SCOPES.BADGES.RECOMMENDED' | translate"
+        [attr.aria-label]="'SCOPES.BADGES.RECOMMENDED' | translate"
+        role="img"
+        data-test="card-label-recommended"
+      >
+        <i esIcon="thumb_up"></i>
+      </span>
+      }
     </div>
   </ng-template>
   <ng-template #meta let-link="link">

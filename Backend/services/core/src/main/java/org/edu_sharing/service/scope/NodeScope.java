@@ -23,6 +23,11 @@ public class NodeScope implements Serializable {
     private String displayName;
     private boolean published;
     private boolean excluded;
+    /**
+     * the entry is recommended in the active scope (inventory decision "recommended"): set for everyone who sees the
+     * entry, while the inventory field itself stays internal. Always false for other scopes
+     */
+    private boolean recommended;
     /** visible scope properties (local names) */
     private Map<String, List<String>> properties;
     /**

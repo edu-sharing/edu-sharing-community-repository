@@ -110,6 +110,27 @@ class ScopeNodeViewTest {
     }
 
     @Test
+    void recommendedInTheActiveScopeIsVisibleForReadersWithoutTheInternalField() {
+        ScopeIndexData recommended = ScopeIndexData.builder().nodeId("n1").scopes(List.of(
+                ScopeIndexData.Entry.builder().scopeId(OWN).published(true).properties(Map.of(
+                        "ccm:editorial_inventory", List.of("recommended"))).build(),
+                ScopeIndexData.Entry.builder().scopeId(OTHER).published(true).properties(Map.of(
+                        "ccm:editorial_inventory", List.of("recommended"),
+                        "ccm:editorial_recommendation", List.of("recommended"))).publicFields(List.of("ccm:editorial_recommendation")).build()
+        )).build();
+
+        ScopeNodeView.View view = underTest.view(scope(ScopeRole.GUEST), recommended, nodeProps);
+        NodeScope own = view.scopes().get(0);
+        assertTrue(own.isRecommended());
+        assertFalse(own.getProperties().containsKey("ccm:editorial_inventory"));
+        // only the active scope says whether it recommends the node
+        assertFalse(view.scopes().get(1).isRecommended());
+
+        // accepted, but not recommended
+        assertFalse(underTest.view(scope(ScopeRole.EDITOR), data(true, false), nodeProps).scopes().get(0).isRecommended());
+    }
+
+    @Test
     void otherScopesOnlyPublishedAndPublicNonReplacing() {
         ScopeNodeView.View view = underTest.view(Optional.empty(), data(true, true), nodeProps);
 

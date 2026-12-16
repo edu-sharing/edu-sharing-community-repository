@@ -22,6 +22,7 @@ export interface NodeScope {
         [key: string]: Array<string>;
     };
     published?: boolean;
+    recommended?: boolean;
     scopeId?: string;
 }
 

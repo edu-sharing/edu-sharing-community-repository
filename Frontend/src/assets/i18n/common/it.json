@@ -1822,5 +1822,10 @@
     "SELECTIVE_MATERIALS": "materiali_selezionati",
     "MATERIALS": "materiali",
     "TO": "a"
+  },
+  "SCOPES": {
+    "BADGES": {
+      "RECOMMENDED": "Consigliato dalla redazione"
+    }
   }
 }

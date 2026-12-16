@@ -2031,7 +2031,8 @@
       "FOREIGN": "Angaben anderer Redaktionen",
       "NO_ENTRY": "Nicht in der Redaktion",
       "PUBLISHED": "Veröffentlicht",
-      "NOT_PUBLISHED": "Nicht veröffentlicht"
+      "NOT_PUBLISHED": "Nicht veröffentlicht",
+      "RECOMMENDED": "Redaktionell empfohlen"
     },
     "JOIN": {
       "TITLE": "Einladung",

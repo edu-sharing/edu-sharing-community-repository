@@ -5943,6 +5943,9 @@
           "published": {
             "type": "boolean"
           },
+          "recommended": {
+            "type": "boolean"
+          },
           "scopeId": {
             "type": "string"
           }

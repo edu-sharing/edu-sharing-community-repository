@@ -99,7 +99,9 @@ public class ScopeNodeView {
                     }
                     setModified(properties, nodeProps, entry.getModified());
                 }
-                scopes.add(nodeScope(entry, definition.getDisplayName(), visible, editor ? originals : null));
+                NodeScope own = nodeScope(entry, definition.getDisplayName(), visible, editor ? originals : null);
+                own.setRecommended(isRecommended(values));
+                scopes.add(own);
             } else {
                 if (!entry.isPublished() || entry.getPublicFields() == null) {
                     continue;
@@ -122,6 +124,12 @@ public class ScopeNodeView {
             }
         }
         return new View(properties, scopes);
+    }
+
+    /** inventory decision "recommended" (an internal field: only this flag is visible to readers) */
+    static boolean isRecommended(Map<String, List<String>> values) {
+        List<String> inventory = values.get(CCConstants.getValidLocalName(CCConstants.CCM_PROP_EDITORIAL_INVENTORY));
+        return inventory != null && inventory.contains(ScopeRelevance.RECOMMENDED);
     }
 
     private static NodeScope nodeScope(ScopeIndexData.Entry entry, String displayName, Map<String, List<String>> visible, Map<String, List<String>> originals) {

@@ -161,6 +161,9 @@
 
     --color-readable-overlay: rgba(255, 255, 255, 0.8);
     --color-darken: rgba(0, 0, 0, 0.2);
+    // icon label on a preview image (e.g. "recommended" on cards): readable on any image, both themes
+    --cardImageLabelBackground: rgba(0, 0, 0, 0.6);
+    --cardImageLabelColor: #fff;
     --toastBackground: #333333;
     --toastButtonColor: var(--palette-accent-200);
 

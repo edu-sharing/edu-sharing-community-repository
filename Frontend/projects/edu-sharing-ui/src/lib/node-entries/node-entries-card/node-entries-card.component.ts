@@ -17,7 +17,13 @@ import { CustomFieldSpecialType, NodeEntriesGlobalService } from '../node-entrie
 import { Target } from '../../types/option-item';
 import { NodeEntriesService } from '../../services/node-entries.service';
 import { NodeHelperService } from '../../services/node-helper.service';
-import { AuthenticationService, ConfigService, Node, RestConstants } from 'ngx-edu-sharing-api';
+import {
+    AuthenticationService,
+    ConfigService,
+    Node,
+    RestConstants,
+    ScopesService,
+} from 'ngx-edu-sharing-api';
 import { ColorHelper, PreferredColor } from '../../util/color-helper';
 import { take } from 'rxjs/operators';
 import { DropdownComponent } from '../../dropdown/dropdown.component';
@@ -40,6 +46,7 @@ export class NodeEntriesCardComponent<T extends Node> implements OnChanges, OnIn
     templatesService = inject(NodeEntriesTemplatesService, { optional: true });
     nodeEntriesGlobalService = inject(NodeEntriesGlobalService, { optional: true });
     private toast = inject(Toast, { optional: true });
+    private scopesService = inject(ScopesService);
 
     readonly InteractionType = InteractionType;
     readonly Target = Target;
@@ -150,6 +157,11 @@ export class NodeEntriesCardComponent<T extends Node> implements OnChanges, OnIn
                     RestConstants.TOOLPERMISSION_RATE_READ,
                 )),
         );
+    }
+
+    /** recommended in the active scope (flag of the scope block, the inventory itself is internal) */
+    isRecommended(): boolean {
+        return !!this.scopesService.getNodeScope(this.node as Node)?.recommended;
     }
 
     getTemplate(name: CustomFieldSpecialType) {
