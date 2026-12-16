@@ -145,6 +145,28 @@ public class MetadataTemplateRenderer {
 		}
 		return null;
 	}
+	/**
+	 * find the start of the tag of the given widget in the template html
+	 * the tag name must match exactly, e.g. {@code <ccm:replicationsource} must not match {@code <ccm:replicationsourceid}
+	 * @return the index of the {@code <} or -1 if the widget is not used in the template
+	 */
+	static int findWidgetTag(String content, String widgetId) {
+		String tag = "<" + widgetId;
+		int start = content.indexOf(tag);
+		while (start != -1) {
+			int next = start + tag.length();
+			if (next >= content.length()) {
+				return -1;
+			}
+			char c = content.charAt(next);
+			if (Character.isWhitespace(c) || c == '>' || c == '/') {
+				return start;
+			}
+			start = content.indexOf(tag, start + 1);
+		}
+		return -1;
+	}
+
 	private String renderTemplate(MetadataTemplate template) throws IllegalArgumentException {
 		String html="";
 		if(renderingMode.equals(RenderingMode.HTML)) {
@@ -153,7 +175,7 @@ public class MetadataTemplateRenderer {
 		String content=template.getHtml();
 		content = replaceI18nStrings(content);
 		for(MetadataWidget srcWidget : mds.getWidgets()){
-			int start=content.indexOf("<"+srcWidget.getId());
+			int start=findWidgetTag(content, srcWidget.getId());
 			if(start==-1)
 				continue;
 			// only resolve widgets used in this template: a widget restricted to other templates (e.g. <template>search</template>) has no variant for this one
