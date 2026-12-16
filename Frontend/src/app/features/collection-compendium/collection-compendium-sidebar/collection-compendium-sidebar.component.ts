@@ -118,9 +118,10 @@ export class CollectionCompendiumSidebarComponent {
     /** whether generation and the question/answer pairs are available */
     protected readonly capabilities = signal<CompendiumCapabilities>(NO_CAPABILITIES);
     /**
-     * The collection with all its properties, null until loaded. Stored changes only update this
-     * copy: nothing else shows the text or the switch, and announcing the collection as changed
-     * would make collection lists show its counts as updating until they reload.
+     * The collection with all its properties, null until loaded. A stored switch only updates this
+     * copy: nothing else shows the switch, and announcing the collection as changed would make
+     * collection lists show its counts as updating until they reload. The text is no property of
+     * the node and kept in `savedText`.
      */
     private readonly loadedCollection = signal<Node | null>(null);
 
@@ -329,7 +330,7 @@ export class CollectionCompendiumSidebarComponent {
         }
         this.savingText.set(true);
         try {
-            const updated = await this.compendiumService.saveText(collection, this.text());
+            await this.compendiumService.saveText(collection, this.text());
             const suggestion = this.suggestion();
             if (suggestion) {
                 // a saved suggestion counts as accepted, even if the user edited it before
@@ -340,7 +341,6 @@ export class CollectionCompendiumSidebarComponent {
                 );
                 this.suggestion.set(null);
             }
-            this.loadedCollection.set(updated);
             this.savedText.set(this.text());
             this.writing.set(false);
             this.textMode.set('preview');
@@ -506,7 +506,8 @@ export class CollectionCompendiumSidebarComponent {
                 return;
             }
             const capabilities = await this.compendiumService.getCapabilities();
-            const [suggestion, levels] = await Promise.all([
+            const [saved, suggestion, levels] = await Promise.all([
+                this.compendiumService.getText(loaded),
                 capabilities.ai ? this.compendiumService.getPendingSuggestion(loaded) : null,
                 capabilities.qa
                     ? this.compendiumService.getLevels(loaded)
@@ -514,7 +515,6 @@ export class CollectionCompendiumSidebarComponent {
                 capabilities.qa ? this.loadQa(loaded) : this.qaEntries.set([]),
             ]);
             this.capabilities.set(capabilities);
-            const saved = this.compendiumService.getText(loaded);
             this.loadedCollection.set(loaded);
             this.speaking.set(this.compendiumService.isSpeaking(loaded));
             this.savedText.set(saved);

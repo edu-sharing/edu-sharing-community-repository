@@ -25,6 +25,7 @@ import org.edu_sharing.alfresco.service.guest.GuestService;
 import org.edu_sharing.alfresco.tools.EduSharingNodeHelper;
 import org.edu_sharing.alfresco.workspace_administration.NodeServiceInterceptor;
 import org.edu_sharing.alfrescocontext.gate.AlfAppContextGate;
+import org.edu_sharing.repository.server.tools.cache.RepositoryCache;
 import org.edu_sharing.metadataset.v2.*;
 import org.edu_sharing.metadataset.v2.tools.MetadataHelper;
 import org.edu_sharing.metadataset.v2.tools.MetadataSearchHelper;
@@ -3164,6 +3165,93 @@ public class NodeDao {
         } else {
             nodeService.setProperty(StoreRef.STORE_REF_WORKSPACE_SPACESSTORE.getProtocol(), StoreRef.STORE_REF_WORKSPACE_SPACESSTORE.getIdentifier(), nodeId, property, value, false);
         }
+    }
+
+    /**
+     * Reads a text stored in one of {@link #WRITABLE_CONTENT_PROPERTIES}. Requires read permission
+     * on the node.
+     *
+     * @param property the property, short (ccm:...) or long form
+     * @return the text, null if the node has none
+     */
+    public static String getContentProperty(RepositoryDao repoDao, String nodeId, String property) throws DAOException {
+        org.alfresco.service.namespace.QName propertyName = getAiDataContentProperty(repoDao, nodeId, property);
+        try {
+            ContentReader reader = getServiceRegistry().getContentService().getReader(
+                    new org.alfresco.service.cmr.repository.NodeRef(StoreRef.STORE_REF_WORKSPACE_SPACESSTORE, nodeId), propertyName);
+            if (reader == null || !reader.exists()) {
+                return null;
+            }
+            return reader.getContentString();
+        } catch (Throwable t) {
+            throw DAOException.mapping(t, nodeId);
+        }
+    }
+
+    /**
+     * Stores a text as UTF-8 in one of {@link #WRITABLE_CONTENT_PROPERTIES}, adding its aspect if
+     * the node lacks it. Requires write permission on the node. The policies of the node are disabled while writing:
+     * for a ccm:io they would treat the text like a new main content (mimetype checks, metadata extraction, a new
+     * version), and the modification date of the node stays as it is.
+     *
+     * @param property the property, short (ccm:...) or long form
+     * @param text the text, null or blank removes the property
+     */
+    public static void setContentProperty(RepositoryDao repoDao, String nodeId, String property, String text) throws DAOException {
+        org.alfresco.service.namespace.QName propertyName = getAiDataContentProperty(repoDao, nodeId, property);
+        ServiceRegistry serviceRegistry = getServiceRegistry();
+        org.alfresco.service.cmr.repository.NodeRef nodeRef =
+                new org.alfresco.service.cmr.repository.NodeRef(StoreRef.STORE_REF_WORKSPACE_SPACESSTORE, nodeId);
+        try {
+            org.alfresco.repo.policy.BehaviourFilter behaviourFilter = AlfAppContextGate.getApplicationContext()
+                    .getBean("policyBehaviourFilter", org.alfresco.repo.policy.BehaviourFilter.class);
+            serviceRegistry.getRetryingTransactionHelper().doInTransaction(() -> {
+                behaviourFilter.disableBehaviour(nodeRef);
+                try {
+                    if (StringUtils.isBlank(text)) {
+                        serviceRegistry.getNodeService().removeProperty(nodeRef, propertyName);
+                    } else {
+                        ContentWriter writer = serviceRegistry.getContentService().getWriter(nodeRef, propertyName, true);
+                        writer.setMimetype(org.alfresco.repo.content.MimetypeMap.MIMETYPE_TEXT_PLAIN);
+                        writer.setEncoding(java.nio.charset.StandardCharsets.UTF_8.name());
+                        writer.putContent(text);
+                    }
+                } finally {
+                    behaviourFilter.enableBehaviour(nodeRef);
+                }
+                return null;
+            });
+            AlfAppContextGate.getApplicationContext().getBean(RepositoryCache.class).remove(nodeId);
+        } catch (Throwable t) {
+            throw DAOException.mapping(t, nodeId);
+        }
+    }
+
+    /**
+     * Content properties that {@link #getContentProperty} and {@link #setContentProperty} may access. Other content
+     * properties (main content, previews, fulltext cache) have their own handling and must not be changed this way.
+     */
+    private static final Set<String> WRITABLE_CONTENT_PROPERTIES = Set.of(CCConstants.CCM_PROP_AI_COMPENDIUM);
+
+    /**
+     * Resolves a property name to its long form and makes sure it is one of {@link #WRITABLE_CONTENT_PROPERTIES}.
+     * Only nodes of the home repository are supported.
+     */
+    private static org.alfresco.service.namespace.QName getAiDataContentProperty(RepositoryDao repoDao, String nodeId, String property) throws DAOException {
+        if (!repoDao.isHomeRepo()) {
+            throw new DAOValidationException(new IllegalArgumentException(
+                    "Content properties are only supported for nodes of the home repository"), nodeId);
+        }
+        String name = property == null ? null : NameSpaceTool.transformToLongQName(property);
+        if (name == null || !WRITABLE_CONTENT_PROPERTIES.contains(name)) {
+            throw new DAOValidationException(new IllegalArgumentException(
+                    "Property " + property + " is not one of the content properties " + WRITABLE_CONTENT_PROPERTIES), nodeId);
+        }
+        return org.alfresco.service.namespace.QName.createQName(name);
+    }
+
+    private static ServiceRegistry getServiceRegistry() {
+        return (ServiceRegistry) AlfAppContextGate.getApplicationContext().getBean(ServiceRegistry.SERVICE_REGISTRY);
     }
 
     public NodeDao createFork(String sourceId, String name) throws DAOException {

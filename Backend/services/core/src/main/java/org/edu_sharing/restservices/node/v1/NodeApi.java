@@ -2650,6 +2650,59 @@ public class NodeApi {
     }
 
     @GET
+    @Path("/nodes/{repository}/{node}/property/content")
+    @Produces({"text/plain", "application/json"})
+    @Operation(summary = "Get the text of a content property of a node.", description = "Returns the text stored in a content property of the aspect " + CCConstants.CCM_ASPECT_AI_DATA + ", an empty body if the node has none. Other properties are rejected. Requires read permission on the node")
+    @ApiResponses(
+            value = {
+                    @ApiResponse(responseCode = "200", description = RestConstants.HTTP_200, content = @Content(mediaType = "text/plain", schema = @Schema(implementation = String.class))),
+                    @ApiResponse(responseCode = "400", description = RestConstants.HTTP_400, content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+                    @ApiResponse(responseCode = "401", description = RestConstants.HTTP_401, content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+                    @ApiResponse(responseCode = "403", description = RestConstants.HTTP_403, content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+                    @ApiResponse(responseCode = "404", description = RestConstants.HTTP_404, content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+                    @ApiResponse(responseCode = "500", description = RestConstants.HTTP_500, content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+            })
+    public Response getContentProperty(
+            @Parameter(description = RestConstants.MESSAGE_REPOSITORY_ID, required = true, schema = @Schema(defaultValue = "-home-")) @PathParam("repository") String repository,
+            @Parameter(description = RestConstants.MESSAGE_NODE_ID, required = true) @PathParam("node") String node,
+            @Parameter(description = "the property, e.g. ccm:ai_compendium", required = true) @QueryParam("property") String property) {
+        try {
+            RepositoryDao repoDao = RepositoryDao.getRepository(repository);
+            String text = NodeDao.getContentProperty(repoDao, node, property);
+            return Response.status(Response.Status.OK).type("text/plain;charset=UTF-8").entity(text == null ? "" : text).build();
+        } catch (Throwable t) {
+            return ErrorResponse.createResponse(t);
+        }
+    }
+
+    @PUT
+    @Path("/nodes/{repository}/{node}/property/content")
+    @Consumes({"text/plain"})
+    @Operation(summary = "Set the text of a content property of a node.", description = "Stores the text as UTF-8 in a content property of the aspect " + CCConstants.CCM_ASPECT_AI_DATA + " and adds the aspect if the node lacks it, an empty or blank body removes the property. Other properties are rejected. Requires write permission on the node")
+    @ApiResponses(
+            value = {
+                    @ApiResponse(responseCode = "200", description = RestConstants.HTTP_200, content = @Content(schema = @Schema())),
+                    @ApiResponse(responseCode = "400", description = RestConstants.HTTP_400, content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+                    @ApiResponse(responseCode = "401", description = RestConstants.HTTP_401, content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+                    @ApiResponse(responseCode = "403", description = RestConstants.HTTP_403, content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+                    @ApiResponse(responseCode = "404", description = RestConstants.HTTP_404, content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+                    @ApiResponse(responseCode = "500", description = RestConstants.HTTP_500, content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+            })
+    public Response setContentProperty(
+            @Parameter(description = RestConstants.MESSAGE_REPOSITORY_ID, required = true, schema = @Schema(defaultValue = "-home-")) @PathParam("repository") String repository,
+            @Parameter(description = RestConstants.MESSAGE_NODE_ID, required = true) @PathParam("node") String node,
+            @Parameter(description = "the property, e.g. ccm:ai_compendium", required = true) @QueryParam("property") String property,
+            @Parameter(description = "the text, empty or blank to remove the property") String text) {
+        try {
+            RepositoryDao repoDao = RepositoryDao.getRepository(repository);
+            NodeDao.setContentProperty(repoDao, node, property, text);
+            return Response.status(Response.Status.OK).build();
+        } catch (Throwable t) {
+            return ErrorResponse.createResponse(t);
+        }
+    }
+
+    @GET
     @Path("/nodes/{repository}/{node}/stats")
     @Operation(summary = "Get statistics of node.", description = "Get statistics (views, downloads) of node. Requires " + PermissionService.CHANGE_PERMISSIONS + " permission on node")
     @ApiResponses(
