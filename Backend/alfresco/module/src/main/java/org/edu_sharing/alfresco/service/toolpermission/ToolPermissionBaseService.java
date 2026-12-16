@@ -366,6 +366,8 @@ public class ToolPermissionBaseService {
         toInit.remove(CCConstants.CCM_VALUE_TOOLPERMISSION_BAPI);
         toInit.remove(CCConstants.CCM_VALUE_TOOLPERMISSION_EDITORIAL_SUGGESTIONS);
         toInit.remove(CCConstants.CCM_VALUE_TOOLPERMISSION_METADATA_METHODOLOGY);
+        toInit.remove(CCConstants.CCM_VALUE_TOOLPERMISSION_MCP); // exchange tokens of an assistant integration
+        toInit.remove(CCConstants.CCM_VALUE_TOOLPERMISSION_MCP_WRITE); // keep the write scope of an assistant integration
         toInit.remove(CCConstants.CCM_VALUE_TOOLPERMISSION_MANAGE_CONTRIBUTORS); // manage contributor registry (admin tool)
         return toInit;
     }
@@ -426,6 +428,8 @@ public class ToolPermissionBaseService {
         toInit.add(CCConstants.CCM_VALUE_TOOLPERMISSION_BAPI);
         toInit.add(CCConstants.CCM_VALUE_TOOLPERMISSION_EDITORIAL_SUGGESTIONS);
         toInit.add(CCConstants.CCM_VALUE_TOOLPERMISSION_METADATA_METHODOLOGY);
+        toInit.add(CCConstants.CCM_VALUE_TOOLPERMISSION_MCP);
+        toInit.add(CCConstants.CCM_VALUE_TOOLPERMISSION_MCP_WRITE);
 
         toInit.add(CCConstants.CCM_VALUE_TOOLPERMISSION_CONTROL_RESTRICTED_ACCESS);
 

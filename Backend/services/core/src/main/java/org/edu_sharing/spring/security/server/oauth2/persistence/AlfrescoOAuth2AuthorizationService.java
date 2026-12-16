@@ -3,6 +3,7 @@ package org.edu_sharing.spring.security.server.oauth2.persistence;
 import lombok.extern.slf4j.Slf4j;
 import org.alfresco.repo.transaction.RetryingTransactionHelper;
 import org.edu_sharing.spring.security.basic.EduSharingPrincipal;
+import org.edu_sharing.spring.security.server.oauth2.ResourceTokenExchangeAuthenticationProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.jackson.SecurityJacksonModules;
 import org.springframework.security.oauth2.server.authorization.JdbcOAuth2AuthorizationService;
@@ -17,6 +18,7 @@ import tools.jackson.databind.jsontype.BasicPolymorphicTypeValidator;
 public class AlfrescoOAuth2AuthorizationService implements OAuth2AuthorizationService {
 
     private final JdbcOAuth2AuthorizationService delegate;
+    private final JdbcTemplate jdbcTemplate;
     private final RetryingTransactionHelper transactionHelper;
 
     public AlfrescoOAuth2AuthorizationService(JdbcTemplate jdbcTemplate,
@@ -32,6 +34,7 @@ public class AlfrescoOAuth2AuthorizationService implements OAuth2AuthorizationSe
         delegate.setAuthorizationParametersMapper(
                 new JdbcOAuth2AuthorizationService.JsonMapperOAuth2AuthorizationParametersMapper(jsonMapper));
         this.delegate = delegate;
+        this.jdbcTemplate = jdbcTemplate;
         this.transactionHelper = transactionHelper;
     }
 
@@ -67,11 +70,23 @@ public class AlfrescoOAuth2AuthorizationService implements OAuth2AuthorizationSe
                 .build();
     }
 
+    /**
+     * Besides the authorization itself, stores the origin of an exchanged authorization (F-002) in the indexed column {@code parent_id}, and
+     * removes the authorizations exchanged from this one when it carries an invalidated access or refresh token: Spring's revoke endpoint
+     * invalidates the token and saves, it does not call {@link #remove}.
+     */
     @Override
     public void save(OAuth2Authorization authorization) {
         transactionHelper.doInTransaction(() -> {
             try {
                 delegate.save(authorization);
+                String origin = authorization.getAttribute(ResourceTokenExchangeAuthenticationProvider.ATTRIBUTE_ORIGIN);
+                if (origin != null) {
+                    jdbcTemplate.update("UPDATE oauth2_authorization SET parent_id = ? WHERE id = ?", origin, authorization.getId());
+                }
+                if (hasInvalidatedToken(authorization)) {
+                    removeExchangedFrom(authorization);
+                }
             } catch (Throwable e) {
                 log.error(e.getMessage(), e);
             }
@@ -79,16 +94,30 @@ public class AlfrescoOAuth2AuthorizationService implements OAuth2AuthorizationSe
         });
     }
 
+    /** Removes the authorization and every authorization that was exchanged from it (F-002). */
     @Override
     public void remove(OAuth2Authorization authorization) {
         transactionHelper.doInTransaction(() -> {
             try {
+                removeExchangedFrom(authorization);
                 delegate.remove(authorization);
             } catch (Throwable e) {
                 log.error(e.getMessage(), e);
             }
             return null;
         });
+    }
+
+    private static boolean hasInvalidatedToken(OAuth2Authorization authorization) {
+        return isInvalidated(authorization.getAccessToken()) || isInvalidated(authorization.getRefreshToken());
+    }
+
+    private static boolean isInvalidated(OAuth2Authorization.Token<?> token) {
+        return token != null && token.isInvalidated();
+    }
+
+    private void removeExchangedFrom(OAuth2Authorization origin) {
+        jdbcTemplate.update("DELETE FROM oauth2_authorization WHERE parent_id = ?", origin.getId());
     }
 
     @Override

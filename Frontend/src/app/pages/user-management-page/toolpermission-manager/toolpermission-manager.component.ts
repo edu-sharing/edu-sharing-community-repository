@@ -138,6 +138,8 @@ export class ToolpermissionManagerComponent {
                 RestConstants.TOOLPERMISSION_MANAGE_CONTRIBUTORS,
                 RestConstants.TOOLPERMISSION_SCOPE_WRITE,
                 RestConstants.TOOLPERMISSION_BAPI,
+                RestConstants.TOOLPERMISSION_MCP,
+                RestConstants.TOOLPERMISSION_MCP_WRITE,
             ],
         },
         {

@@ -206,7 +206,9 @@
     "TOOLPERMISSION_MANAGE_QA": "Qualitätssicherung von Materialien verwalten.",
     "TOOLPERMISSION_MANAGE_CONTRIBUTORS": "Beteiligte (Autorinnen/Autoren, Organisationen) mit persistenten IDs verwalten, hinzufügen und löschen.",
     "TOOLPERMISSION_SCOPE_WRITE": "Scope-Einträge an Elementen anlegen, ändern und entfernen (einzeln und als Massenänderung).",
-    "TOOLPERMISSION_BAPI": "Zugriff auf die Bildungs-API (BAPI) des Repositories."
+    "TOOLPERMISSION_BAPI": "Zugriff auf die Bildungs-API (BAPI) des Repositories.",
+    "TOOLPERMISSION_MCP": "Zugriff von KI-Assistenten auf die REST-API im Namen der Nutzenden (Token-Austausch).",
+    "TOOLPERMISSION_MCP_WRITE": "Schreibzugriff von KI-Assistenten auf die REST-API im Namen der Nutzenden."
   },
   "NO_WRITE_PERMISSIONS": "Keine Rechte für diesen Vorgang.",
   "NODE_SEARCH": "Elemente suchen...",

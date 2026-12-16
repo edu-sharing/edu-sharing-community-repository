@@ -369,6 +369,14 @@
       <scope>test</scope>
     </dependency>
 
+    <!-- persistence tests of the oauth2 authorization service: an in-memory database in PostgreSQL mode -->
+    <dependency>
+      <groupId>com.h2database</groupId>
+      <artifactId>h2</artifactId>
+      <version>2.2.224</version>
+      <scope>test</scope>
+    </dependency>
+
 
     <dependency>
       <groupId>org.openjdk.jmh</groupId>

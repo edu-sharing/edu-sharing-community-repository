@@ -2,6 +2,7 @@ package org.edu_sharing.spring.security.server.oauth2.delegated;
 
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.edu_sharing.spring.security.server.oauth2.ResourceBinding;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -84,6 +85,10 @@ public final class ConnectorLaunchTokenExchangeAuthenticationProvider implements
 
         OAuth2ClientAuthenticationToken clientPrincipal = DelegatedAuthorization.authenticatedClient(exchange);
         RegisteredClient client = clientPrincipal.getRegisteredClient();
+        if (!ResourceBinding.exchangeFrom(client).isEmpty()) {
+            // a client that exchanges access tokens of resources (F-002) is no connector, even if it holds a launch token
+            throw new OAuth2AuthenticationException(OAuth2ErrorCodes.UNAUTHORIZED_CLIENT);
+        }
         if (!ClientAuthenticationMethod.PRIVATE_KEY_JWT.equals(clientPrincipal.getClientAuthenticationMethod())) {
             throw new OAuth2AuthenticationException(new OAuth2Error(OAuth2ErrorCodes.INVALID_CLIENT,
                     "a launch token is exchanged by a client that authenticates with private_key_jwt", null));

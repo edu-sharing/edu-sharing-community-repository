@@ -188,7 +188,9 @@
     "TOOLPERMISSION_METADATA_METHODOLOGY": "Mostra la scheda metodologia quando si classificano gli elementi.",
     "TOOLPERMISSION_CREATE_ELEMENTS_ASSIGNMENTS": "Creare compiti",
     "TOOLPERMISSION_MANAGE_QA": "Gestire il controllo qualità dei materiali",
-    "TOOLPERMISSION_BAPI": "Accesso all'API didattica (BAPI) del repository"
+    "TOOLPERMISSION_BAPI": "Accesso all'API didattica (BAPI) del repository",
+    "TOOLPERMISSION_MCP": "Accesso degli assistenti IA all'API REST per conto dell'utente (scambio di token)",
+    "TOOLPERMISSION_MCP_WRITE": "Accesso in scrittura degli assistenti IA all'API REST per conto dell'utente"
   },
   "NO_WRITE_PERMISSIONS": "Nessun permesso",
   "NODE_SEARCH": "Elementi di ricerca...",

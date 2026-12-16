@@ -4,6 +4,10 @@ import com.nimbusds.jose.jwk.ECKey;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.authentication.ProviderManager;
+import org.junit.jupiter.api.DisplayName;
+import org.edu_sharing.spring.security.server.oauth2.TokenExchangeProviderChain;
+import org.edu_sharing.spring.security.server.oauth2.ResourceTokenExchangeAuthenticationProvider;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
@@ -145,5 +149,27 @@ class DelegatedRefreshTokenAuthenticationProviderTest {
         // Assert
         assertNull(result);
         assertNull(unknown);
+    }
+
+    @Test
+    @DisplayName("F-002 AC-26 the refresh of a delegated token is unchanged next to the resource exchange")
+    void theRefreshOfADelegatedTokenIsUnchangedNextToTheResourceExchange() throws Exception {
+        // Arrange
+        String old = refreshTokenValue();
+        ProviderManager chain = new ProviderManager(
+                new TokenExchangeProviderChain(List.of(fixture.exchangeProvider(), new ResourceTokenExchangeAuthenticationProvider(
+                        fixture.authorizationService, fixture.tokenGenerator, fixture.proofValidator, (user, permission) -> true,
+                        () -> "https://repo.example.org/edu-sharing/rest"))),
+                underTest);
+
+        // Act
+        OAuth2AccessTokenAuthenticationToken result = (OAuth2AccessTokenAuthenticationToken) chain.authenticate(refresh(old, dpopParameters(key)));
+
+        // Assert
+        assertEquals(key.computeThumbprint().toString(), ((Map<?, ?>) fixture.authorizationService
+                .findByToken(result.getAccessToken().getTokenValue(), OAuth2TokenType.ACCESS_TOKEN).getAccessToken().getClaims().get("cnf")).get("jkt"));
+        assertNotNull(result.getRefreshToken());
+        assertNotEquals(old, result.getRefreshToken().getTokenValue());
+        assertNull(fixture.authorizationService.findByToken(old, OAuth2TokenType.REFRESH_TOKEN));
     }
 }

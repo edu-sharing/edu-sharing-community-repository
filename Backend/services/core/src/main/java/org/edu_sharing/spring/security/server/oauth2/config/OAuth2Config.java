@@ -70,6 +70,13 @@ public class OAuth2Config {
          */
         @Optional
         List<String> resources = new ArrayList<>();
+        /**
+         * resources (absolute http(s) urls) whose access tokens this confidential client may exchange (RFC 8693) for a short-lived token of
+         * the REST API of the same user. Needs the token exchange grant and {@code private_key_jwt} or {@code client_secret_basic}; mutually
+         * exclusive with {@link #resources}. See {@code security.authentication.oauth2.clients.exchangeFrom} in edu-sharing.reference.conf
+         */
+        @Optional
+        List<String> exchangeFrom = new ArrayList<>();
         @Optional
         List<String> scopes = new ArrayList<>();
         @Optional

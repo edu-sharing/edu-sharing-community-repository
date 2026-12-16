@@ -43,6 +43,11 @@ public class OAuth2SchemaInitializer {
         // its age. spring names its columns explicitly on insert and update, so the extra column stays
         // untouched by it. rows that exist before the column is added get the time of the migration.
         executeSql("ALTER TABLE oauth2_authorization ADD COLUMN IF NOT EXISTS created_at timestamptz DEFAULT CURRENT_TIMESTAMP");
+
+        // not part of the spring schema either: the id of the authorization an exchanged authorization (F-002) was made from, so that the
+        // exchanged tokens end with it. additive and idempotent, rows that exist stay valid (no value)
+        executeSql("ALTER TABLE oauth2_authorization ADD COLUMN IF NOT EXISTS parent_id varchar(100)");
+        executeSql("CREATE INDEX IF NOT EXISTS idx_oauth2_authorization_parent_id ON oauth2_authorization (parent_id)");
     }
 
     private boolean tableExists(String tableName) {

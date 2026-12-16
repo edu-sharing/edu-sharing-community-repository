@@ -70,6 +70,10 @@ final class RegisteredClientMapper {
         if (!resources.isEmpty()) {
             clientSettings.setting(ResourceBinding.SETTING_RESOURCES, resources);
         }
+        List<String> exchangeFrom = validExchangeFrom(c, restAudience);
+        if (!exchangeFrom.isEmpty()) {
+            clientSettings.setting(ResourceBinding.SETTING_EXCHANGE_FROM, exchangeFrom);
+        }
         if (c.isPrivateKeyJwtClient()) {
             clientSettings.jwkSetUrl(validJwkSetUrl(c));
             clientSettings.tokenEndpointAuthenticationSigningAlgorithm(signingAlgorithm(c));
@@ -111,10 +115,52 @@ final class RegisteredClientMapper {
         return builder.build();
     }
 
-    /** A client of a connector: it proves itself with its key and may exchange a launch token. */
+    /**
+     * A client of a connector: it proves itself with its key and may exchange a launch token. A client with {@code exchangeFrom} exchanges
+     * access tokens of resources instead (F-002) and is no connector.
+     */
     private static boolean isConnector(OAuth2Config.Client c) {
         return c.isPrivateKeyJwtClient()
-                && c.getAuthorizationGrantTypes().contains(AuthorizationGrantType.TOKEN_EXCHANGE.getValue());
+                && c.getAuthorizationGrantTypes().contains(AuthorizationGrantType.TOKEN_EXCHANGE.getValue())
+                && (c.getExchangeFrom() == null || c.getExchangeFrom().isEmpty());
+    }
+
+    /**
+     * The {@code exchangeFrom} of the client (F-002): each an absolute http(s) url without fragment, none the REST audience; the client must be
+     * confidential ({@code private_key_jwt} or {@code client_secret_basic}), have the token exchange grant and no {@code resources}.
+     */
+    private static List<String> validExchangeFrom(OAuth2Config.Client c, String restAudience) {
+        if (c.getExchangeFrom() == null || c.getExchangeFrom().isEmpty()) {
+            return List.of();
+        }
+        if (!c.isPrivateKeyJwtClient() && !ClientAuthenticationMethod.CLIENT_SECRET_BASIC.getValue().equals(c.getClientAuthenticationMethod())) {
+            throw new IllegalArgumentException("exchangeFrom needs a confidential client (private_key_jwt or client_secret_basic)");
+        }
+        if (!c.getAuthorizationGrantTypes().contains(AuthorizationGrantType.TOKEN_EXCHANGE.getValue())) {
+            throw new IllegalArgumentException("exchangeFrom needs the token exchange grant");
+        }
+        if (c.getResources() != null && !c.getResources().isEmpty()) {
+            throw new IllegalArgumentException("a client cannot have both resources and exchangeFrom");
+        }
+        for (String entry : c.getExchangeFrom()) {
+            if (entry != null && entry.equals(restAudience)) {
+                throw new IllegalArgumentException("exchangeFrom must not contain the REST audience " + restAudience);
+            }
+            checkResourceUrl(entry, "an exchangeFrom entry");
+        }
+        return List.copyOf(c.getExchangeFrom());
+    }
+
+    private static void checkResourceUrl(String resource, String what) {
+        try {
+            URI uri = resource == null ? null : new URI(resource);
+            if (uri == null || !uri.isAbsolute() || (!"https".equals(uri.getScheme()) && !"http".equals(uri.getScheme()))
+                    || uri.getHost() == null || uri.getRawFragment() != null) {
+                throw new IllegalArgumentException(what + " must be an absolute http(s) url without fragment: " + resource);
+            }
+        } catch (java.net.URISyntaxException e) {
+            throw new IllegalArgumentException(what + " is not a url: " + resource, e);
+        }
     }
 
     /**
@@ -132,15 +178,7 @@ final class RegisteredClientMapper {
             if (resource != null && resource.equals(restAudience)) {
                 throw new IllegalArgumentException("resources must not contain the REST audience " + restAudience);
             }
-            try {
-                URI uri = resource == null ? null : new URI(resource);
-                if (uri == null || !uri.isAbsolute() || (!"https".equals(uri.getScheme()) && !"http".equals(uri.getScheme()))
-                        || uri.getHost() == null || uri.getRawFragment() != null) {
-                    throw new IllegalArgumentException("a resource must be an absolute http(s) url without fragment: " + resource);
-                }
-            } catch (java.net.URISyntaxException e) {
-                throw new IllegalArgumentException("a resource is not a url: " + resource, e);
-            }
+            checkResourceUrl(resource, "a resource");
         }
         return List.copyOf(c.getResources());
     }

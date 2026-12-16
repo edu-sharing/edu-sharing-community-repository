@@ -35,7 +35,9 @@ import org.springframework.security.oauth2.server.authorization.authentication.J
 import org.springframework.security.oauth2.server.authorization.authentication.JwtClientAssertionDecoderFactory;
 import org.springframework.security.oauth2.core.OAuth2Token;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
+import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeAuthenticationProvider;
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2TokenExchangeAuthenticationProvider;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationProvider;
 import org.springframework.security.oauth2.server.authorization.client.InMemoryRegisteredClientRepository;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
@@ -66,6 +68,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Supplier;
 
 @Slf4j
 @Configuration
@@ -153,30 +156,48 @@ public class OAuth2AuthorizationServerConfig {
                                 assertionProvider.setJwtDecoderFactory(clientAssertionDecoderFactory(replayStore));
                             }
                         })))
-                .tokenEndpoint(t -> t.authenticationProviders(providers -> {
-                    OAuth2TokenGenerator<? extends OAuth2Token> defaultTokenGenerator =
-                            http.getSharedObject(OAuth2TokenGenerator.class);
-                    OAuth2AuthorizationService authorizationService =
-                            http.getSharedObject(OAuth2AuthorizationService.class);
-                    OAuth2TokenGenerator<OAuth2Token> tokenGenerator =
-                            new PublicClientRefreshTokenGenerator(defaultTokenGenerator);
-                    providers.replaceAll(provider ->
-                            (provider instanceof OAuth2AuthorizationCodeAuthenticationProvider)
-                                    ? new OAuth2AuthorizationCodeAuthenticationProvider(authorizationService, tokenGenerator)
-                                    : provider);
-                    // in front of the default providers: they take what is theirs (a launch token exchange, the
-                    // refresh of a delegated access) and return null for everything else
-                    providers.add(0, new DelegatedRefreshTokenAuthenticationProvider(
-                            authorizationService, defaultTokenGenerator, dPoPProofValidator));
-                    providers.add(0, new ConnectorLaunchTokenExchangeAuthenticationProvider(
-                            authorizationService, defaultTokenGenerator, launchTokenVerifier, dPoPProofValidator));
-                    // F-001: the resource parameter is checked inside every provider that issues tokens for the code exchange or the
-                    // refresh, after all of them are in the list. a check in a provider of its own would be swallowed by the ProviderManager
-                    ResourceTokenRequestValidator.wrapAll(providers, authorizationService);
-                }));
+                .tokenEndpoint(t -> t.authenticationProviders(providers -> tokenEndpointProviders(providers,
+                        http.getSharedObject(OAuth2TokenGenerator.class), http.getSharedObject(OAuth2AuthorizationService.class),
+                        dPoPProofValidator, launchTokenVerifier, ResourceTokenExchangeAuthenticationProvider.repositoryToolPermissions(),
+                        () -> ResourceBinding.restAudience(ApplicationInfoList.getHomeRepository().getBaseUrl()))));
         return http.build();
     }
 
+
+    /**
+     * Puts the providers of this repository into the list of the token endpoint, which Spring has filled with its defaults:
+     * <ul>
+     *   <li>the refresh of a delegated access in front of the default refresh;</li>
+     *   <li>the code exchange rebuilt around a generator that can hand a refresh token to a public client, see
+     *       {@link PublicClientRefreshTokenGenerator};</li>
+     *   <li>one chain for the token exchange (F-002, {@link TokenExchangeProviderChain}) instead of Spring's standard exchange: the launch
+     *       token exchange of a connector and the exchange of a resource-bound access token for the REST API; everything else is refused
+     *       with {@code invalid_request};</li>
+     *   <li>the {@code resource} check (F-001) inside every provider that issues tokens for the code exchange or the refresh, after all of
+     *       them are in the list. A check in a provider of its own would be swallowed by the ProviderManager.</li>
+     * </ul>
+     */
+    static void tokenEndpointProviders(List<AuthenticationProvider> providers, OAuth2TokenGenerator<? extends OAuth2Token> defaultTokenGenerator,
+                                       OAuth2AuthorizationService authorizationService, DPoPProofValidator dPoPProofValidator,
+                                       LaunchTokenVerifier launchTokenVerifier,
+                                       ResourceTokenExchangeAuthenticationProvider.ToolPermissionChecker toolPermissions,
+                                       Supplier<String> restAudience) {
+        OAuth2TokenGenerator<OAuth2Token> tokenGenerator = new PublicClientRefreshTokenGenerator(defaultTokenGenerator);
+        providers.replaceAll(provider ->
+                (provider instanceof OAuth2AuthorizationCodeAuthenticationProvider)
+                        ? new OAuth2AuthorizationCodeAuthenticationProvider(authorizationService, tokenGenerator)
+                        : provider);
+        providers.removeIf(provider -> provider instanceof OAuth2TokenExchangeAuthenticationProvider);
+        // in front of the default providers: they take what is theirs (a launch token exchange, the refresh of a delegated access) and return
+        // null for everything else
+        providers.add(0, new DelegatedRefreshTokenAuthenticationProvider(authorizationService, defaultTokenGenerator, dPoPProofValidator));
+        providers.add(0, new TokenExchangeProviderChain(List.of(
+                new ConnectorLaunchTokenExchangeAuthenticationProvider(authorizationService, defaultTokenGenerator, launchTokenVerifier,
+                        dPoPProofValidator),
+                new ResourceTokenExchangeAuthenticationProvider(authorizationService, defaultTokenGenerator, dPoPProofValidator,
+                        toolPermissions, restAudience))));
+        ResourceTokenRequestValidator.wrapAll(providers, authorizationService);
+    }
 
     /**
      * the decoder of spring for the assertion of a private_key_jwt client, with its validation extended by a
@@ -250,11 +271,34 @@ public class OAuth2AuthorizationServerConfig {
         } catch (Throwable e) {
             log.error("could not read the oauth2 client configuration, no client will be available", e);
         }
+        warnAboutUnknownExchangeResources(clients);
         if (clients.isEmpty()) {
             log.error("no usable oauth2 client is configured, every authorization request will be rejected");
             return EMPTY_REGISTERED_CLIENT_REPOSITORY;
         }
         return new InMemoryRegisteredClientRepository(clients);
+    }
+
+    /**
+     * An {@code exchangeFrom} entry that is the {@code resources} entry of no client can never match a token: the operator probably mistyped it
+     * (F-002). The client is registered all the same.
+     *
+     * @return the warnings that were logged
+     */
+    static List<String> warnAboutUnknownExchangeResources(List<RegisteredClient> clients) {
+        Set<String> known = new java.util.HashSet<>();
+        clients.forEach(client -> known.addAll(ResourceBinding.resources(client)));
+        List<String> warnings = new ArrayList<>();
+        for (RegisteredClient client : clients) {
+            for (String entry : ResourceBinding.exchangeFrom(client)) {
+                if (!known.contains(entry)) {
+                    String warning = "oauth2 client " + client.getClientId() + " may exchange tokens of " + entry + ", which is no resource of any client";
+                    log.warn(warning);
+                    warnings.add(warning);
+                }
+            }
+        }
+        return warnings;
     }
 
     /**

@@ -30,6 +30,11 @@ public final class ResourceBinding {
      */
     public static final String SETTING_RESOURCES = "settings.client.edu-sharing.resources";
 
+    /**
+     * Key of the resources whose access tokens a client may exchange for a token of the REST API (F-002), in its {@link ClientSettings}.
+     */
+    public static final String SETTING_EXCHANGE_FROM = "settings.client.edu-sharing.exchange-from";
+
     /** Path of the REST API below the base url of the home repository. */
     static final String REST_PATH = OAuth2TokenService.OWN_ISSUER_PATH + "/rest";
 
@@ -50,6 +55,13 @@ public final class ResourceBinding {
         ClientSettings settings = client == null ? null : client.getClientSettings();
         List<String> resources = settings == null ? null : settings.getSetting(SETTING_RESOURCES);
         return resources == null ? Collections.emptyList() : resources;
+    }
+
+    /** The resources whose access tokens the client may exchange for a token of the REST API, empty if it has none. */
+    public static List<String> exchangeFrom(RegisteredClient client) {
+        ClientSettings settings = client == null ? null : client.getClientSettings();
+        List<String> exchangeFrom = settings == null ? null : settings.getSetting(SETTING_EXCHANGE_FROM);
+        return exchangeFrom == null ? Collections.emptyList() : exchangeFrom;
     }
 
     /**

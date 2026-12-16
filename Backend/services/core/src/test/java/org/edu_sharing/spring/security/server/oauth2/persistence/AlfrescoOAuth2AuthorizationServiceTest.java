@@ -1,22 +1,39 @@
 package org.edu_sharing.spring.security.server.oauth2.persistence;
 
+import org.alfresco.repo.transaction.RetryingTransactionHelper;
+import org.alfresco.repo.transaction.RetryingTransactionHelper.RetryingTransactionCallback;
 import org.edu_sharing.spring.security.basic.EduSharingPrincipal;
+import org.edu_sharing.spring.security.server.oauth2.ResourceTokenExchangeAuthenticationProvider;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Mockito;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import org.springframework.security.oauth2.core.OAuth2AccessToken;
+import org.springframework.security.oauth2.core.OAuth2RefreshToken;
+import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
+import org.springframework.security.oauth2.server.authorization.client.InMemoryRegisteredClientRepository;
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.Serializable;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * Guards the polymorphic type validator of the mapper the authorization is persisted with. Without the
@@ -29,6 +46,120 @@ class AlfrescoOAuth2AuthorizationServiceTest {
      * the key spring authorization server stores the authentication of the user under
      */
     private static final String PRINCIPAL_ATTRIBUTE = java.security.Principal.class.getName();
+
+    private JdbcTemplate jdbc;
+    private AlfrescoOAuth2AuthorizationService underTest;
+    private RegisteredClient client;
+
+    @BeforeEach
+    void setUp() {
+        OAuth2PersistenceTestDatabase database = new OAuth2PersistenceTestDatabase();
+        database.initializeSchema();
+        jdbc = database.jdbcTemplate();
+        client = RegisteredClient.withId("client-id").clientId("client")
+                .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+                .redirectUri("https://client.example.org/callback").build();
+        RetryingTransactionHelper transactionHelper = Mockito.mock(RetryingTransactionHelper.class);
+        // the transaction of alfresco is not the subject here: run the callback
+        Mockito.when(transactionHelper.doInTransaction(Mockito.<RetryingTransactionCallback<Object>>any()))
+                .thenAnswer(invocation -> invocation.<RetryingTransactionCallback<Object>>getArgument(0).execute());
+        underTest = new AlfrescoOAuth2AuthorizationService(jdbc, new InMemoryRegisteredClientRepository(client), transactionHelper);
+    }
+
+    @Test
+    @DisplayName("F-002 AC-33 save fills the column parent_id with the origin")
+    void saveFillsTheColumnParentIdWithTheOrigin() {
+        // Arrange
+        OAuth2Authorization origin = authorization("origin", null);
+        OAuth2Authorization exchanged = authorization("exchanged", "origin");
+
+        // Act
+        underTest.save(origin);
+        underTest.save(exchanged);
+
+        // Assert
+        assertNull(parentId("origin"));
+        assertEquals("origin", parentId("exchanged"));
+    }
+
+    @Test
+    @DisplayName("F-002 AC-34 removing an authorization removes the authorizations exchanged from it")
+    void removingAnAuthorizationRemovesTheAuthorizationsExchangedFromIt() {
+        // Arrange
+        OAuth2Authorization origin = authorization("origin", null);
+        underTest.save(origin);
+        underTest.save(authorization("exchanged-1", "origin"));
+        underTest.save(authorization("exchanged-2", "origin"));
+
+        // Act
+        underTest.remove(origin);
+
+        // Assert
+        assertEquals(Set.of(), ids());
+    }
+
+    @DisplayName("F-002 AC-35 invalidating a token of an authorization removes the authorizations exchanged from it")
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"access token", "refresh token"})
+    void invalidatingATokenOfAnAuthorizationRemovesTheAuthorizationsExchangedFromIt(String invalidated) {
+        // Arrange
+        OAuth2Authorization origin = authorization("origin", null);
+        underTest.save(origin);
+        underTest.save(authorization("exchanged", "origin"));
+        underTest.save(authorization("other", null));
+        OAuth2Authorization.Token<?> token = invalidated.equals("access token") ? origin.getAccessToken() : origin.getRefreshToken();
+
+        // Act
+        underTest.save(OAuth2Authorization.from(origin).invalidate(token.getToken()).build());
+
+        // Assert
+        assertEquals(Set.of("origin", "other"), ids());
+    }
+
+    @Test
+    @DisplayName("F-002 AC-36 removing an exchanged authorization leaves origin and others untouched")
+    void removingAnExchangedAuthorizationLeavesOriginAndOthersUntouched() {
+        // Arrange
+        OAuth2Authorization origin = authorization("origin", null);
+        OAuth2Authorization exchanged = authorization("exchanged", "origin");
+        underTest.save(origin);
+        underTest.save(exchanged);
+        underTest.save(authorization("sibling", "origin"));
+        underTest.save(authorization("other", null));
+
+        // Act
+        underTest.remove(exchanged);
+
+        // Assert
+        assertEquals(Set.of("origin", "sibling", "other"), ids());
+        // invalidating the exchanged authorization does not touch them either
+        OAuth2Authorization sibling = underTest.findById("sibling");
+        underTest.save(OAuth2Authorization.from(sibling).invalidate(sibling.getAccessToken().getToken()).build());
+        assertEquals(Set.of("origin", "sibling", "other"), ids());
+    }
+
+    /** An authorization with an access and a refresh token, exchanged from the authorization with the given id if there is one. */
+    private OAuth2Authorization authorization(String id, String origin) {
+        Instant now = Instant.now();
+        OAuth2Authorization.Builder builder = OAuth2Authorization.withRegisteredClient(client)
+                .id(id)
+                .principalName("alice")
+                .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+                .token(new OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER, "access-" + id, now, now.plusSeconds(300), Set.of("read")))
+                .refreshToken(new OAuth2RefreshToken("refresh-" + id, now, now.plusSeconds(3000)));
+        if (origin != null) {
+            builder.attribute(ResourceTokenExchangeAuthenticationProvider.ATTRIBUTE_ORIGIN, origin);
+        }
+        return builder.build();
+    }
+
+    private String parentId(String id) {
+        return jdbc.queryForObject("SELECT parent_id FROM oauth2_authorization WHERE id = ?", String.class, id);
+    }
+
+    private Set<String> ids() {
+        return Set.copyOf(jdbc.queryForList("SELECT id FROM oauth2_authorization", String.class));
+    }
 
     @Test
     @DisplayName("the authentication AcegiBackedSecurityContextHolderStrategy builds survives a round trip")

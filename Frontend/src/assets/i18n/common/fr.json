@@ -188,7 +188,9 @@
     "TOOLPERMISSION_METADATA_METHODOLOGY": "Afficher l'onglet méthodologie lors du classement des éléments.",
     "TOOLPERMISSION_CREATE_ELEMENTS_ASSIGNMENTS": "Créer des devoirs",
     "TOOLPERMISSION_MANAGE_QA": "Gérer l'assurance qualité des matériels",
-    "TOOLPERMISSION_BAPI": "Accès à l'API éducative (BAPI) du référentiel"
+    "TOOLPERMISSION_BAPI": "Accès à l'API éducative (BAPI) du référentiel",
+    "TOOLPERMISSION_MCP": "Accès des assistants IA à l'API REST au nom de l'utilisateur (échange de jetons)",
+    "TOOLPERMISSION_MCP_WRITE": "Accès en écriture des assistants IA à l'API REST au nom de l'utilisateur"
   },
   "NO_WRITE_PERMISSIONS": "Aucune autorisation",
   "NODE_SEARCH": "Éléments de recherche...",

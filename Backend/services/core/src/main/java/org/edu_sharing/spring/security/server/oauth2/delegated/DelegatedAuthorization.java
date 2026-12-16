@@ -76,15 +76,27 @@ public final class DelegatedAuthorization {
      * @return the access token, a DPoP token
      */
     static OAuth2AccessToken addAccessToken(OAuth2Authorization.Builder builder, OAuth2Token generated, OAuth2TokenContext context) {
+        return addAccessToken(builder, generated, context, true);
+    }
+
+    /**
+     * As {@link #addAccessToken(OAuth2Authorization.Builder, OAuth2Token, OAuth2TokenContext)}, but a token without {@code cnf.jkt} is a bearer
+     * token instead of an error when {@code requireKey} is false.
+     *
+     * @return the access token, a DPoP token if it is bound to a key, else a bearer token
+     */
+    public static OAuth2AccessToken addAccessToken(OAuth2Authorization.Builder builder, OAuth2Token generated, OAuth2TokenContext context,
+                                                   boolean requireKey) {
         if (!(generated instanceof ClaimAccessor claimAccessor)) {
             throw serverError("the access token is no JWT");
         }
         Map<String, Object> cnf = claimAccessor.getClaimAsMap("cnf");
-        if (cnf == null || !cnf.containsKey("jkt")) {
+        boolean bound = cnf != null && cnf.containsKey("jkt");
+        if (!bound && requireKey) {
             throw serverError("the access token is not bound to the key of the proof");
         }
-        OAuth2AccessToken accessToken = new OAuth2AccessToken(OAuth2AccessToken.TokenType.DPOP, generated.getTokenValue(),
-                generated.getIssuedAt(), generated.getExpiresAt(), context.getAuthorizedScopes());
+        OAuth2AccessToken accessToken = new OAuth2AccessToken(bound ? OAuth2AccessToken.TokenType.DPOP : OAuth2AccessToken.TokenType.BEARER,
+                generated.getTokenValue(), generated.getIssuedAt(), generated.getExpiresAt(), context.getAuthorizedScopes());
         OAuth2TokenFormat format = context.getRegisteredClient().getTokenSettings().getAccessTokenFormat();
         builder.token(accessToken, metadata -> {
             metadata.put(OAuth2Authorization.Token.CLAIMS_METADATA_NAME, claimAccessor.getClaims());
@@ -95,7 +107,7 @@ public final class DelegatedAuthorization {
     }
 
     /** The client the token request was authenticated as. */
-    static OAuth2ClientAuthenticationToken authenticatedClient(Authentication grant) {
+    public static OAuth2ClientAuthenticationToken authenticatedClient(Authentication grant) {
         if (grant.getPrincipal() instanceof OAuth2ClientAuthenticationToken client && client.isAuthenticated()) {
             return client;
         }
@@ -103,7 +115,7 @@ public final class DelegatedAuthorization {
     }
 
     /** The path of the request the DPoP proof of a token request belongs to (the {@code dpop_target_uri} Spring puts into the grant). */
-    static String targetPath(Object targetUri) {
+    public static String targetPath(Object targetUri) {
         try {
             if (targetUri instanceof String uri && !uri.isBlank()) {
                 String path = new URI(uri).getRawPath();
@@ -115,15 +127,15 @@ public final class DelegatedAuthorization {
         return null;
     }
 
-    static OAuth2AuthenticationException invalidGrant(String description) {
+    public static OAuth2AuthenticationException invalidGrant(String description) {
         return new OAuth2AuthenticationException(new OAuth2Error(OAuth2ErrorCodes.INVALID_GRANT, description, null));
     }
 
-    static OAuth2AuthenticationException invalidDPoPProof(String description) {
+    public static OAuth2AuthenticationException invalidDPoPProof(String description) {
         return new OAuth2AuthenticationException(new OAuth2Error(OAuth2ErrorCodes.INVALID_DPOP_PROOF, description, null));
     }
 
-    static OAuth2AuthenticationException serverError(String description) {
+    public static OAuth2AuthenticationException serverError(String description) {
         return new OAuth2AuthenticationException(new OAuth2Error(OAuth2ErrorCodes.SERVER_ERROR, description, null));
     }
 }

@@ -198,7 +198,9 @@
     "TOOLPERMISSION_MANAGE_QA": "Manage quality assurance of materials",
     "TOOLPERMISSION_MANAGE_CONTRIBUTORS": "Manage, add and delete contributors (authors, organizations) with persistent ids.",
     "TOOLPERMISSION_SCOPE_WRITE": "Create, change and remove scope entries on materials (single and bulk).",
-    "TOOLPERMISSION_BAPI": "Access to the Bildungs-API (BAPI) of the repository"
+    "TOOLPERMISSION_BAPI": "Access to the Bildungs-API (BAPI) of the repository",
+    "TOOLPERMISSION_MCP": "Access of AI assistants to the REST API on behalf of the user (token exchange)",
+    "TOOLPERMISSION_MCP_WRITE": "Write access of AI assistants to the REST API on behalf of the user"
   },
   "NO_WRITE_PERMISSIONS": "No permissions",
   "NODE_SEARCH": "Search elements...",

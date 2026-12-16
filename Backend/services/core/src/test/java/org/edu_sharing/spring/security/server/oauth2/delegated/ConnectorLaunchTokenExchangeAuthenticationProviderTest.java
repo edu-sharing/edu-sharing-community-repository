@@ -4,6 +4,12 @@ import com.nimbusds.jose.jwk.ECKey;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.oauth2.server.authorization.settings.ClientSettings;
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
+import org.junit.jupiter.api.DisplayName;
+import org.edu_sharing.spring.security.server.oauth2.TokenExchangeProviderChain;
+import org.edu_sharing.spring.security.server.oauth2.ResourceTokenExchangeAuthenticationProvider;
+import org.edu_sharing.spring.security.server.oauth2.ResourceBinding;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
@@ -230,5 +236,52 @@ class ConnectorLaunchTokenExchangeAuthenticationProviderTest {
 
         // Assert
         assertEquals(OAuth2ErrorCodes.INVALID_DPOP_PROOF, oauth2Error(e));
+    }
+
+    private TokenExchangeProviderChain chainWithResourceExchange() {
+        return new TokenExchangeProviderChain(List.of(underTest, new ResourceTokenExchangeAuthenticationProvider(fixture.authorizationService,
+                fixture.tokenGenerator, fixture.proofValidator, (user, permission) -> true, () -> "https://repo.example.org/edu-sharing/rest")));
+    }
+
+    @Test
+    @DisplayName("F-002 AC-26 the launch token exchange is unchanged next to the resource exchange")
+    void theLaunchTokenExchangeIsUnchangedNextToTheResourceExchange() throws Exception {
+        // Arrange
+        TokenExchangeProviderChain chain = chainWithResourceExchange();
+
+        // Act
+        OAuth2AccessTokenAuthenticationToken result = (OAuth2AccessTokenAuthenticationToken) chain.authenticate(fixture.exchange(launch(), dpopParameters(key)));
+
+        // Assert
+        OAuth2AccessToken accessToken = result.getAccessToken();
+        assertEquals(OAuth2AccessToken.TokenType.DPOP, accessToken.getTokenType());
+        OAuth2Authorization authorization = fixture.authorizationService.findByToken(accessToken.getTokenValue(), OAuth2TokenType.ACCESS_TOKEN);
+        Map<String, Object> claims = authorization.getAccessToken().getClaims();
+        assertEquals("alice", claims.get("sub"));
+        assertEquals("node-1", claims.get("node"));
+        assertEquals(List.of("connector-1"), claims.get("aud"));
+        assertEquals(key.computeThumbprint().toString(), ((Map<?, ?>) claims.get("cnf")).get("jkt"));
+        assertEquals(Duration.ofMinutes(5), Duration.between(accessToken.getIssuedAt(), accessToken.getExpiresAt()));
+        assertNotNull(result.getRefreshToken());
+        assertEquals(ACCESS_TOKEN_TYPE, result.getAdditionalParameters().get("issued_token_type"));
+        assertNull(authorization.getAttribute(ResourceTokenExchangeAuthenticationProvider.ATTRIBUTE_ORIGIN));
+    }
+
+    @Test
+    @DisplayName("F-002 AC-39 refuses a client with exchangeFrom with unauthorized_client")
+    void refusesAClientWithExchangeFromWithUnauthorizedClient() {
+        // Arrange
+        RegisteredClient exchanging = RegisteredClient.from(fixture.client).clientSettings(
+                ClientSettings.builder().jwkSetUrl("https://connector.example.org/jwks")
+                        .setting(ResourceBinding.SETTING_EXCHANGE_FROM, List.of("https://mcp.example.org/mcp")).build()).build();
+        OAuth2ClientAuthenticationToken principal = new OAuth2ClientAuthenticationToken(exchanging, ClientAuthenticationMethod.PRIVATE_KEY_JWT, "assertion");
+        String launchToken = launch();
+
+        // Act
+        OAuth2AuthenticationException e = assertThrows(OAuth2AuthenticationException.class,
+                () -> underTest.authenticate(fixture.exchange(principal, launchToken, JWT_TYPE, null, dpopParameters(key))));
+
+        // Assert
+        assertEquals(OAuth2ErrorCodes.UNAUTHORIZED_CLIENT, oauth2Error(e));
     }
 }
