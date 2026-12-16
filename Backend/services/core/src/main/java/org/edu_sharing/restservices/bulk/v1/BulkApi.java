@@ -157,13 +157,23 @@ public class BulkApi {
             @ApiResponse(responseCode = "500", description = RestConstants.HTTP_500, content = @Content(schema = @Schema(implementation = ErrorResponse.class)))})
     public Response list(@Context HttpServletRequest req,
                          @Parameter(description = "properties that must match (with \"AND\" concatenated)", required = true) HashMap<String, String[]> properties,
-                         @Parameter(description = "Return the full node. If you don't need the data, set to false to only return the id (will improve performance)", required = false, schema = @Schema(defaultValue = "true")) @QueryParam("resolveNode") Boolean resolveNode
+                         @Parameter(description = "Return the full node. If you don't need the data, set to false to only return the id (will improve performance)", required = false, schema = @Schema(defaultValue = "true")) @QueryParam("resolveNode") Boolean resolveNode,
+                         @Parameter(description = "Use the elastic search index instead of the (slow) synchronized lookup. Faster, but recently synced nodes might not be up to date yet. Nodes are always mapped from the index data (only ref + indexed properties are returned, resolveNode is ignored)", required = false, schema = @Schema(defaultValue = "false")) @QueryParam("useIndex") Boolean useIndex,
+                         @Parameter(description = "property filter for result nodes (or \"-all-\" for all properties)", array = @ArraySchema(schema = @Schema(defaultValue = "-all-"))) @QueryParam("propertyFilter") List<String> propertyFilter
     ) {
         try {
+            Filter filter = propertyFilter == null || propertyFilter.isEmpty() ? Filter.createShowAllFilter() : new Filter(propertyFilter);
+            if (Boolean.TRUE.equals(useIndex)) {
+                RepositoryDao homeRepository = RepositoryDao.getHomeRepository();
+                List<Node> nodes = BulkServiceFactory.getInstance().listFromIndex(properties, filter.getProperties()).stream()
+                        .map(ref -> NodeDao.getAsNodePropertiesOnly(homeRepository, ref, filter))
+                        .collect(Collectors.toList());
+                return Response.ok().entity(nodes).build();
+            }
             List<Node> nodes = BulkServiceFactory.getInstance().list(properties).stream().map(
                     node -> {
                         if (resolveNode == null || resolveNode) {
-                            return NodeDao.getAsNodeSimple(new NodeRef(StoreRef.STORE_REF_WORKSPACE_SPACESSTORE, node.getId()));
+                            return NodeDao.getAsNodeSimple(new NodeRef(StoreRef.STORE_REF_WORKSPACE_SPACESSTORE, node.getId()), filter);
                         } else {
                             Node n = new Node();
                             n.setRef(new org.edu_sharing.restservices.shared.NodeRef(RepositoryDao.getHomeRepository(), node.getId()));

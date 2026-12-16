@@ -158,10 +158,14 @@ public class NodeDao {
     private Set<TimedPermissionAuthority> authPerm;
 
     private NodeDao(org.alfresco.service.cmr.repository.NodeRef nodeRef) throws Throwable {
+        this(nodeRef, Filter.createShowAllFilter());
+    }
+
+    private NodeDao(org.alfresco.service.cmr.repository.NodeRef nodeRef, Filter filter) throws Throwable {
         this.nodeId = nodeRef.getId();
         storeId = nodeRef.getStoreRef().getIdentifier();
         storeProtocol = nodeRef.getStoreRef().getProtocol();
-        filter = Filter.createShowAllFilter();
+        this.filter = filter;
         repoDao = RepositoryDao.getHomeRepository();
         access = new ArrayList<>();
         type = NodeServiceHelper.getType(nodeRef);
@@ -3098,8 +3102,15 @@ public class NodeDao {
      * Only use it if you don't need any advanced data or mappings
      */
     public static Node getAsNodeSimple(org.alfresco.service.cmr.repository.NodeRef nodeRef) throws DAOException {
+        return getAsNodeSimple(nodeRef, Filter.createShowAllFilter());
+    }
+
+    /**
+     * same as getAsNodeSimple, but only the properties matching the given filter are returned
+     */
+    public static Node getAsNodeSimple(org.alfresco.service.cmr.repository.NodeRef nodeRef, Filter filter) throws DAOException {
         try {
-            NodeDao dao = new NodeDao(nodeRef);
+            NodeDao dao = new NodeDao(nodeRef, filter);
             Node node = new Node();
             dao.fillNodeObject(node, false, false);
             return node;
@@ -3141,6 +3152,44 @@ public class NodeDao {
      * - properties
      * Only use it if you don't need any advanced data or mappings
      */
+    /**
+     * the cheapest transfer of an (e.g. elastic search) node ref to an rest-api compatible node object
+     * Only maps the node ref and the properties already present in the given ref.
+     * No additional calls (permissions, preview, rating, parent, aspects, ...) are made,
+     * no virtual properties are added and no property filtering (e.g. vcard emails) is applied.
+     * Use getAsNodeSimple if you need more data
+     */
+    public static Node getAsNodePropertiesOnly(org.edu_sharing.service.model.NodeRef nodeRef) throws DAOException {
+        return getAsNodePropertiesOnly(RepositoryDao.getHomeRepository(), nodeRef, Filter.createShowAllFilter());
+    }
+
+    /**
+     * @param repoDao the repository of the node (resolve it once when mapping many nodes)
+     * @param filter  same semantics as for convertProperties: empty = no properties, "-all-" = all properties, otherwise only the given (short) properties
+     */
+    public static Node getAsNodePropertiesOnly(RepositoryDao repoDao, org.edu_sharing.service.model.NodeRef nodeRef, Filter filter) {
+        Node node = new Node();
+        node.setRef(new org.edu_sharing.restservices.shared.NodeRef(repoDao, nodeRef.getNodeId()));
+        if (filter.getProperties().isEmpty()) {
+            node.setProperties(new HashMap<>());
+        } else if (filter.getProperties().contains(Filter.ALL)) {
+            node.setProperties(new NameSpaceTool<String[]>().transformKeysToShortQname(
+                    NodeServiceHelper.getPropertiesMultivalue(nodeRef.getProperties())
+            ));
+        } else {
+            // only pick the requested properties, converting all keys first is expensive for large result sets
+            Map<String, Object> selected = new HashMap<>();
+            for (String shortName : filter.getProperties()) {
+                String longName = CCConstants.getValidGlobalName(shortName);
+                if (longName != null && nodeRef.getProperties().containsKey(longName)) {
+                    selected.put(shortName, nodeRef.getProperties().get(longName));
+                }
+            }
+            node.setProperties(NodeServiceHelper.getPropertiesMultivalue(selected));
+        }
+        return node;
+    }
+
     public static Node getAsNodeSimple(String nodeId) throws DAOException {
         return getAsNodeSimple(new org.alfresco.service.cmr.repository.NodeRef(StoreRef.STORE_REF_WORKSPACE_SPACESSTORE, nodeId));
     }

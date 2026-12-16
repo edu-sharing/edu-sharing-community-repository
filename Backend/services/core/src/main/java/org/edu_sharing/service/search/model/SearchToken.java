@@ -82,6 +82,34 @@ public class SearchToken implements Serializable {
 	@Getter
 	@Setter
 	private boolean resolveCollections = false;
+	/**
+	 * resolve the virtual displayname properties (via mds valuespaces) for each node
+	 * disable it if you don't need them, since it's expensive for large result sets
+	 */
+	@Getter
+	@Setter
+	private boolean resolveDisplayNames = true;
+	/**
+	 * resolve the fine grained permissions (and public state) of each node
+	 * if disabled, only the read permission is set. Disable it if you don't need them, since it's expensive for large result sets
+	 */
+	@Getter
+	@Setter
+	private boolean resolvePermissions = true;
+	/**
+	 * only load the given fields from the elastic _source (e.g. "properties.cm:name"), null loads everything
+	 * the fields required for transforming a hit (nodeRef, parentRef, type, aspects) are always included
+	 */
+	@Getter
+	@Setter
+	private List<String> sourceIncludes = null;
+	/**
+	 * page size when all results are fetched via scrolling, null for the default (100)
+	 * only increase it if the hits are small (e.g. in combination with sourceIncludes), each page must fit into elasticsearch.max_response_entity_size
+	 */
+	@Getter
+	@Setter
+	private Integer scrollPageSize = null;
 	@Getter
 	@Setter
 	private boolean returnSuggestion = false;

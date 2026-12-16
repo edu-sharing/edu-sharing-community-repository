@@ -768,7 +768,7 @@ public class SearchServiceElastic implements SearchService {
 
                 HitsMetadata<Map> hits = searchResponse.hits();
                 for (Hit<Map> hit : hits.hits()) {
-                    data.add(transformSearchHit(isAdmin, authorities, user, hit.source(), searchToken.isResolveCollections()));
+                    data.add(transformSearchHit(isAdmin, authorities, user, hit.source(), searchToken.isResolveCollections(), searchToken));
                 }
                 if (hits.hits().isEmpty()) {
                     break;
@@ -793,6 +793,24 @@ public class SearchServiceElastic implements SearchService {
         sr.setStartIDX(0);
         sr.setNodeCount(data.size());
         return sr;
+    }
+
+    /**
+     * fields of the _source which are always required to transform a hit
+     */
+    private static final List<String> REQUIRED_SOURCE_FIELDS = List.of("nodeRef", "parentRef", "type", "aspects");
+    /**
+     * default is relatively small cause of the transfer limit of Elastic and possibly large property contents
+     */
+    private static final int DEFAULT_SCROLL_PAGE_SIZE = 100;
+
+    private SourceFilter.Builder applySourceIncludes(SourceFilter.Builder filter, SearchToken options) {
+        if (options != null && options.getSourceIncludes() != null) {
+            List<String> includes = new ArrayList<>(REQUIRED_SOURCE_FIELDS);
+            includes.addAll(options.getSourceIncludes());
+            filter.includes(includes);
+        }
+        return filter;
     }
 
     private List<String> appendDefaultExcludes(List<String> excludes) {
@@ -991,7 +1009,7 @@ public class SearchServiceElastic implements SearchService {
                 long millisPerm = System.currentTimeMillis();
                 boolean isAdmin = AuthorityServiceHelper.isAdmin();
                 for (Hit<Map> hit : hits.hits()) {
-                    data.add(transformSearchHit(isAdmin, authorities, user, hit.source(), searchToken.isResolveCollections()));
+                    data.add(transformSearchHit(isAdmin, authorities, user, hit.source(), searchToken.isResolveCollections(), searchToken));
                 }
                 log.info("permission stuff took:{}", System.currentTimeMillis() - millisPerm);
 
@@ -1245,19 +1263,29 @@ public class SearchServiceElastic implements SearchService {
     }
 
     public NodeRef transformSearchHit(boolean isAdmin, Set<String> authorities, String user, Map hit, boolean resolveCollections) {
+        return transformSearchHit(isAdmin, authorities, user, hit, resolveCollections, null);
+    }
+
+    /**
+     * @param options optional token to control the transformation (resolveDisplayNames, resolvePermissions), null for defaults
+     */
+    public NodeRef transformSearchHit(boolean isAdmin, Set<String> authorities, String user, Map hit, boolean resolveCollections, SearchToken options) {
         try {
-            return this.transform(NodeRefImpl.class, isAdmin, authorities, user, hit, resolveCollections);
+            return this.transform(NodeRefImpl.class, isAdmin, authorities, user, hit, resolveCollections, options);
         } catch (IllegalAccessException | InstantiationException | NoSuchMethodException |
                  InvocationTargetException e) {
             throw new RuntimeException(e);
         }
     }
 
-    private <T extends NodeRefImpl> T transform(Class<T> clazz, boolean isAdmin, Set<String> authorities, String user, Map<String, Object> sourceAsMap, boolean resolveCollections) throws IllegalAccessException, InstantiationException, NoSuchMethodException, InvocationTargetException {
+    private <T extends NodeRefImpl> T transform(Class<T> clazz, boolean isAdmin, Set<String> authorities, String user, Map<String, Object> sourceAsMap, boolean resolveCollections, SearchToken options) throws IllegalAccessException, InstantiationException, NoSuchMethodException, InvocationTargetException {
+        boolean resolveDisplayNames = options == null || options.isResolveDisplayNames();
+        boolean resolvePermissions = options == null || options.isResolvePermissions();
         Map<String, MetadataSet> mdsCache = new HashMap<>();
         String currentLocale = authTool.getCurrentLocale();
 
-        Map<String, Serializable> properties = (Map) sourceAsMap.get("properties");
+        // might be missing if the _source was filtered and the node has none of the included properties
+        Map<String, Serializable> properties = Optional.ofNullable((Map<String, Serializable>) sourceAsMap.get("properties")).orElse(new HashMap<>());
 
         Map nodeRef = (Map) sourceAsMap.get("nodeRef");
         String nodeId = (String) nodeRef.get("id");
@@ -1311,7 +1339,7 @@ public class SearchServiceElastic implements SearchService {
                         props.put(CCConstants.getValidGlobalName(entry.getKey()) + CCConstants.DISPLAYNAME_SUFFIX, String.join(CCConstants.MULTIVALUE_SEPARATOR, displayNames));
                     }
                 }
-            } else {
+            } else if (resolveDisplayNames) {
                 try {
                     String mdsId = (String) properties.getOrDefault(
                             CCConstants.getValidLocalName(CCConstants.CM_PROP_METADATASET_EDU_METADATASET),
@@ -1339,7 +1367,7 @@ public class SearchServiceElastic implements SearchService {
                 .orElse(Collections.emptyList());
 
         List<NodeRef> children = childrenProperties.stream()
-                .map(CheckedFunction.wrap(x -> transform(NodeRefImpl.class, isAdmin, authorities, user, x, false), null))
+                .map(CheckedFunction.wrap(x -> transform(NodeRefImpl.class, isAdmin, authorities, user, x, false, options), null))
                 .filter(Objects::nonNull)
                 .map(NodeRef.class::cast)
                 .toList();
@@ -1407,7 +1435,9 @@ public class SearchServiceElastic implements SearchService {
                 .filter(Objects::nonNull)
                 .flatMap(List::stream)
                 .anyMatch(a -> !a.equals(owner) && !a.equals(CCConstants.AUTHORITY_ROLE_OWNER)));
-        if (permissionsElastic != null) {
+        if (!resolvePermissions) {
+            // fine grained permissions are not requested, only read is set
+        } else if (permissionsElastic != null) {
             for (Map.Entry<String, List<String>> entry : permissionsElastic.entrySet()) {
                 if ("read".equals(entry.getKey())) {
                     continue;
@@ -1482,7 +1512,7 @@ public class SearchServiceElastic implements SearchService {
         eduNodeRef.setContributors(contributorsResult);
 
 
-        if (isAdmin || user.equals(owner)) {
+        if (resolvePermissions && (isAdmin || user.equals(owner))) {
             permissions.put(CCConstants.PERMISSION_CC_PUBLISH, true);
             PermissionReference pr = permissionsModelDAO.getPermissionReference(null, "FullControl");
             Set<PermissionReference> granteePermissions = permissionsModelDAO.getGranteePermissions(pr);
@@ -1499,7 +1529,9 @@ public class SearchServiceElastic implements SearchService {
 
         }
         // check if user has access via any collection and grant him all usage permissions
-        processCollectionUsagePermissions(authorities, user, sourceAsMap, permissions);
+        if (resolvePermissions) {
+            processCollectionUsagePermissions(authorities, user, sourceAsMap, permissions);
+        }
 
         eduNodeRef.setPermissions(permissions);
         boolean isProposal = sourceAsMap.get("type").equals(CCConstants.getValidLocalName(CCConstants.CCM_TYPE_COLLECTION_PROPOSAL));
@@ -1519,7 +1551,7 @@ public class SearchServiceElastic implements SearchService {
                         }
                     }
                     if (hasPermission) {
-                        CollectionRefImpl transform = transform(CollectionRefImpl.class, isAdmin, authorities, user, collection, false);
+                        CollectionRefImpl transform = transform(CollectionRefImpl.class, isAdmin, authorities, user, collection, false, options);
                         if (isProposal) {
                             transform.setRelationType(CollectionRef.RelationType.Proposal);
                         }
@@ -1531,7 +1563,7 @@ public class SearchServiceElastic implements SearchService {
         if (isProposal && sourceAsMap.containsKey("original")) {
             eduNodeRef.getRelations().put(
                     NodeRefImpl.Relation.Original,
-                    transform(NodeRefImpl.class, isAdmin, authorities, user, (Map) sourceAsMap.get("original"), false)
+                    transform(NodeRefImpl.class, isAdmin, authorities, user, (Map) sourceAsMap.get("original"), false, options)
             );
         }
         if (eduNodeRef instanceof CollectionRefImpl) {
@@ -1545,7 +1577,7 @@ public class SearchServiceElastic implements SearchService {
                 } else {
                     collectionRef.setRelationType(CollectionRef.RelationType.Usage);
                 }
-                collectionRef.setRelationNode(transform(NodeRefImpl.class, isAdmin, authorities, user, relation, false));
+                collectionRef.setRelationNode(transform(NodeRefImpl.class, isAdmin, authorities, user, relation, false, options));
             }
         }
         long permMillisSingle = (System.currentTimeMillis() - millis);
@@ -2763,10 +2795,14 @@ public class SearchServiceElastic implements SearchService {
     }
 
     private SearchResultNodeRef searchByQuery(QueryVariant query, int skipCount, int maxItems, SortDefinition sortDefinition, String index, Map<SearchFacet, Aggregation> aggregations) throws IOException {
+        return searchByQuery(query, skipCount, maxItems, sortDefinition, index, aggregations, null);
+    }
+
+    private SearchResultNodeRef searchByQuery(QueryVariant query, int skipCount, int maxItems, SortDefinition sortDefinition, String index, Map<SearchFacet, Aggregation> aggregations, SearchToken options) throws IOException {
         if (index == null) index = WORKSPACE_INDEX;
 
         if ((maxItems - skipCount) > 10000) {
-            return searchAllByQuery(query, sortDefinition, index, aggregations);
+            return searchAllByQuery(query, sortDefinition, index, aggregations, options);
         }
         checkClient();
         SearchRequest.Builder searchRequestBuilder = new SearchRequest.Builder().index(index);
@@ -2775,7 +2811,7 @@ public class SearchServiceElastic implements SearchService {
         searchRequestBuilder.size(maxItems);
         searchRequestBuilder.trackTotalHits(new TrackHits.Builder().enabled(true).build());
         searchRequestBuilder.source(src -> src
-                .filter(filter -> filter.excludes(appendDefaultExcludes(new ArrayList<>())))
+                .filter(filter -> applySourceIncludes(filter.excludes(appendDefaultExcludes(new ArrayList<>())), options))
         );
         if (aggregations != null) {
             searchRequestBuilder.aggregations(convertSearchFacetAggregations(aggregations));
@@ -2791,7 +2827,7 @@ public class SearchServiceElastic implements SearchService {
         boolean isAdmin = AuthorityServiceHelper.isAdmin();
         SearchResultNodeRef sr = new SearchResultNodeRef();
         sr.setElasticHits(hits.hits());
-        sr.setData(hits.hits().stream().map(h -> transformSearchHit(isAdmin, authorities, user, h.source(), false)).collect(Collectors.toList()));
+        sr.setData(hits.hits().stream().map(h -> transformSearchHit(isAdmin, authorities, user, h.source(), false, options)).collect(Collectors.toList()));
         sr.setStartIDX(skipCount);
         sr.setNodeCount((int) hits.total().value());
 
@@ -3325,14 +3361,18 @@ public class SearchServiceElastic implements SearchService {
     }
 
     private SearchResultNodeRef searchAllByQuery(QueryVariant query, SortDefinition sortDefinition, String index, Map<SearchFacet, Aggregation> aggregations) throws IOException {
+        return searchAllByQuery(query, sortDefinition, index, aggregations, null);
+    }
+
+    private SearchResultNodeRef searchAllByQuery(QueryVariant query, SortDefinition sortDefinition, String index, Map<SearchFacet, Aggregation> aggregations, SearchToken options) throws IOException {
         checkClient();
         SearchRequest.Builder searchRequestBuilder = new SearchRequest.Builder().index(index)
                 .query(query._toQuery())
                 .scroll(Time.of(time -> time.time("60s")))
-                .size(100)
+                .size(options != null && options.getScrollPageSize() != null ? options.getScrollPageSize() : DEFAULT_SCROLL_PAGE_SIZE)
                 .trackTotalHits(new TrackHits.Builder().enabled(true).build())
                 .source(src -> src
-                        .filter(filter -> filter.excludes(appendDefaultExcludes(new ArrayList<>())))
+                        .filter(filter -> applySourceIncludes(filter.excludes(appendDefaultExcludes(new ArrayList<>())), options))
                 );
         if (aggregations != null) {
             searchRequestBuilder.aggregations(convertSearchFacetAggregations(aggregations));
@@ -3341,6 +3381,11 @@ public class SearchServiceElastic implements SearchService {
             sortDefinition.applyToSearchSourceBuilder(searchRequestBuilder);
         }
         SearchToken token = new SearchToken();
+        if (options != null) {
+            token.setResolveDisplayNames(options.isResolveDisplayNames());
+            token.setResolvePermissions(options.isResolvePermissions());
+            token.setSourceIncludes(options.getSourceIncludes());
+        }
 
         return fetchAllFromRequest(null, null, token, searchRequestBuilder, aggregations);
     }
@@ -3595,7 +3640,7 @@ public class SearchServiceElastic implements SearchService {
                                         .build()._toAggregation()));
 
             }
-            return searchByQuery(globalConditions.build(), searchToken.getFrom(), searchToken.getMaxResult(), searchToken.getSortDefinition(), searchToken.getElasticIndex(), aggregations);
+            return searchByQuery(globalConditions.build(), searchToken.getFrom(), searchToken.getMaxResult(), searchToken.getSortDefinition(), searchToken.getElasticIndex(), aggregations, searchToken);
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
