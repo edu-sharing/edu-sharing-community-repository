@@ -41,9 +41,6 @@ export type ScopeMember = {
     admin: boolean;
 };
 
-/** at most this many members are listed (no paging yet) */
-const MAX_MEMBERS = 1000;
-
 /**
  * Members of a scope ("Mitglieder & Einladen" in the scope editor). A scope group is an
  * organization: members are the users of the group, admins the users of its admin group
@@ -342,7 +339,7 @@ export class ScopeMembersComponent {
                 repository: HOME_REPOSITORY,
                 group,
                 authorityType: RestConstants.AUTHORITY_TYPE_USER,
-                maxItems: MAX_MEMBERS,
+                maxItems: RestConstants.COUNT_UNLIMITED,
             }),
         );
         // the members endpoint answers user objects (with profile)
