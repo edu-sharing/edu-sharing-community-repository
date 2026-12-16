@@ -33,6 +33,7 @@ import { createLogStream } from './lib/log-format.ts';
 import { ensureRequestId, REQUEST_ID_HEADER, traceLogBindings } from './lib/tracing.ts';
 import { ANGULAR_ROUTE_PREFIXES, BACKEND_PATHS, WEBDAV_METHODS } from './routes/backend-paths.ts';
 import { FRONTEND_API_PATH, frontendApi } from './routes/frontend-api.ts';
+import { wellKnown } from './routes/well-known.ts';
 
 /**
  * Angular emits content hashed names - entry files like `main-IGMI5JGB.js`, chunks like
@@ -254,11 +255,16 @@ export async function buildServer(config: Config, overrides: ServerOverrides = {
      * request headers verbatim, we only append the X-Forwarded-* set so Tomcat
      * (URLTool) keeps building correct absolute URLs.
      */
-    function toBackend(request: FastifyRequest, reply: FastifyReply, reason: ProxyReason = 'backend-path'): FastifyReply {
-        proxied.set(request, { reason, upstream: `${config.backendUrl}${request.url}`, startedAt: performance.now() });
+    function toBackend(
+        request: FastifyRequest,
+        reply: FastifyReply,
+        reason: ProxyReason = 'backend-path',
+        target: string = request.url,
+    ): FastifyReply {
+        proxied.set(request, { reason, upstream: `${config.backendUrl}${target}`, startedAt: performance.now() });
         // tomcat's errors (ErrorFilter / ErrorPageServlet) redirect relative to the request,
         // so they pass through unchanged - the browser stays on its domain
-        return reply.from(request.url, {
+        return reply.from(target, {
             // the default answers every browser with fastify's error json. A connection
             // that never reached tomcat marks the backend unreachable: browsers go to the
             // "service unavailable" page, which returns here once the backend is back
@@ -475,6 +481,12 @@ export async function buildServer(config: Config, overrides: ServerOverrides = {
         app.all(`${ctx}${backendPath}`, (request, reply) => toBackend(request, reply));
         app.all(`${ctx}${backendPath}/*`, (request, reply) => toBackend(request, reply));
     }
+
+    // --- discovery at the host root (RFC 8414), forwarded below the context path
+    await app.register(wellKnown, {
+        contextPath: ctx,
+        forward: (request, reply, target) => toBackend(request, reply, 'backend-path', target),
+    });
 
     // --- angular shell ----------------------------------------------------------
     app.get(ctx === '' ? '/' : ctx, (_request, reply) => reply.redirect(`${ctx}/`, 302));

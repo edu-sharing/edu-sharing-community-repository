@@ -123,9 +123,10 @@ ingress:
   #    hosts:
   #    - repository.127.0.0.1.nip.io
   tls: []
-  ## @param ingress.paths Set paths for ingress - the catch-all; the backend prefixes are routed by the repository service chart
+  ## @param ingress.paths Set paths for ingress - the catch-all and the OAuth2 authorization server discovery (RFC 8414) at the host root; the backend prefixes are routed by the repository service chart
   paths:
   - /edu-sharing
+  - /.well-known/oauth-authorization-server
   exact:
     ## @param ingress.exact.enabled Route the bare host root to the frontend server, which redirects it to the context path
     enabled: true
