@@ -74,6 +74,28 @@ deploy:
     - if [ -d Frontend/node_modules ]; then MAVEN_CLI="$MAVEN_CLI -Dfrontend.install.skip=true"; fi
     - mvn $MAVEN_CLI -s .mvn/settings.xml deploy
 
+# Feature specs: every acceptance criterion of docs/features/F-*.md needs a test name that carries its id.
+# Only a branch pipeline: no job of this project runs in merge request pipelines, so a merge request rule would
+# create a second pipeline. The removal check therefore compares with the MR target branch if there is one,
+# otherwise with the state before the push (CI_COMMIT_BEFORE_SHA, fetched as a single commit).
+features:
+  stage: test
+  image: alpine:3.20
+  # no docker needed - skip the dind service of default
+  services: []
+  needs: []
+  variables:
+    GIT_DEPTH: "1"
+    GIT_SUBMODULE_STRATEGY: none
+  cache: []
+  rules:
+    - if: $CI_COMMIT_BRANCH
+  before_script:
+    - apk add --no-cache bash git gawk findutils
+  script:
+    - bash ci/check-feature-acs.test.sh
+    - bash ci/check-feature-acs.sh
+
 .frontend_job: &frontend_job
   stage: test
   image: node:$NODE_VERSION-alpine

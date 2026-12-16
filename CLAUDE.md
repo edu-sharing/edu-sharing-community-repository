@@ -377,3 +377,9 @@ Keys are referenced via `CCConstants.I18n_*` constants and resolved with:
 I18nServer.getTranslationDefaultResourcebundle(CCConstants.I18n_SYSTEMFOLDER_BASE)
 I18nServer.getTranslationDefaultResourcebundle(CCConstants.I18n_SYSTEMFOLDER_BASE, "de_DE")
 ```
+
+## Feature specs
+
+Behaviour covered by a spec in `docs/features` changes only after the spec is changed and agreed. AC tests (Java `@DisplayName("F-NNN AC-N ...")` on the test method, `test()`/`it()` names in `Frontend-Server` and `Frontend` specs) are never weakened, renamed away from their AC id or deleted; if an AC no longer holds, withdraw it in the spec first. A new feature starts with a spec (`draft`), then the contract (REST API, configuration, Helm values), then the code. A new or changed spec counts as a contract change. Specs use synthetic data only (no tracker keys, internal hostnames or person names: the repository is mirrored publicly). The CI job `features` runs `ci/check-feature-acs.sh`.
+
+See [`docs/features/README.md`](docs/features/README.md) for the full rules.
