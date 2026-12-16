@@ -265,4 +265,15 @@
 		]]>
 		</message>
 	</template>
+	<template name="scopeInvite">
+		<subject>Einladung in die Redaktion "{{scope}}"</subject>
+		<message><![CDATA[
+			<h1>Hallo!</h1>
+			<h2>{{inviter}} lädt Sie in die Redaktion "{{scope}}" ein.</h2>
+			<p>Öffnen Sie den folgenden Link und melden Sie sich an oder registrieren Sie sich: Sie werden dann automatisch in die Redaktion aufgenommen.</p>
+			<p><a href="{{link}}">Einladung annehmen</a></p>
+			<p>Der Link ist gültig bis {{validUntil}}.</p>
+		]]>
+		</message>
+	</template>
 </templates>

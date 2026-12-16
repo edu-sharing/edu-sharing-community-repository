@@ -95,6 +95,8 @@ export class AuthoritySearchInputComponent implements AfterViewInit, OnChanges {
     @Input() label: string;
     @Input() placeholder = 'WORKSPACE.INVITE_FIELD';
     @Input() hint = '';
+    /** 'dynamic': no reserved space below the field when there is no hint */
+    @Input() subscriptSizing: 'fixed' | 'dynamic' = 'fixed';
 
     @Output() chooseAuthority = new EventEmitter<Authority | any>();
 

@@ -148,8 +148,6 @@
       <es-assignment-submission></es-assignment-submission>
       } @case ('submitAssignment') {
       <es-submit-assignment></es-submit-assignment>
-      } @case ('scopeSettings') {
-      <es-scope-settings></es-scope-settings>
       } @default {
       <span> Component "{{ component }}" not implemented </span>
       } } } @if ((mainComponent$ | async) === null) {
@@ -200,15 +198,10 @@
         >
           <!-- actions for the whole result set: bottom left, next to the paginator -->
           <ng-template #footer>
-            @if (mode === 'scope' && scopesService.isOrgAdmin() && scopeInboxTab()) {
-            <button
-              mat-button
-              color="primary"
-              data-test="button-scope-settings"
-              (click)="goToComponent('scopeSettings')"
-            >
-              <i esIcon="manage_search"></i>
-              {{ 'EDITORIAL.SCOPE.BASE_QUERY.OPEN' | translate }}
+            @if (mode === 'scope' && scopesService.isOrgAdmin()) {
+            <button mat-button color="primary" data-test="button-scope-edit" (click)="editScope()">
+              <i esIcon="settings"></i>
+              {{ 'EDITORIAL.SCOPE.EDIT' | translate }}
             </button>
             }
           </ng-template>

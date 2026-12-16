@@ -1931,6 +1931,46 @@
         "TITLE": "Sorting",
         "HINT": "The editorial page and the search inside this editorial team can be sorted by these properties. Values adapted by the editorial team are taken into account. The relevance is only available in the search.",
         "EMPTY": "No sorting"
+      },
+      "SECTION": {
+        "LABEL": "Section",
+        "GENERAL": "General",
+        "GENERAL_DESCRIPTION": "Name and group of the editorial team",
+        "MEMBERS": "Members & invitations",
+        "MEMBERS_DESCRIPTION": "Invitations, roles and removal",
+        "METADATA": "Metadata & display",
+        "METADATA_DESCRIPTION": "Metadata set, fields, cards and sorting",
+        "CONTENT": "Content management",
+        "CONTENT_DESCRIPTION": "Base queries for the inbox"
+      },
+      "MEMBERS": {
+        "TITLE": "Members",
+        "FILTER": "Filter members",
+        "EMPTY": "The editorial team has no members yet.",
+        "ROLE_ADMIN": "Admin",
+        "ROLE_MEMBER": "Member",
+        "PROMOTED": "{{name}} is now an admin of the editorial team",
+        "DEMOTED": "{{name}} is no admin anymore",
+        "REMOVE": "Remove",
+        "REMOVE_TITLE": "Remove from the editorial team?",
+        "REMOVE_MESSAGE": "{{name}} loses access to the editorial team. Their content is kept.",
+        "REMOVED": "{{name}} was removed from the editorial team",
+        "INVITE_MAIL_TITLE": "Invite by mail",
+        "INVITE_MAIL_ADDRESSES": "Mail addresses",
+        "INVITE_MAIL_SEND": "Send invitation",
+        "INVITE_SENT": "{{count}} invitation(s) sent",
+        "INVITE_VALID_UNTIL": "The links are valid until {{date}}.",
+        "COPY_LINK": "Copy link",
+        "LINK_COPIED": "Link copied to the clipboard",
+        "INVITE_TITLE": "Add existing users",
+        "INVITE_SEARCH": "Search name or mail",
+        "ALREADY_MEMBER": "already a member",
+        "INVITED": "{{name}} was added to the editorial team",
+        "ROLE": "Role",
+        "REMOVE_ADDRESS": "Remove address",
+        "INVALID_ADDRESSES": "Please check the addresses marked red.",
+        "INVITE_MAIL_ADDRESSES_HINT": "Confirm with enter, comma or space",
+        "ALREADY_MEMBER_TOAST": "{{name}} is already a member"
       }
     },
     "EDITORIAL": {
@@ -1992,6 +2032,18 @@
       "NO_ENTRY": "Not in this scope",
       "PUBLISHED": "Published",
       "NOT_PUBLISHED": "Not published"
+    },
+    "JOIN": {
+      "TITLE": "Invitation",
+      "INVITED": "You have been invited to an editorial team",
+      "LOGIN_HINT": "Log in or register. You will then join the editorial team automatically.",
+      "LOGIN": "Log in",
+      "REGISTER": "Register",
+      "JOINED": "Welcome to the editorial team \"{{scope}}\"",
+      "ALREADY_MEMBER": "You are already a member of the editorial team \"{{scope}}\"",
+      "OPEN": "Open the editorial team",
+      "INVALID": "The invitation is invalid or expired",
+      "INVALID_HINT": "Ask the editorial team for a new invitation."
     }
   }
 }

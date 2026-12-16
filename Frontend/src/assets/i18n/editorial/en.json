@@ -375,17 +375,18 @@
         "EDIT": "Edit editorial status"
       },
       "BASE_QUERY": {
-        "OPEN": "Base query",
-        "TITLE": "Base query of {{scope}}",
         "INFO": "Hits of the base queries appear as candidates in the editorial office (public content only). Queries are edited in the search.",
-        "VERSION": "Version {{version}}",
         "NO_CRITERIA": "No criteria (all content)",
         "EDIT": "Edit",
         "REMOVE": "Remove",
         "EMPTY": "No base query defined yet.",
         "ADD": "Add query",
-        "REMOVED": "Query removed"
-      }
+        "REMOVED": "Query removed",
+        "HEADING": "Base queries",
+        "NOT_ACTIVE": "The base queries are edited in the active editorial team. Switch to this team to change them.",
+        "ACTIVATE": "Switch to this editorial team"
+      },
+      "EDIT": "Edit editorial team"
     },
     "COMPENDIUM": {
       "TAB_TEXT": "Compendial text",

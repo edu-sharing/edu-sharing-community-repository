@@ -1,7 +1,7 @@
 import { Router } from '@angular/router';
 import { DEFAULT, ScopeQuery } from 'ngx-edu-sharing-api';
 import { UIConstants } from 'ngx-edu-sharing-ui';
-import { RestConstants } from '../../../core-module/rest/rest-constants';
+import { RestConstants } from '../../core-module/rest/rest-constants';
 
 /** query params of the search page while it edits a base query of a scope */
 export const SCOPE_BASE_QUERY_PARAMS = {

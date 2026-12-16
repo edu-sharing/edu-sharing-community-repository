@@ -1,7 +1,10 @@
 package org.edu_sharing.service.scope;
 
 import lombok.Data;
+
 import org.edu_sharing.lightbend.ConfigurationProperties;
+
+import java.time.Duration;
 
 /**
  * lightbend configuration repository.scopes (feature flag B4), refreshed automatically.
@@ -16,6 +19,7 @@ public class ScopesSettings {
     private Bulk bulk;
     private ChangeFeed changeFeed;
     private Relevance relevance;
+    private Invite invite;
 
     @Data
     public static class Bulk {
@@ -26,6 +30,12 @@ public class ScopesSettings {
     public static class Relevance {
         /** additional score of the entries recommended inside the active scope, 0 disables it */
         private double recommendedBoost;
+    }
+
+    @Data
+    public static class Invite {
+        /** how long an invitation link (signed token) of a scope can be used */
+        private Duration validity;
     }
 
     @Data

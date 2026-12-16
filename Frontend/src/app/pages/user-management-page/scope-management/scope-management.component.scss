@@ -21,10 +21,54 @@
     text-overflow: ellipsis;
 }
 .editor {
-    h2 .scope-id {
-        font-size: 70%;
+    .editor-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        h2 {
+            margin: 0;
+        }
+    }
+    h2 .display-name {
         margin-left: 8px;
         font-weight: normal;
+        color: var(--textLight);
+    }
+    // heading over the full width; the sections keep a readable line length on wide screens
+    .sections {
+        display: block;
+        max-width: 1100px;
+        margin: 16px auto 24px;
+        .mat-expansion-panel-header {
+            padding-top: 12px;
+            padding-bottom: 12px;
+        }
+        // icon left, title with the info below it (at most two lines)
+        mat-panel-title {
+            display: grid;
+            grid-template-columns: auto 1fr;
+            column-gap: 12px;
+            row-gap: 2px;
+            align-items: center;
+            .section-icon {
+                grid-row: span 2;
+                color: var(--primary);
+            }
+            .section-title {
+                color: var(--primary);
+                font-weight: bold;
+            }
+            .section-description {
+                color: var(--textLight);
+                font-size: var(--fontSizeSmall);
+                font-weight: normal;
+                display: -webkit-box;
+                -webkit-line-clamp: 2;
+                -webkit-box-orient: vertical;
+                overflow: hidden;
+            }
+        }
     }
     .row {
         display: flex;
@@ -81,6 +125,9 @@
         display: block;
         max-width: 320px;
     }
+}
+.extension-slot {
+    margin-bottom: 16px;
 }
 .buttons {
     display: flex;

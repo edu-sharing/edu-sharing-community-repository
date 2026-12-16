@@ -1,0 +1,40 @@
+<div class="join-page" role="main">
+  <div class="card">
+    @switch (state()) { @case ('loading') {
+    <es-spinner></es-spinner>
+    } @case ('login') {
+    <i esIcon="group_add" class="icon"></i>
+    <h1>{{ 'SCOPES.JOIN.INVITED' | translate }}</h1>
+    <p>{{ 'SCOPES.JOIN.LOGIN_HINT' | translate }}</p>
+    <div class="buttons">
+      @if (canRegister()) {
+      <button mat-button color="primary" (click)="register()" data-test="join-register">
+        {{ 'SCOPES.JOIN.REGISTER' | translate }}
+      </button>
+      }
+      <button mat-flat-button color="primary" (click)="login()" data-test="join-login">
+        {{ 'SCOPES.JOIN.LOGIN' | translate }}
+      </button>
+    </div>
+    } @case ('joined') {
+    <i esIcon="check_circle" class="icon success"></i>
+    <h1>
+      {{
+        (result()?.status === 'ALREADY_MEMBER'
+          ? 'SCOPES.JOIN.ALREADY_MEMBER'
+          : 'SCOPES.JOIN.JOINED'
+        ) | translate : { scope: result()?.displayName }
+      }}
+    </h1>
+    <div class="buttons">
+      <button mat-flat-button color="primary" (click)="openScope()" data-test="join-open-scope">
+        {{ 'SCOPES.JOIN.OPEN' | translate }}
+      </button>
+    </div>
+    } @case ('invalid') {
+    <i esIcon="link_off" class="icon error"></i>
+    <h1>{{ 'SCOPES.JOIN.INVALID' | translate }}</h1>
+    <p>{{ 'SCOPES.JOIN.INVALID_HINT' | translate }}</p>
+    } }
+  </div>
+</div>

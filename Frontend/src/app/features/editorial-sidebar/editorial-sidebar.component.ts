@@ -64,11 +64,7 @@ import { MatSidenav } from '@angular/material/sidenav';
 import { ScopeEditorialService } from '../scopes/scope-editorial.service';
 
 export type PrimaryMode = 'activity' | 'share' | 'assignment' | 'suggestions' | 'scope';
-export type MainComponentType =
-    | 'manageAssignment'
-    | 'assignmentSubmission'
-    | 'submitAssignment'
-    | 'scopeSettings';
+export type MainComponentType = 'manageAssignment' | 'assignmentSubmission' | 'submitAssignment';
 
 export type SidebarContext = PrimaryMode | 'collections' | 'workspace' | 'search' | 'render';
 /**

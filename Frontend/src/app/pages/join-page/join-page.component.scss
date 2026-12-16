@@ -1,0 +1,42 @@
+:host {
+    display: block;
+}
+.join-page {
+    display: flex;
+    justify-content: center;
+    padding: 48px 16px;
+}
+.card {
+    max-width: 560px;
+    width: 100%;
+    padding: 32px;
+    border-radius: var(--borderRadiusCards);
+    background: var(--roundedContainerBackground);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 12px;
+    h1 {
+        font-size: 1.4em;
+        margin: 0;
+    }
+    p {
+        color: var(--textLight);
+    }
+}
+.icon {
+    font-size: 48px;
+    color: var(--primary);
+    &.success {
+        color: var(--colorStatusPositive);
+    }
+    &.error {
+        color: var(--colorStatusNegative);
+    }
+}
+.buttons {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+}

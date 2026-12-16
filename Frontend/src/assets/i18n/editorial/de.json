@@ -375,17 +375,18 @@
         "EDIT": "Redaktionell bearbeiten"
       },
       "BASE_QUERY": {
-        "OPEN": "Basisabfrage",
-        "TITLE": "Basisabfrage von {{scope}}",
         "INFO": "Die Treffer der Basisabfragen erscheinen als Kandidaten in der Redaktion, aber nur öffentliche Inhalte. Abfragen werden in der Suche bearbeitet.",
-        "VERSION": "Version {{version}}",
         "NO_CRITERIA": "Keine Kriterien (alle Inhalte)",
         "EDIT": "Bearbeiten",
         "REMOVE": "Entfernen",
         "EMPTY": "Es ist noch keine Basisabfrage definiert.",
         "ADD": "Abfrage hinzufügen",
-        "REMOVED": "Abfrage entfernt"
-      }
+        "REMOVED": "Abfrage entfernt",
+        "HEADING": "Basisabfragen",
+        "NOT_ACTIVE": "Die Basisabfragen werden in der aktiven Redaktion bearbeitet. Wechseln Sie in diese Redaktion, um sie zu ändern.",
+        "ACTIVATE": "In diese Redaktion wechseln"
+      },
+      "EDIT": "Redaktion bearbeiten"
     },
     "COMPENDIUM": {
       "TAB_TEXT": "Kompendialer Text",

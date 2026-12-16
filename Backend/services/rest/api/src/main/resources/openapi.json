@@ -8479,6 +8479,69 @@
         },
         "type": "object"
       },
+      "ScopeInvitation": {
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ScopeInviteRequest": {
+        "properties": {
+          "emails": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "ScopeInviteResult": {
+        "properties": {
+          "invitations": {
+            "items": {
+              "$ref": "#/components/schemas/ScopeInvitation"
+            },
+            "type": "array"
+          },
+          "validUntil": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ScopeJoinRequest": {
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ScopeJoinResult": {
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "scopeId": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "JOINED",
+              "ALREADY_MEMBER"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ScopeLogin": {
         "properties": {
           "admin": {
@@ -46301,6 +46364,69 @@
         ]
       }
     },
+    "/scope/v1/{repository}/scopes/join": {
+      "post": {
+        "description": "Adds the current user (logged in, no guest) to the scope group of the signed invitation token.",
+        "operationId": "join",
+        "parameters": [
+          {
+            "description": "ID of repository (or \"-home-\" for home repository)",
+            "in": "path",
+            "name": "repository",
+            "required": true,
+            "schema": {
+              "default": "-home-",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScopeJoinRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScopeJoinResult"
+                }
+              }
+            },
+            "description": "OK."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Preconditions are not present."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Session user has insufficient rights to perform this operation."
+          }
+        },
+        "summary": "Accept an invitation into a scope",
+        "tags": [
+          "SCOPE v1"
+        ]
+      }
+    },
     "/scope/v1/{repository}/scopes/{scopeId}/baseQuery": {
       "put": {
         "description": "Requires the org admin role of the scope group. Increases the version.",
@@ -46531,6 +46657,88 @@
           }
         },
         "summary": "State of a bulk job",
+        "tags": [
+          "SCOPE v1"
+        ]
+      }
+    },
+    "/scope/v1/{repository}/scopes/{scopeId}/invite": {
+      "post": {
+        "description": "Org admins of the scope group only. Each address gets a link with a signed token (valid repository.scopes.invite.validity, default 7 days); whoever opens it logs in or registers and joins the scope group. The host of the link is the first domain of the context of the scope.",
+        "operationId": "invite",
+        "parameters": [
+          {
+            "description": "ID of repository (or \"-home-\" for home repository)",
+            "in": "path",
+            "name": "repository",
+            "required": true,
+            "schema": {
+              "default": "-home-",
+              "type": "string"
+            }
+          },
+          {
+            "description": "authority name of the scope group",
+            "in": "path",
+            "name": "scopeId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScopeInviteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScopeInviteResult"
+                }
+              }
+            },
+            "description": "OK."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Preconditions are not present."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Session user has insufficient rights to perform this operation."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Ressources are not found."
+          }
+        },
+        "summary": "Invite users into a scope by mail",
         "tags": [
           "SCOPE v1"
         ]

@@ -1,19 +1,11 @@
 :host {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
+    display: block;
 }
-.scope-settings {
-    padding: 16px 24px;
+.scope-base-query {
     display: flex;
     flex-direction: column;
     gap: 12px;
     align-items: flex-start;
-}
-.version {
-    color: var(--textLight);
 }
 .queries {
     list-style: none;
@@ -38,6 +30,12 @@
         min-width: 0;
         word-break: break-word;
     }
+}
+.not-active {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
 }
 .empty {
     color: var(--textLight);

@@ -14,6 +14,8 @@ import org.edu_sharing.restservices.RepositoryDao;
 import org.edu_sharing.restservices.RestConstants;
 import org.edu_sharing.restservices.scope.v1.dto.ScopeAssignmentRequestDTO;
 import org.edu_sharing.restservices.scope.v1.dto.ScopeCreateRequestDTO;
+import org.edu_sharing.restservices.scope.v1.dto.ScopeInviteRequestDTO;
+import org.edu_sharing.restservices.scope.v1.dto.ScopeJoinRequestDTO;
 import org.edu_sharing.restservices.scope.v1.dto.ScopeSelectionRequestDTO;
 import org.edu_sharing.restservices.scope.v1.dto.ScopeUpdateRequestDTO;
 import org.edu_sharing.restservices.shared.ErrorResponse;
@@ -45,6 +47,8 @@ public class ScopeApi {
     private ObjectProvider<ScopeDefinitionService> scopeDefinitionService;
     @Autowired
     private ObjectProvider<ScopeContextResolver> scopeContextResolver;
+    @Autowired
+    private ObjectProvider<ScopeInviteService> scopeInviteService;
 
     @GET
     @Path("/{repository}/scopes")
@@ -167,6 +171,41 @@ public class ScopeApi {
             @Parameter(description = "authority name of the scope group", required = true) @PathParam("scopeId") String scopeId,
             ScopeBaseQuery query) {
         return Response.ok(getDefinitionService().setBaseQuery(scopeId, query)).build();
+    }
+
+    @POST
+    @Path("/{repository}/scopes/{scopeId}/invite")
+    @Operation(summary = "Invite users into a scope by mail",
+            description = "Org admins of the scope group only. Each address gets a link with a signed token (valid repository.scopes.invite.validity, default 7 days); "
+                    + "whoever opens it logs in or registers and joins the scope group. The host of the link is the first domain of the context of the scope.")
+    @ApiResponse(responseCode = "200", description = RestConstants.HTTP_200, content = @Content(schema = @Schema(implementation = ScopeInviteService.InviteResult.class)))
+    @ApiResponse(responseCode = "400", description = RestConstants.HTTP_400, content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "403", description = RestConstants.HTTP_403, content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "404", description = RestConstants.HTTP_404, content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    public Response invite(
+            @Parameter(description = RestConstants.MESSAGE_REPOSITORY_ID, required = true, schema = @Schema(defaultValue = "-home-")) @PathParam("repository") String repository,
+            @Parameter(description = "authority name of the scope group", required = true) @PathParam("scopeId") String scopeId,
+            ScopeInviteRequestDTO request) {
+        if (request == null) {
+            throw new BadRequestException("body must be set");
+        }
+        return Response.ok(getInviteService().invite(scopeId, request.getEmails())).build();
+    }
+
+    @POST
+    @Path("/{repository}/scopes/join")
+    @Operation(summary = "Accept an invitation into a scope",
+            description = "Adds the current user (logged in, no guest) to the scope group of the signed invitation token.")
+    @ApiResponse(responseCode = "200", description = RestConstants.HTTP_200, content = @Content(schema = @Schema(implementation = ScopeInviteService.JoinResult.class)))
+    @ApiResponse(responseCode = "400", description = RestConstants.HTTP_400, content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "403", description = RestConstants.HTTP_403, content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    public Response join(
+            @Parameter(description = RestConstants.MESSAGE_REPOSITORY_ID, required = true, schema = @Schema(defaultValue = "-home-")) @PathParam("repository") String repository,
+            ScopeJoinRequestDTO request) {
+        if (request == null || request.getToken() == null || request.getToken().isBlank()) {
+            throw new BadRequestException("token must be set");
+        }
+        return Response.ok(getInviteService().join(request.getToken())).build();
     }
 
     @GET
@@ -336,6 +375,14 @@ public class ScopeApi {
             throw new ServerErrorException("scope resolution is not implemented yet", Response.Status.NOT_IMPLEMENTED);
         }
         return resolver;
+    }
+
+    private ScopeInviteService getInviteService() {
+        ScopeInviteService service = scopeInviteService.getIfAvailable();
+        if (service == null) {
+            throw new ServerErrorException("scope invitations are not available", Response.Status.NOT_IMPLEMENTED);
+        }
+        return service;
     }
 
     private ScopeDefinitionService getDefinitionService() {

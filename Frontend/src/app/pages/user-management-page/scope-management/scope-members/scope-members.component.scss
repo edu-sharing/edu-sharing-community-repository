@@ -1,0 +1,111 @@
+:host {
+    display: block;
+}
+.scope-members {
+    display: flex;
+    flex-direction: column;
+    gap: 32px;
+}
+// heading, field(s) and result of one topic
+.block {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+}
+h3 {
+    margin: 0;
+    .count {
+        font-weight: normal;
+        color: var(--textLight);
+    }
+}
+.hint,
+.secondary,
+.empty {
+    color: var(--textLight);
+}
+.secondary {
+    font-size: var(--fontSizeSmall);
+}
+// same width for the mail and the user field
+$fieldWidth: 560px;
+.invite {
+    display: block;
+    width: 100%;
+    max-width: $fieldWidth;
+}
+// field, then the send button on its own line
+.invite-mail {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    mat-form-field {
+        width: 100%;
+        max-width: $fieldWidth;
+    }
+}
+.invite-mail mat-chip-row.invalid {
+    --mat-chip-elevated-container-color: var(--colorStatusNegative);
+    --mat-chip-label-text-color: var(--light-primary-text);
+    --mat-chip-with-trailing-icon-trailing-icon-color: var(--light-primary-text);
+}
+mat-hint.error {
+    color: var(--colorStatusNegative);
+}
+.invite-result {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.option {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.3;
+}
+.members-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 16px;
+    .filter {
+        width: 260px;
+    }
+}
+.members {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.member {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 12px;
+    border-radius: var(--borderRadiusCards);
+    background: var(--primaryBackground50);
+    .name {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        word-break: break-word;
+    }
+    .role {
+        flex-shrink: 0;
+        i {
+            font-size: 18px;
+            margin-right: 4px;
+            vertical-align: middle;
+        }
+    }
+    .role-label {
+        min-width: 140px;
+        color: var(--textLight);
+    }
+}

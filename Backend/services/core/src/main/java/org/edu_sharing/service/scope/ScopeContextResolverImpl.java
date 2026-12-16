@@ -220,6 +220,13 @@ public class ScopeContextResolverImpl implements ScopeContextResolver {
      * repository.context.&lt;contextId&gt;.repository.scopes.group, null if not configured
      */
     protected String getContextScopeGroup(String contextId) {
+        return contextScopeGroup(contextId);
+    }
+
+    /**
+     * @see #getContextScopeGroup(String)
+     */
+    static String contextScopeGroup(String contextId) {
         if (StringUtils.isBlank(contextId)) {
             return null;
         }

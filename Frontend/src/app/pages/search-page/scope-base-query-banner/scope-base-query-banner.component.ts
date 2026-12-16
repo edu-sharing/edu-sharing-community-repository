@@ -7,12 +7,13 @@ import { firstValueFrom } from 'rxjs';
 import { DEFAULT, ScopeQuery, ScopesService } from 'ngx-edu-sharing-api';
 import { EduSharingUiCommonModule, Toast, UIConstants } from 'ngx-edu-sharing-ui';
 import { RestConstants } from '../../../core-module/rest/rest-constants';
-import { SCOPE_BASE_QUERY_PARAMS } from '../../editorial-page/scope-settings/scope-base-query-navigation';
+import { SCOPE_BASE_QUERY_PARAMS } from '../../../features/scopes/scope-base-query-navigation';
+import { scopeEditorUrl } from '../../../features/scopes/scope-editor-navigation';
 
 /**
  * Shown on the search page while it is used to edit a query of the base query of a scope
  * (MVP, see `navigateToBaseQuerySearch`): saves the current search criteria as that query or
- * cancels, and returns to the editorial page in both cases.
+ * cancels, and returns to "edit scope" (or the given return url) in both cases.
  */
 @Component({
     selector: 'es-scope-base-query-banner',
@@ -83,8 +84,7 @@ export class ScopeBaseQueryBannerComponent {
         if (returnUrl?.startsWith('/')) {
             return this.router.navigateByUrl(returnUrl);
         }
-        return this.router.navigate([UIConstants.ROUTER_PREFIX, 'editorial', 'scope'], {
-            queryParams: { mainComponent: 'scopeSettings' },
-        });
+        // content management of "edit scope"
+        return this.router.navigateByUrl(scopeEditorUrl(this.router, this.scopeId(), 'content'));
     }
 }

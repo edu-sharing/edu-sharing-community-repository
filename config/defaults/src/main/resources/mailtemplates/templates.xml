@@ -377,4 +377,15 @@
 		</message>
 	</template>
 
+	<template name="scopeInvite">
+		<subject>Invitation to the editorial team "{{scope}}"</subject>
+		<message><![CDATA[
+			<h1>Hello!</h1>
+			<h2>{{inviter}} invites you to the editorial team "{{scope}}".</h2>
+			<p>Open the link below, log in or create an account: you will join the editorial team automatically.</p>
+			<p><a href="{{link}}">Accept the invitation</a></p>
+			<p>The link is valid until {{validUntil}}.</p>
+		]]>
+		</message>
+	</template>
 </templates>

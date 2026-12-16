@@ -50,7 +50,7 @@ import { SearchPageService, SearchRequestParams } from './search-page.service';
 import { RestConstants } from '../../core-module/rest/rest-constants';
 import { ActivatedRoute, Router } from '@angular/router';
 import { UserModifiableValuesService } from './user-modifiable-values';
-import { SCOPE_BASE_QUERY_PARAMS } from '../editorial-page/scope-settings/scope-base-query-navigation';
+import { SCOPE_BASE_QUERY_PARAMS } from '../../features/scopes/scope-base-query-navigation';
 import { Sort } from '@angular/material/sort';
 
 export abstract class SearchPageResults {

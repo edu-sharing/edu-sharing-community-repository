@@ -35,6 +35,7 @@ import { LicenseAgreementService } from './services/license-agreement.service';
 import { ScrollPositionRestorationService } from './services/scroll-position-restoration.service';
 import { ThemeService } from './services/theme.service';
 import { UserBlockedDialogService } from './services/user-blocked-dialog.service';
+import { ScopeInviteService } from './features/scopes/scope-invite.service';
 import { PlatformLocation } from '@angular/common';
 import { isSimplePageRoute } from './util/simple-page';
 
@@ -82,6 +83,9 @@ export class AppComponent implements OnInit, DoCheck, AfterViewInit {
     }
     private get userBlockedDialog() {
         return this.injector.get(UserBlockedDialogService);
+    }
+    private get scopeInvite() {
+        return this.injector.get(ScopeInviteService);
     }
     private get authentication() {
         return this.injector.get(AuthenticationService);
@@ -200,6 +204,7 @@ export class AppComponent implements OnInit, DoCheck, AfterViewInit {
         this.appContainer.init(this.elementRef.nativeElement);
         this.licenseAgreement.setup();
         this.userBlockedDialog.setup();
+        this.scopeInvite.setup();
         this.scrollPositionRestoration.setup();
         this.legacyRestService.init();
     }
@@ -321,6 +326,8 @@ export class AppComponent implements OnInit, DoCheck, AfterViewInit {
         return (
             route.startsWith(UIConstants.ROUTER_PREFIX + 'login') ||
             route.startsWith(UIConstants.ROUTER_PREFIX + 'register') ||
+            // invitation link of a scope: keeps the token, then offers login or registration
+            route.startsWith(UIConstants.ROUTER_PREFIX + 'join') ||
             route.startsWith(UIConstants.ROUTER_PREFIX + 'error') ||
             route.startsWith(UIConstants.ROUTER_PREFIX + 'message') ||
             // public link sharing

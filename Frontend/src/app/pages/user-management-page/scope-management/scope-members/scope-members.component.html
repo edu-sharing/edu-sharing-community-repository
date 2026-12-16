@@ -1,0 +1,151 @@
+<div class="scope-members">
+  <section class="block">
+    <h3>{{ 'SCOPES.ADMIN.MEMBERS.INVITE_MAIL_TITLE' | translate }}</h3>
+    <div class="invite-mail">
+      <mat-form-field subscriptSizing="dynamic">
+        <mat-label>{{ 'SCOPES.ADMIN.MEMBERS.INVITE_MAIL_ADDRESSES' | translate }}</mat-label>
+        <mat-chip-grid #inviteChips [disabled]="saving()" data-test="scope-members-invite-mail">
+          @for (email of inviteEmails(); track email) {
+          <mat-chip-row
+            [class.invalid]="invalidEmails().includes(email)"
+            (removed)="removeInviteEmail(email)"
+          >
+            {{ email }}
+            <button
+              matChipRemove
+              [attr.aria-label]="'SCOPES.ADMIN.MEMBERS.REMOVE_ADDRESS' | translate"
+            >
+              <i esIcon="cancel"></i>
+            </button>
+          </mat-chip-row>
+          }
+          <input
+            #inviteInput
+            [matChipInputFor]="inviteChips"
+            [matChipInputSeparatorKeyCodes]="inviteSeparators"
+            [matChipInputAddOnBlur]="true"
+            (matChipInputTokenEnd)="onInviteToken($event)"
+            (paste)="onInvitePaste($event, inviteInput)"
+            placeholder="name@example.org"
+          />
+        </mat-chip-grid>
+        @if (invalidEmails().length) {
+        <mat-hint class="error">{{
+          'SCOPES.ADMIN.MEMBERS.INVALID_ADDRESSES' | translate
+        }}</mat-hint>
+        } @else {
+        <mat-hint>{{ 'SCOPES.ADMIN.MEMBERS.INVITE_MAIL_ADDRESSES_HINT' | translate }}</mat-hint>
+        }
+      </mat-form-field>
+      <button
+        mat-flat-button
+        color="primary"
+        [disabled]="saving() || !inviteEmails().length || invalidEmails().length > 0"
+        (click)="sendInvites()"
+        data-test="scope-members-invite-send"
+      >
+        <i esIcon="send"></i>{{ 'SCOPES.ADMIN.MEMBERS.INVITE_MAIL_SEND' | translate }}
+      </button>
+    </div>
+    @if (inviteResult(); as result) {
+    <div class="invite-result" data-test="scope-members-invite-result">
+      <span class="secondary">{{
+        'SCOPES.ADMIN.MEMBERS.INVITE_VALID_UNTIL'
+          | translate : { date: (result.validUntil | formatDate : { relative: false }) }
+      }}</span>
+      <ul class="members">
+        @for (invitation of result.invitations; track invitation.email) {
+        <li class="member">
+          <i esIcon="mail"></i>
+          <div class="name">{{ invitation.email }}</div>
+          <button mat-button color="primary" (click)="copyLink(invitation.link)">
+            <i esIcon="content_copy"></i>{{ 'SCOPES.ADMIN.MEMBERS.COPY_LINK' | translate }}
+          </button>
+        </li>
+        }
+      </ul>
+    </div>
+    }
+  </section>
+
+  <section class="block">
+    <h3>{{ 'SCOPES.ADMIN.MEMBERS.INVITE_TITLE' | translate }}</h3>
+    <es-authority-search-input
+      class="invite"
+      [mode]="AuthoritySearchMode.Users"
+      globalSearchAllowed="autoDetect"
+      [initialFocus]="false"
+      subscriptSizing="dynamic"
+      [disabled]="saving()"
+      label="SCOPES.ADMIN.MEMBERS.INVITE_SEARCH"
+      placeholder="SCOPES.ADMIN.MEMBERS.INVITE_SEARCH"
+      (chooseAuthority)="invite($event)"
+      data-test="scope-members-invite"
+    ></es-authority-search-input>
+  </section>
+
+  <section class="block">
+    <div class="members-heading">
+      <h3>
+        {{ 'SCOPES.ADMIN.MEMBERS.TITLE' | translate }}
+        @if (members(); as list) {
+        <span class="count">({{ list.length }})</span>
+        }
+      </h3>
+      <mat-form-field class="filter" subscriptSizing="dynamic">
+        <mat-label>{{ 'SCOPES.ADMIN.MEMBERS.FILTER' | translate }}</mat-label>
+        <input matInput [ngModel]="filter()" (ngModelChange)="filter.set($event)" />
+      </mat-form-field>
+    </div>
+    @if (members() === null || loading()) {
+    <es-spinner></es-spinner>
+    } @else {
+    <ul class="members" data-test="scope-members-list">
+      @for (member of filteredMembers(); track member.user.authorityName) {
+      <li class="member" [attr.data-test]="'scope-member-' + member.user.authorityName">
+        <es-user-avatar [user]="member.user" size="xsmall"></es-user-avatar>
+        <div class="name">
+          <span>{{ member.user | authorityName }}</span>
+          <span class="secondary">{{
+            member.user.profile?.email || member.user.authorityName
+          }}</span>
+        </div>
+        @if (adminGroup()) {
+        <mat-button-toggle-group
+          class="role"
+          [value]="member.admin"
+          (change)="setAdmin(member, $event.value)"
+          [disabled]="saving() || isLocked(member)"
+          [hideSingleSelectionIndicator]="true"
+          [attr.aria-label]="'SCOPES.ADMIN.MEMBERS.ROLE' | translate"
+          data-test="scope-member-role"
+        >
+          <mat-button-toggle [value]="false" data-test="scope-member-role-member">
+            <i esIcon="person"></i>{{ 'SCOPES.ADMIN.MEMBERS.ROLE_MEMBER' | translate }}
+          </mat-button-toggle>
+          <mat-button-toggle [value]="true" data-test="scope-member-role-admin">
+            <i esIcon="admin_panel_settings"></i>{{ 'SCOPES.ADMIN.MEMBERS.ROLE_ADMIN' | translate }}
+          </mat-button-toggle>
+        </mat-button-toggle-group>
+        } @else {
+        <span class="role-label">
+          {{ 'SCOPES.ADMIN.MEMBERS.ROLE_MEMBER' | translate }}
+        </span>
+        }
+        <button
+          mat-button
+          color="warn"
+          [disabled]="saving() || isLocked(member)"
+          (click)="remove(member)"
+          data-test="scope-member-remove"
+        >
+          <i esIcon="person_remove"></i>{{ 'SCOPES.ADMIN.MEMBERS.REMOVE' | translate }}
+        </button>
+      </li>
+      } @empty {
+      <li class="empty">{{ 'SCOPES.ADMIN.MEMBERS.EMPTY' | translate }}</li>
+      }
+    </ul>
+    }
+  </section>
+</div>

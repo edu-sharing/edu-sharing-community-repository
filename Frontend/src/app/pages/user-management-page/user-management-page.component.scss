@@ -51,3 +51,12 @@ mat-tab-group {
         min-height: 0;
     }
 }
+
+// "edit scope" opened directly: the editor fills the card and scrolls inside it, with the same
+// scrollbar as the tab bodies
+.scope-editor {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    @include mixins.materialScrollbarLight();
+}

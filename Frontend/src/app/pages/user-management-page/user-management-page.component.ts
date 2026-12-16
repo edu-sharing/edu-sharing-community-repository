@@ -16,7 +16,11 @@ import {
     RestHelper,
     RestOrganizationService,
 } from '../../core-module/core.module';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
+import {
+    SCOPE_EDITOR_PARAMS,
+    ScopeEditorSection,
+} from '../../features/scopes/scope-editor-navigation';
 import { Toast } from '../../services/toast';
 import { MainNavService } from '../../main/navigation/main-nav.service';
 import { LoadingScreenService } from '../../main/loading-screen/loading-screen.service';
@@ -39,6 +43,7 @@ export class UserManagementPageComponent implements OnInit, OnDestroy {
     readonly GROUP_TYPE_SCOPE = RestConstants.GROUP_TYPE_SCOPE;
     private toast = inject(Toast);
     private router = inject(Router);
+    private route = inject(ActivatedRoute);
     private platformLocation = inject(PlatformLocation);
     private config = inject(ConfigurationService);
     private translations = inject(TranslationsService);
@@ -57,6 +62,17 @@ export class UserManagementPageComponent implements OnInit, OnDestroy {
     /** organization just converted to a scope: the scope tab opens its configuration */
     convertedScope: ScopeDefinition | null = null;
     public isAdmin = false;
+    /** whether `isAdmin` is known (the organizations are loaded) */
+    adminResolved = false;
+    /**
+     * "edit scope" opened directly (e.g. from the editorial page): the page shows only the editor of
+     * this scope, without its tabs
+     */
+    scopeEditor: {
+        scopeId: string;
+        section: ScopeEditorSection | null;
+        returnUrl: string | null;
+    } | null = null;
     public disabled = false;
     public isLoading = true;
     /**
@@ -88,6 +104,7 @@ export class UserManagementPageComponent implements OnInit, OnDestroy {
                             .getOrganizations()
                             .subscribe((data: OrganizationOrganizations) => {
                                 this.isAdmin = data.canCreate;
+                                this.adminResolved = true;
                                 const hasAccess =
                                     this.isAdmin ||
                                     data.organizations.filter((o) => o.administrationAccess)
@@ -120,7 +137,33 @@ export class UserManagementPageComponent implements OnInit, OnDestroy {
     }
 
     ngOnInit(): void {
+        this.route.queryParamMap.subscribe((params) => {
+            const scopeId = params.get(SCOPE_EDITOR_PARAMS.scopeId);
+            this.scopeEditor = scopeId
+                ? {
+                      scopeId,
+                      section: params.get(SCOPE_EDITOR_PARAMS.section) as ScopeEditorSection,
+                      returnUrl: params.get(SCOPE_EDITOR_PARAMS.returnUrl),
+                  }
+                : null;
+            this.updateSearchField();
+        });
         this.registerMainNav();
+    }
+
+    /** leaves "edit scope": back where it was opened, else to the list of scopes */
+    closeScopeEditor() {
+        const returnUrl = this.scopeEditor?.returnUrl;
+        // only internal targets
+        if (returnUrl?.startsWith('/')) {
+            void this.router.navigateByUrl(returnUrl);
+            return;
+        }
+        void this.router.navigate([], { queryParams: {} }).then(() => {
+            if (this.isAdmin) {
+                this.setTab(this.visibleTabs.indexOf('SCOPES'));
+            }
+        });
     }
 
     ngOnDestroy(): void {
@@ -137,7 +180,9 @@ export class UserManagementPageComponent implements OnInit, OnDestroy {
     }
 
     private updateSearchField(): void {
-        if (this.currentTab !== 'DELETE') {
+        if (this.scopeEditor) {
+            this.searchField.disable();
+        } else if (this.currentTab !== 'DELETE') {
             const searchFieldInstance = this.searchField.enable(
                 {
                     placeholder:

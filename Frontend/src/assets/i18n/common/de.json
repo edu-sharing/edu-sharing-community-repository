@@ -1931,6 +1931,46 @@
         "TITLE": "Sortierung",
         "HINT": "Nach diesen Angaben lassen sich die Redaktionsseite und die Suche in dieser Redaktion sortieren. Angepasste Werte der Redaktion werden dabei berücksichtigt. Die Relevanz gibt es nur in der Suche.",
         "EMPTY": "Keine Sortierung"
+      },
+      "SECTION": {
+        "LABEL": "Bereich",
+        "GENERAL": "Allgemeines",
+        "GENERAL_DESCRIPTION": "Name und Gruppe der Redaktion",
+        "MEMBERS": "Mitglieder & Einladen",
+        "MEMBERS_DESCRIPTION": "Einladen, Rollen und Ausschluss",
+        "METADATA": "Metadaten & Darstellung",
+        "METADATA_DESCRIPTION": "Metadatenset, Felder, Kacheln und Sortierung",
+        "CONTENT": "Inhalteverwaltung",
+        "CONTENT_DESCRIPTION": "Basisabfragen für den Eingang"
+      },
+      "MEMBERS": {
+        "TITLE": "Mitglieder",
+        "FILTER": "Mitglieder filtern",
+        "EMPTY": "Die Redaktion hat noch keine Mitglieder.",
+        "ROLE_ADMIN": "Admin",
+        "ROLE_MEMBER": "Mitglied",
+        "PROMOTED": "{{name}} ist jetzt Admin der Redaktion",
+        "DEMOTED": "{{name}} ist kein Admin mehr",
+        "REMOVE": "Ausschließen",
+        "REMOVE_TITLE": "Aus der Redaktion ausschließen?",
+        "REMOVE_MESSAGE": "{{name}} verliert den Zugang zur Redaktion. Eigene Inhalte bleiben erhalten.",
+        "REMOVED": "{{name}} wurde aus der Redaktion ausgeschlossen",
+        "INVITE_MAIL_TITLE": "Per E-Mail einladen",
+        "INVITE_MAIL_ADDRESSES": "E-Mail-Adressen",
+        "INVITE_MAIL_SEND": "Einladung senden",
+        "INVITE_SENT": "{{count}} Einladung(en) versendet",
+        "INVITE_VALID_UNTIL": "Die Links sind gültig bis {{date}}.",
+        "COPY_LINK": "Link kopieren",
+        "LINK_COPIED": "Link in die Zwischenablage kopiert",
+        "INVITE_TITLE": "Vorhandene Nutzer hinzufügen",
+        "INVITE_SEARCH": "Name oder E-Mail suchen",
+        "ALREADY_MEMBER": "bereits Mitglied",
+        "INVITED": "{{name}} wurde in die Redaktion aufgenommen",
+        "ROLE": "Rolle",
+        "REMOVE_ADDRESS": "Adresse entfernen",
+        "INVALID_ADDRESSES": "Bitte prüfen Sie die rot markierten Adressen.",
+        "INVITE_MAIL_ADDRESSES_HINT": "Mit Enter, Komma oder Leerzeichen bestätigen",
+        "ALREADY_MEMBER_TOAST": "{{name}} ist bereits Mitglied"
       }
     },
     "EDITORIAL": {
@@ -1992,6 +2032,18 @@
       "NO_ENTRY": "Nicht in der Redaktion",
       "PUBLISHED": "Veröffentlicht",
       "NOT_PUBLISHED": "Nicht veröffentlicht"
+    },
+    "JOIN": {
+      "TITLE": "Einladung",
+      "INVITED": "Sie wurden in eine Redaktion eingeladen",
+      "LOGIN_HINT": "Melden Sie sich an oder registrieren Sie sich. Danach werden Sie automatisch in die Redaktion aufgenommen.",
+      "LOGIN": "Anmelden",
+      "REGISTER": "Registrieren",
+      "JOINED": "Willkommen in der Redaktion „{{scope}}“",
+      "ALREADY_MEMBER": "Sie sind bereits Mitglied der Redaktion „{{scope}}“",
+      "OPEN": "Zur Redaktion",
+      "INVALID": "Die Einladung ist ungültig oder abgelaufen",
+      "INVALID_HINT": "Bitten Sie die Redaktion um eine neue Einladung."
     }
   }
 }

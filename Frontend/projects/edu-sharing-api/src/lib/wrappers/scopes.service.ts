@@ -59,9 +59,10 @@ export class ScopesService {
         this.authentication
             .observeLoginInfo()
             .pipe(
-                map((login) => login?.isValidLogin + ':' + login?.authorityName),
+                map((login) => (login?.isValidLogin ? login.authorityName : null)),
                 distinctUntilChanged(),
-                switchMap(() => this.enabled$),
+                // without a session there is no active scope (the endpoint answers 401)
+                switchMap((user) => (user ? this.enabled$ : of(false))),
                 switchMap((enabled) => (enabled ? this.fetchActiveScope() : of(null))),
             )
             .subscribe((scope) => this.activeScope$.next(scope));
@@ -174,6 +175,16 @@ export class ScopesService {
         return this.api
             .setBaseQuery({ repository: HOME_REPOSITORY, scopeId, body: baseQuery })
             .pipe(tap(() => void this.refresh()));
+    }
+
+    /** invite users by mail into a scope (org admins of the scope); each gets a link of its own */
+    invite(scopeId: string, emails: string[]) {
+        return this.api.invite({ repository: HOME_REPOSITORY, scopeId, body: { emails } });
+    }
+
+    /** accept an invitation (token of the invitation link) for the current user */
+    join(token: string) {
+        return this.api.join({ repository: HOME_REPOSITORY, body: { token } });
     }
 
     // admin

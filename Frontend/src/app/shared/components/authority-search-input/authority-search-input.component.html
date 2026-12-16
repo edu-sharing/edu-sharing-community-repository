@@ -13,7 +13,11 @@
 ></es-autocomplete>
 -->
 <form (ngSubmit)="onSubmit()">
-  <mat-form-field class="authority-search-input" floatLabel="always">
+  <mat-form-field
+    class="authority-search-input"
+    floatLabel="always"
+    [subscriptSizing]="subscriptSizing"
+  >
     @if (inputIcon) {
     <i matPrefix [esIcon]="inputIcon"></i>
     }

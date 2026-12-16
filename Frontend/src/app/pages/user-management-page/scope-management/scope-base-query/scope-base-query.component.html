@@ -1,16 +1,10 @@
-<div class="scope-settings">
-  <h2>
-    {{
-      'EDITORIAL.SCOPE.BASE_QUERY.TITLE' | translate : { scope: scope()?.definition?.displayName }
-    }}
-  </h2>
+<div class="scope-base-query">
+  <h3>{{ 'EDITORIAL.SCOPE.BASE_QUERY.HEADING' | translate }}</h3>
   <es-info-message mode="info">
     <div class="message">{{ 'EDITORIAL.SCOPE.BASE_QUERY.INFO' | translate }}</div>
   </es-info-message>
-  <div class="version">
-    {{ 'EDITORIAL.SCOPE.BASE_QUERY.VERSION' | translate : { version: version() } }}
-  </div>
-  <ul class="queries">
+  @if (scope()) {
+  <ul class="queries" data-test="scope-base-query-list">
     @for (query of queries(); track $index) {
     <li class="query">
       <i esIcon="search"></i>
@@ -34,8 +28,23 @@
     <li class="empty">{{ 'EDITORIAL.SCOPE.BASE_QUERY.EMPTY' | translate }}</li>
     }
   </ul>
-  <button mat-flat-button color="primary" [disabled]="saving()" (click)="edit('new')">
+  <button
+    mat-flat-button
+    color="primary"
+    [disabled]="saving()"
+    (click)="edit('new')"
+    data-test="scope-base-query-add"
+  >
     <i esIcon="add"></i>
     {{ 'EDITORIAL.SCOPE.BASE_QUERY.ADD' | translate }}
   </button>
+  } @else {
+  <div class="not-active">
+    <span>{{ 'EDITORIAL.SCOPE.BASE_QUERY.NOT_ACTIVE' | translate }}</span>
+    <button mat-flat-button color="primary" [disabled]="saving()" (click)="activate()">
+      <i esIcon="swap_horiz"></i>
+      {{ 'EDITORIAL.SCOPE.BASE_QUERY.ACTIVATE' | translate }}
+    </button>
+  </div>
+  }
 </div>

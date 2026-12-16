@@ -1,3 +1,4 @@
+import { scopeEditorUrl } from '../../features/scopes/scope-editor-navigation';
 import { SortDirection } from '@angular/material/sort';
 import { PlatformLocation } from '@angular/common';
 import {
@@ -225,13 +226,6 @@ export class EditorialPageComponent implements AfterViewInit, OnDestroy {
     loginInfo$ = new BehaviorSubject<LoginInfo>(null);
     queryParams$ = new BehaviorSubject<Params>(null);
     tabSelection$ = new BehaviorSubject<number>(0);
-    /** the base query decides about the candidates: only offered on the inbox tab of the scope mode */
-    readonly scopeInboxTab = toSignal(
-        combineLatest([this.editorialPageService.observeTabs(), this.tabSelection$]).pipe(
-            map(([tabs, tab]) => tabs?.[tab]?.id === ScopeMdsService.INVENTORY_NONE),
-        ),
-        { initialValue: false },
-    );
 
     /**
      * primary component to show in the center
@@ -1261,6 +1255,19 @@ export class EditorialPageComponent implements AfterViewInit, OnDestroy {
                 addOptions: options,
             },
         });
+    }
+
+    /**
+     * "edit scope" (org admins of the active scope): general settings, members, metadata and the
+     * content management (base query) of the scope; returns here when closed
+     */
+    editScope() {
+        const scopeId = this.scopesService.activeScope()?.scopeId;
+        if (scopeId) {
+            void this.router.navigateByUrl(
+                scopeEditorUrl(this.router, scopeId, null, this.router.url),
+            );
+        }
     }
 
     goToComponent(component: MainComponentType) {

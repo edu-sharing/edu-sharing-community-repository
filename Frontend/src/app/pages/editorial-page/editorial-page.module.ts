@@ -16,7 +16,6 @@ import { SubmitAssignmentComponent } from './submit-assignment/submit-assignment
 import { EditorialSidebarModule } from '../../features/editorial-sidebar/editorial-sidebar.module';
 import { EdgeToggleComponent } from '../../shared/components/edge-toggle/edge-toggle.component';
 import { ScopeStatusCellComponent } from './scope-status-cell/scope-status-cell.component';
-import { ScopeSettingsComponent } from './scope-settings/scope-settings.component';
 
 @NgModule({
     declarations: [EditorialPageComponent],
@@ -30,7 +29,6 @@ import { ScopeSettingsComponent } from './scope-settings/scope-settings.componen
         ManageAssignmentNodesComponent,
         SubmitAssignmentComponent,
         ScopeStatusCellComponent,
-        ScopeSettingsComponent,
         InfoMessageComponent,
         MatToolbarModule,
         EditorialPageRoutingModule,

@@ -1,4 +1,16 @@
-import { Component, OnInit, computed, effect, inject, input, signal } from '@angular/core';
+import {
+    Component,
+    OnInit,
+    computed,
+    effect,
+    inject,
+    input,
+    output,
+    signal,
+    untracked,
+} from '@angular/core';
+import { Router } from '@angular/router';
+import { MatExpansionModule } from '@angular/material/expansion';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -38,6 +50,18 @@ import { Toast } from '../../../services/toast';
 import { RestConstants as CoreRestConstants } from '../../../core-module/rest/rest-constants';
 import { ScopeMdsService, ScopeWidgets } from '../../../features/scopes/scope-mds.service';
 import { ScopePropertyListComponent } from './scope-property-list/scope-property-list.component';
+import { ScopeMembersComponent } from './scope-members/scope-members.component';
+import {
+    ScopeEditorTemplateContext,
+    ScopeEditorTemplateService,
+} from '../../../features/scopes/scope-editor-template.service';
+import { NgTemplateOutlet } from '@angular/common';
+import { ScopeBaseQueryComponent } from './scope-base-query/scope-base-query.component';
+import {
+    SCOPE_EDITOR_PARAMS,
+    ScopeEditorSection,
+    scopeEditorUrl,
+} from '../../../features/scopes/scope-editor-navigation';
 
 /**
  * a row of the field list editor. publishedValues / excludedValues / uploadValues are a property of
@@ -122,13 +146,17 @@ const FREE_TEXT_WIDGETS: string[] = [
         EduSharingUiCommonModule,
         FormsModule,
         MatButtonModule,
+        MatExpansionModule,
         MatCheckboxModule,
         MatFormFieldModule,
         MatInputModule,
         MatSelectModule,
         MatTooltipModule,
+        NgTemplateOutlet,
         // preview card
         NodeEntriesModule,
+        ScopeBaseQueryComponent,
+        ScopeMembersComponent,
         ScopePropertyListComponent,
         TranslatePipe,
     ],
@@ -141,6 +169,62 @@ export class ScopeManagementComponent implements OnInit {
     private searchService = inject(SearchService);
     private translate = inject(TranslateService);
     private toast = inject(Toast);
+    private router = inject(Router);
+    protected readonly templates = inject(ScopeEditorTemplateService);
+
+    /**
+     * scope whose editor is the only content (opened from the editorial page): no list, cancel and
+     * close emit `closed` instead of going back to the list
+     */
+    readonly editScopeId = input<string | null>(null);
+    /** section shown initially */
+    readonly section = input<ScopeEditorSection | null>(null);
+    /** internal url the editor was opened from (editorial page) */
+    readonly returnUrl = input<string | null>(null);
+    /**
+     * global admin: may change the configuration (general, metadata). Org admins of a scope see the
+     * general section read only (plus the slots of extensions) and manage members and content
+     */
+    readonly isAdmin = input(true);
+    readonly closed = output<void>();
+
+    /** the expanded section, null: all collapsed */
+    readonly activeSection = signal<ScopeEditorSection | null>('general');
+    /** sections the user may open for the current draft */
+    readonly sections = computed<ScopeEditorSection[]>(() => {
+        const draft = this.draft();
+        if (!draft) {
+            return [];
+        }
+        if (!draft.scopeId) {
+            return ['general', 'metadata'];
+        }
+        return this.isAdmin()
+            ? ['general', 'members', 'metadata', 'content']
+            : ['general', 'members', 'content'];
+    });
+    /** context of the template slots of extensions (ScopeEditorTemplateService) */
+    readonly templateContext = computed<ScopeEditorTemplateContext | null>(() => {
+        const draft = this.draft();
+        if (!draft?.scopeId) {
+            return null;
+        }
+        const context: ScopeEditorTemplateContext = {
+            scopeId: draft.scopeId,
+            displayName: draft.displayName,
+            isAdmin: this.isAdmin(),
+        };
+        return { $implicit: context, ...context } as ScopeEditorTemplateContext;
+    });
+    /** where the search page returns to after editing a query of the base query */
+    readonly baseQueryReturnUrl = computed(() => {
+        const scopeId = this.draft()?.scopeId;
+        return scopeId
+            ? this.router
+                  .serializeUrl(scopeEditorUrl(this.router, scopeId, 'content', this.returnUrl()))
+                  .toString()
+            : '';
+    });
 
     /**
      * scope whose editor is opened initially, e.g. right after converting an organization (the
@@ -149,6 +233,12 @@ export class ScopeManagementComponent implements OnInit {
     readonly initialScope = input<ScopeDefinition | null>(null);
 
     protected readonly MANDATORY_FIELDS = [MANDATORY_FIELD];
+    protected readonly SECTION_ICONS: Record<ScopeEditorSection, string> = {
+        general: 'tune',
+        members: 'group',
+        metadata: 'view_list',
+        content: 'manage_search',
+    };
     protected readonly Scope = Scope;
     protected readonly InteractionType = InteractionType;
     protected readonly NodeEntriesDisplayType = NodeEntriesDisplayType;
@@ -323,12 +413,65 @@ export class ScopeManagementComponent implements OnInit {
 
     constructor() {
         effect(() => this.draftMds.set(this.draft()?.mds ?? null));
+        // keep the section valid for the draft and the role, prefer the requested one
+        effect(() => {
+            const sections = this.sections();
+            const requested = this.section();
+            const current = untracked(() => this.activeSection());
+            if (!sections.length) {
+                return;
+            }
+            if (requested && sections.includes(requested) && !this.sectionInitialized) {
+                this.sectionInitialized = true;
+                this.activeSection.set(requested);
+            } else if (current !== null && !sections.includes(current)) {
+                this.activeSection.set(sections[0]);
+            }
+        });
+        // org admins can't read all scope definitions: the definition of the active scope
+        effect(() => {
+            const scopeId = this.editScopeId();
+            const active = this.scopesService.activeScope();
+            if (!scopeId || this.isAdmin() || untracked(() => this.draft())) {
+                return;
+            }
+            if (active?.scopeId === scopeId && active.definition) {
+                untracked(() => this.edit(active.definition));
+            }
+        });
     }
+    private sectionInitialized = false;
 
     ngOnInit(): void {
-        this.refresh();
+        if (this.isAdmin()) {
+            this.refresh();
+        }
         if (this.initialScope()) {
             this.edit(this.initialScope());
+        } else if (this.editScopeId() && this.isAdmin()) {
+            this.configure(this.editScopeId());
+        }
+    }
+
+    /** a section was collapsed: nothing is expanded anymore, unless another one was opened */
+    sectionClosed(section: ScopeEditorSection) {
+        if (this.activeSection() === section) {
+            this.setSection(null);
+        }
+    }
+
+    setSection(section: ScopeEditorSection | null) {
+        if (this.activeSection() === section) {
+            return;
+        }
+        this.activeSection.set(section);
+        if (this.editScopeId()) {
+            // part of the url: reload and the way back from the search page keep it
+            void this.router.navigate([], {
+                queryParams: { [SCOPE_EDITOR_PARAMS.section]: section },
+                queryParamsHandling: 'merge',
+                replaceUrl: true,
+            });
         }
     }
 
@@ -412,7 +555,11 @@ export class ScopeManagementComponent implements OnInit {
     }
 
     cancel() {
-        this.draft.set(null);
+        if (this.editScopeId()) {
+            this.closed.emit();
+        } else {
+            this.draft.set(null);
+        }
     }
 
     setMds(mds: string) {
@@ -557,8 +704,14 @@ export class ScopeManagementComponent implements OnInit {
             next: () => {
                 this.saving.set(false);
                 this.toast.toast(draft.scopeId ? 'SCOPES.ADMIN.UPDATED' : 'SCOPES.ADMIN.CREATED');
-                this.draft.set(null);
-                this.refresh();
+                if (this.editScopeId()) {
+                    // stay in the editor, the active scope uses the new definition
+                    void this.scopesService.refresh();
+                    this.configure(draft.scopeId);
+                } else {
+                    this.draft.set(null);
+                    this.refresh();
+                }
             },
             error: (e) => {
                 this.saving.set(false);

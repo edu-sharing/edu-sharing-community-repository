@@ -1,7 +1,18 @@
 @if (!disabled || isAdmin) {
 <div role="main" class="main-content" esSkipTarget="MAIN_CONTENT">
   <h1 esTitle class="cdk-visually-hidden">{{ 'PERMISSIONS.TITLE' | translate }}</h1>
-  @if (!isLoading) {
+  @if (scopeEditor) {
+  <!-- "edit scope" opened directly: only the editor, no tabs -->
+  @if (!isLoading && adminResolved) {
+  <es-scope-management
+    class="scope-editor"
+    [editScopeId]="scopeEditor.scopeId"
+    [section]="scopeEditor.section"
+    [returnUrl]="scopeEditor.returnUrl"
+    [isAdmin]="isAdmin"
+    (closed)="closeScopeEditor()"
+  ></es-scope-management>
+  } } @else if (!isLoading) {
   <mat-tab-group
     class="mat-tab-group-shadow"
     mat-stretch-tabs

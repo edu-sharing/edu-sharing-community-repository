@@ -199,6 +199,13 @@ const routes: Routes = [
             ),
     },
 
+    // invitation link of a scope (mail of "edit scope" > members)
+    {
+        path: UIConstants.ROUTER_PREFIX + 'join',
+        loadComponent: () =>
+            import('./pages/join-page/join-page.component').then((m) => m.JoinPageComponent),
+    },
+
     // simple loading spinner (i.e. for connector redirects)
     {
         path: UIConstants.ROUTER_PREFIX + 'loading',
