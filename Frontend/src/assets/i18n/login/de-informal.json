@@ -1,6 +1,7 @@
 {
   "LOGIN": {
-    "PERSON_BLOCKED": "Dein Zugang wurde gesperrt. Wende dich an einen Administrierenden des Systems.",
+    "PERSON_BLOCKED_TITLE": "Zugang gesperrt",
+    "PERSON_BLOCKED": "Dein Zugang ist gesperrt. Bitte wende dich an die Betreiberin oder den Betreiber des Systems.",
     "ACTION_HELP": "Bei Problemen mit der Anmeldung wende Dich bitte an den Betreiber.",
     "SAFE_PREVIOUS": "Um Dich im geschützten Bereich anzumelden, melde dich bitte zuerst im Workspace an.",
     "NO_PROVIDER_SELECTED": "Bitte wähle eine Quelle aus der Liste."

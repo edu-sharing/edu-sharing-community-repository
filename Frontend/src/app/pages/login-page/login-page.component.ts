@@ -432,7 +432,7 @@ export class LoginPageComponent implements OnInit, OnDestroy, AfterViewInit {
                             'LOGIN.PASSWORD_EXPIRED' + (this.isSafeLogin ? '_SAFE' : ''),
                         );
                     } else if (data.statusCode === RestConstants.STATUS_CODE_PERSON_BLOCKED) {
-                        this.toast.error(null, 'LOGIN.PERSON_BLOCKED');
+                        // shown as modal by UserBlockedDialogService (global login state)
                     } else if (data.statusCode === RestConstants.STATUS_CODE_2FA) {
                         void this.show2Fa();
                     } else {

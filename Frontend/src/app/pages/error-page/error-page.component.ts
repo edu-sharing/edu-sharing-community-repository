@@ -2,6 +2,7 @@ import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { ActivatedRoute, Data, Params, Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { TranslationsService, UIConstants } from 'ngx-edu-sharing-ui';
+import { UserBlockedDialogService } from '../../services/user-blocked-dialog.service';
 
 @Component({
     selector: 'es-error-page',
@@ -11,10 +12,14 @@ import { TranslationsService, UIConstants } from 'ngx-edu-sharing-ui';
     standalone: false,
 })
 export class ErrorPageComponent {
+    /** Message id of a single sign-on login rejected for a blocked person. */
+    static readonly USER_BLOCKED = 'USER_BLOCKED';
+
     private route = inject(ActivatedRoute);
     private router = inject(Router);
     private translate = inject(TranslateService);
     private translations = inject(TranslationsService);
+    private userBlockedDialog = inject(UserBlockedDialogService);
 
     public message: string;
     public messageDetail: string;
@@ -47,6 +52,9 @@ export class ErrorPageComponent {
         // custom message without translation
         if (data.message === 'OTHER') {
             this.messageDetail = data.text;
+        }
+        if (data.message === ErrorPageComponent.USER_BLOCKED) {
+            void this.userBlockedDialog.open('sso');
         }
     }
 

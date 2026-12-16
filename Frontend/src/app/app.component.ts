@@ -34,6 +34,7 @@ import { BridgeService } from './services/bridge.service';
 import { LicenseAgreementService } from './services/license-agreement.service';
 import { ScrollPositionRestorationService } from './services/scroll-position-restoration.service';
 import { ThemeService } from './services/theme.service';
+import { UserBlockedDialogService } from './services/user-blocked-dialog.service';
 import { PlatformLocation } from '@angular/common';
 import { isSimplePageRoute } from './util/simple-page';
 
@@ -78,6 +79,9 @@ export class AppComponent implements OnInit, DoCheck, AfterViewInit {
     }
     private get licenseAgreement() {
         return this.injector.get(LicenseAgreementService);
+    }
+    private get userBlockedDialog() {
+        return this.injector.get(UserBlockedDialogService);
     }
     private get authentication() {
         return this.injector.get(AuthenticationService);
@@ -195,6 +199,7 @@ export class AppComponent implements OnInit, DoCheck, AfterViewInit {
         this.registerContrastMode();
         this.appContainer.init(this.elementRef.nativeElement);
         this.licenseAgreement.setup();
+        this.userBlockedDialog.setup();
         this.scrollPositionRestoration.setup();
         this.legacyRestService.init();
     }
