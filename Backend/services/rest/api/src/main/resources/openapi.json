@@ -19876,6 +19876,27 @@
               "default": true,
               "type": "boolean"
             }
+          },
+          {
+            "description": "Use the elastic search index instead of the (slow) synchronized lookup. Faster, but recently synced nodes might not be up to date yet. Nodes are always mapped from the index data (only ref + indexed properties are returned, resolveNode is ignored)",
+            "in": "query",
+            "name": "useIndex",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "property filter for result nodes (or \"-all-\" for all properties)",
+            "in": "query",
+            "name": "propertyFilter",
+            "schema": {
+              "items": {
+                "default": "-all-",
+                "type": "string"
+              },
+              "type": "array"
+            }
           }
         ],
         "requestBody": {
