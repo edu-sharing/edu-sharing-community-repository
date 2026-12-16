@@ -1,6 +1,7 @@
 package org.edu_sharing.spring.security.server.oauth2;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationContext;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationException;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationToken;
@@ -33,7 +34,8 @@ import java.util.regex.Pattern;
  * that configure it.
  * <p>
  * Exact matching runs first and unchanged, including the loopback rule of rfc 8252; only a request that
- * spring rejects is matched against the patterns. Pkce is not touched here - the code challenge is
+ * spring rejects is matched against the patterns. The {@code resource} parameter is checked by {@link #RESOURCE_VALIDATOR}, composed after the
+ * rules above. Pkce is not touched here - the code challenge is
  * validated by the provider itself, independent of this validator.
  *
  * @see #matches(String, String) for the matching rules
@@ -94,6 +96,48 @@ public class RedirectUriPatternValidator implements Consumer<OAuth2Authorization
             };
 
     /**
+     * Checks the {@code resource} parameter (RFC 8707, F-001): a client with {@code resources} must send exactly one of them (compared as exact
+     * string), a client without must send none, and several are never accepted. The error is {@code invalid_target}; like the errors of Spring's
+     * own validators it is delivered to the redirect uri, which the validators before this one have already checked.
+     */
+    static final Consumer<OAuth2AuthorizationCodeRequestAuthenticationContext> RESOURCE_VALIDATOR = authenticationContext -> {
+        OAuth2AuthorizationCodeRequestAuthenticationToken authentication = authenticationContext.getAuthentication();
+        RegisteredClient registeredClient = authenticationContext.getRegisteredClient();
+        List<String> resources = ResourceBinding.resources(registeredClient);
+        Object requested = authentication.getAdditionalParameters().get(ResourceBinding.PARAMETER);
+        if (requested == null) {
+            if (!resources.isEmpty()) {
+                throwInvalidTarget("the client must send a resource", authentication, registeredClient);
+            }
+            return;
+        }
+        if (!(requested instanceof String resource)) {
+            throwInvalidTarget("only one resource parameter is supported", authentication, registeredClient);
+            return;
+        }
+        if (resources.isEmpty()) {
+            throwInvalidTarget("the client has no resources", authentication, registeredClient);
+        }
+        if (!resources.contains(resource)) {
+            throwInvalidTarget("the resource is not one of the client", authentication, registeredClient);
+        }
+    };
+
+    /** Same shape as the errors of Spring's validators: redirect to the requested redirect uri, the first registered one if none was sent. */
+    private static void throwInvalidTarget(String description, OAuth2AuthorizationCodeRequestAuthenticationToken authentication,
+                                           RegisteredClient registeredClient) {
+        String redirectUri = StringUtils.hasText(authentication.getRedirectUri())
+                ? authentication.getRedirectUri()
+                : registeredClient.getRedirectUris().iterator().next();
+        OAuth2AuthorizationCodeRequestAuthenticationToken result = new OAuth2AuthorizationCodeRequestAuthenticationToken(
+                authentication.getAuthorizationUri(), authentication.getClientId(), (Authentication) authentication.getPrincipal(),
+                redirectUri, authentication.getState(), authentication.getScopes(), authentication.getAdditionalParameters());
+        result.setAuthenticated(true);
+        throw new OAuth2AuthorizationCodeRequestAuthenticationException(
+                new OAuth2Error(ResourceBinding.INVALID_TARGET, description, ResourceBinding.INVALID_TARGET_URI), result);
+    }
+
+    /**
      * The validator to install on the authorization endpoint: pattern aware redirect uri matching plus
      * every rule spring security would have composed on its own.
      * <p>
@@ -102,7 +146,7 @@ public class RedirectUriPatternValidator implements Consumer<OAuth2Authorization
      * startup and would otherwise never pick up newly configured patterns.
      */
     public static Consumer<OAuth2AuthorizationCodeRequestAuthenticationContext> authorizationEndpointValidator() {
-        return new RedirectUriPatternValidator().andThen(OPENID_CONNECT_RESTRICTED);
+        return new RedirectUriPatternValidator().andThen(OPENID_CONNECT_RESTRICTED).andThen(RESOURCE_VALIDATOR);
     }
 
     @Override

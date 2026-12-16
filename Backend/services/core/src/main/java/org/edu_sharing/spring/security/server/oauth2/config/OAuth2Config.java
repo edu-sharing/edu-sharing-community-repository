@@ -63,6 +63,13 @@ public class OAuth2Config {
          */
         @Optional
         List<String> redirectUriPatterns = new ArrayList<>();
+        /**
+         * resource servers (absolute http(s) urls, RFC 8707) this client may request access tokens for. With entries the client must send
+         * exactly one of them as {@code resource} and its access tokens get that resource as audience; empty keeps the client id as audience.
+         * not for connector clients, and never the REST audience of this repository, see F-001
+         */
+        @Optional
+        List<String> resources = new ArrayList<>();
         @Optional
         List<String> scopes = new ArrayList<>();
         @Optional

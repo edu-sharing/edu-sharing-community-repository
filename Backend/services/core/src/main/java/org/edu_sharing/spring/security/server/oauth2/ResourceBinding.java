@@ -1,0 +1,70 @@
+package org.edu_sharing.spring.security.server.oauth2;
+
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
+import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
+import org.springframework.security.oauth2.server.authorization.settings.ClientSettings;
+
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * The shared vocabulary of the resource binding of access tokens (RFC 8707, F-001): the {@code resources} a client may request tokens for, the
+ * resource granted with an authorization, and the audience of the REST API.
+ */
+public final class ResourceBinding {
+
+    /** Request parameter of RFC 8707, at the authorization endpoint and at the token endpoint. */
+    public static final String PARAMETER = "resource";
+
+    /** Error code of RFC 8707; Spring Authorization Server 7.0.0 has no constant for it. */
+    public static final String INVALID_TARGET = "invalid_target";
+
+    /** Error uri of {@link #INVALID_TARGET}. */
+    public static final String INVALID_TARGET_URI = "https://datatracker.ietf.org/doc/html/rfc8707#section-2";
+
+    /**
+     * Key of the resources a client may request tokens for in its {@link ClientSettings}. They live on the client, like the redirect uri patterns,
+     * so that they are replaced together with the client when the client repository is rebuilt on a config refresh.
+     */
+    public static final String SETTING_RESOURCES = "settings.client.edu-sharing.resources";
+
+    /** Path of the REST API below the base url of the home repository. */
+    static final String REST_PATH = OAuth2TokenService.OWN_ISSUER_PATH + "/rest";
+
+    private ResourceBinding() {
+    }
+
+    /**
+     * The audience of the REST API: {@code <base-url>/edu-sharing/rest}, with the base url of the home repository (not the host of a request).
+     *
+     * @return null if the base url is not known
+     */
+    public static String restAudience(String baseUrl) {
+        return StringUtils.isBlank(baseUrl) ? null : baseUrl + REST_PATH;
+    }
+
+    /** The resources configured for the client, empty if it has none. */
+    public static List<String> resources(RegisteredClient client) {
+        ClientSettings settings = client == null ? null : client.getClientSettings();
+        List<String> resources = settings == null ? null : settings.getSetting(SETTING_RESOURCES);
+        return resources == null ? Collections.emptyList() : resources;
+    }
+
+    /**
+     * The resource granted with the authorization: the {@code resource} of its authorization request.
+     *
+     * @return null if the authorization carries none
+     */
+    public static String grantedResource(OAuth2Authorization authorization) {
+        if (authorization == null) {
+            return null;
+        }
+        OAuth2AuthorizationRequest request = authorization.getAttribute(OAuth2AuthorizationRequest.class.getName());
+        if (request != null && request.getAdditionalParameters().get(PARAMETER) instanceof String resource && !resource.isBlank()) {
+            return resource;
+        }
+        return null;
+    }
+}

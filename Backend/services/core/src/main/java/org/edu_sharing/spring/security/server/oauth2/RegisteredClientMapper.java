@@ -30,9 +30,12 @@ final class RegisteredClientMapper {
     }
 
     /**
-     * @throws IllegalArgumentException if the client is misconfigured, e.g. a {@code private_key_jwt} client without {@code jwkSetUrl}
+     * @param restAudience the audience of the REST API of this repository ({@link ResourceBinding#restAudience}), which no client may
+     *                     list as resource; null if it is not known
+     * @throws IllegalArgumentException if the client is misconfigured, e.g. a {@code private_key_jwt} client without {@code jwkSetUrl}, or
+     *                                  lists an invalid {@code resources} entry
      */
-    static RegisteredClient toRegisteredClient(OAuth2Config.Client c) {
+    static RegisteredClient toRegisteredClient(OAuth2Config.Client c, String restAudience) {
         RegisteredClient.Builder builder = RegisteredClient.withId(c.getClientId())
                 .clientId(c.getClientId())
                 .clientAuthenticationMethod(new ClientAuthenticationMethod(c.getClientAuthenticationMethod()));
@@ -62,6 +65,10 @@ final class RegisteredClientMapper {
         if (!c.getRedirectUriPatterns().isEmpty()) {
             clientSettings.setting(RedirectUriPatternValidator.SETTING_REDIRECT_URI_PATTERNS,
                     List.copyOf(c.getRedirectUriPatterns()));
+        }
+        List<String> resources = validResources(c, restAudience);
+        if (!resources.isEmpty()) {
+            clientSettings.setting(ResourceBinding.SETTING_RESOURCES, resources);
         }
         if (c.isPrivateKeyJwtClient()) {
             clientSettings.jwkSetUrl(validJwkSetUrl(c));
@@ -108,6 +115,34 @@ final class RegisteredClientMapper {
     private static boolean isConnector(OAuth2Config.Client c) {
         return c.isPrivateKeyJwtClient()
                 && c.getAuthorizationGrantTypes().contains(AuthorizationGrantType.TOKEN_EXCHANGE.getValue());
+    }
+
+    /**
+     * The {@code resources} of the client: each an absolute http(s) url without fragment (RFC 8707), none the REST audience, and none at all for
+     * a connector.
+     */
+    private static List<String> validResources(OAuth2Config.Client c, String restAudience) {
+        if (c.getResources() == null || c.getResources().isEmpty()) {
+            return List.of();
+        }
+        if (isConnector(c)) {
+            throw new IllegalArgumentException("a connector client cannot have resources");
+        }
+        for (String resource : c.getResources()) {
+            if (resource != null && resource.equals(restAudience)) {
+                throw new IllegalArgumentException("resources must not contain the REST audience " + restAudience);
+            }
+            try {
+                URI uri = resource == null ? null : new URI(resource);
+                if (uri == null || !uri.isAbsolute() || (!"https".equals(uri.getScheme()) && !"http".equals(uri.getScheme()))
+                        || uri.getHost() == null || uri.getRawFragment() != null) {
+                    throw new IllegalArgumentException("a resource must be an absolute http(s) url without fragment: " + resource);
+                }
+            } catch (java.net.URISyntaxException e) {
+                throw new IllegalArgumentException("a resource is not a url: " + resource, e);
+            }
+        }
+        return List.copyOf(c.getResources());
     }
 
     private static String validJwkSetUrl(OAuth2Config.Client c) {

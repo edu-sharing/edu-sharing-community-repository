@@ -33,8 +33,14 @@
 #       ]
 #   }
 #
+# Optional RESOURCE (RFC 8707, F-001): fuer einen Client mit `resources` in der Konfiguration. Der Wert
+# geht als `resource` an den Authorize-Endpunkt (und nur dort; der Token-Endpunkt nimmt ohne `resource`
+# die gewaehrte). Die Claims zeigen dann aud = RESOURCE, auch nach dem Refresh. Der API-Aufruf am Ende
+# muss in dem Fall 401 liefern (das Token ist nicht fuer die REST-API), das Skript meldet das als Erfolg.
+#
 # Aufruf:
 #   REPO_BASE=http://repository.127.0.0.1.nip.io:8100/edu-sharing ./oauth-pkce-test.sh
+#   RESOURCE=https://mcp.example.org/mcp CLIENT_ID=mcp-client ./oauth-pkce-test.sh
 #
 set -uo pipefail
 
@@ -42,6 +48,7 @@ REPO_BASE="${REPO_BASE:-http://localhost:8080/edu-sharing}"
 CLIENT_ID="${CLIENT_ID:-browser-plugin}"
 REDIRECT_URI="${REDIRECT_URI:-https://abcdefghijklmnopabcdefghijklmnop.chromiumapp.org/}"
 SCOPE="${SCOPE:-profile}"
+RESOURCE="${RESOURCE:-}"
 
 REPO_BASE="${REPO_BASE%/}"
 AUTHORIZE_URL="$REPO_BASE/oauth2server/authorize"
@@ -73,7 +80,7 @@ if len(parts) != 3:
     print("  (kein jwt)"); sys.exit(0)
 part = parts[1] + "=" * (-len(parts[1]) % 4)
 payload = json.loads(base64.urlsafe_b64decode(part))
-for name in ("iss", "sub", "aud", "scope", "client_id"):
+for name in ("iss", "sub", "aud", "scope", "client_id", "azp"):
     if name in payload:
         print("  %-10s %s" % (name + ":", payload[name]))
 exp = payload.get("exp")
@@ -103,6 +110,7 @@ authorize+="&redirect_uri=$(urlencode "$REDIRECT_URI")"
 authorize+="&scope=$(urlencode "$SCOPE")"
 authorize+="&state=$state"
 authorize+="&code_challenge=$challenge&code_challenge_method=S256"
+[ -n "$RESOURCE" ] && authorize+="&resource=$(urlencode "$RESOURCE")"
 
 echo
 hr
@@ -135,6 +143,8 @@ if [ -z "$code" ]; then
     echo "  invalid_scope                   -> scope nicht registriert, oder openid"
     echo "                                     angefragt obwohl oidc aus ist"
     echo "  invalid_request + code_challenge -> requireProofKey an, aber kein challenge"
+    echo "  invalid_target                  -> resource fehlt, steht nicht in resources des"
+    echo "                                     Clients, oder der Client hat keine resources"
     exit 1
 fi
 [ "$returned_state" = "$state" ] || { echo "state stimmt nicht ueberein - abbruch"; exit 1; }
@@ -223,7 +233,12 @@ status="$(curl -sS -o "$body_file" -w '%{http_code}' \
 body="$(cat "$body_file")"; rm -f "$body_file"
 
 echo "  http status: $status"
-if [ "$status" = "200" ]; then
+if if [ -n "$RESOURCE" ]; then
+    # ein Token mit gewaehrter resource gehoert nicht an die REST-API
+    [ "$status" = "401" ]
+else
+    [ "$status" = "200" ]
+fi; then
     printf '%s' "$body" | python3 -c '
 import json,sys
 p = json.load(sys.stdin).get("person", {})
@@ -233,4 +248,9 @@ else
     printf '%s\n' "$body" | show_json
 fi
 
-[ "$status" = "200" ]
+if [ -n "$RESOURCE" ]; then
+    # ein Token mit gewaehrter resource gehoert nicht an die REST-API
+    [ "$status" = "401" ]
+else
+    [ "$status" = "200" ]
+fi

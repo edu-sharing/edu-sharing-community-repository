@@ -3,6 +3,7 @@ package org.edu_sharing.spring.security.server.oauth2;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
 import lombok.extern.slf4j.Slf4j;
+import org.edu_sharing.repository.server.tools.ApplicationInfoList;
 import org.edu_sharing.spring.conditions.ConditionalOnProperty;
 import org.edu_sharing.spring.scope.refresh.annotations.RefreshScope;
 import org.edu_sharing.spring.security.basic.GuestCleanupFilter;
@@ -169,6 +170,9 @@ public class OAuth2AuthorizationServerConfig {
                             authorizationService, defaultTokenGenerator, dPoPProofValidator));
                     providers.add(0, new ConnectorLaunchTokenExchangeAuthenticationProvider(
                             authorizationService, defaultTokenGenerator, launchTokenVerifier, dPoPProofValidator));
+                    // F-001: the resource parameter is checked inside every provider that issues tokens for the code exchange or the
+                    // refresh, after all of them are in the list. a check in a provider of its own would be swallowed by the ProviderManager
+                    ResourceTokenRequestValidator.wrapAll(providers, authorizationService);
                 }));
         return http.build();
     }
@@ -232,9 +236,10 @@ public class OAuth2AuthorizationServerConfig {
     private RegisteredClientRepository staticRegisteredClients() {
         List<RegisteredClient> clients = new ArrayList<>();
         try {
+            String restAudience = ResourceBinding.restAudience(ApplicationInfoList.getHomeRepository().getBaseUrl());
             for (OAuth2Config.Client client : oAuth2ConfigService.getDefaultConfig().getClients()) {
                 try {
-                    clients.add(RegisteredClientMapper.toRegisteredClient(client));
+                    clients.add(RegisteredClientMapper.toRegisteredClient(client, restAudience));
                 } catch (Throwable e) {
                     // one bad entry used to take every other client down with it, because the whole
                     // mapping ran inside a single try block

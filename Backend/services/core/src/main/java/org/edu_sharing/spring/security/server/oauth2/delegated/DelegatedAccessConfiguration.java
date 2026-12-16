@@ -12,6 +12,7 @@ import org.edu_sharing.repository.server.tools.ApplicationInfoList;
 import org.edu_sharing.repository.server.tools.security.HomeRepositorySigner;
 import org.edu_sharing.spring.conditions.ConditionalOnProperty;
 import org.edu_sharing.spring.security.server.oauth2.OAuth2TokenService;
+import org.edu_sharing.spring.security.server.oauth2.ResourceAudienceTokenCustomizer;
 import org.edu_sharing.spring.security.server.oauth2.config.OAuth2ConfigService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -50,10 +51,13 @@ public class DelegatedAccessConfiguration {
         return new LaunchTokenVerifier(signer, replayStore);
     }
 
-    /** Spring chains it after its own customizer for the access token claims. */
+    /**
+     * The one customizer of the access token claims (Spring takes a single bean and chains it after its own customizer): the claims of a delegated
+     * access and the audience of a granted resource.
+     */
     @Bean
-    public OAuth2TokenCustomizer<JwtEncodingContext> delegatedAccessTokenCustomizer() {
-        return new DelegatedAccessTokenCustomizer();
+    public OAuth2TokenCustomizer<JwtEncodingContext> resourceAudienceTokenCustomizer() {
+        return new ResourceAudienceTokenCustomizer();
     }
 
     @Bean

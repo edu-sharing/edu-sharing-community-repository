@@ -12,6 +12,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.ObjectProvider;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.edu_sharing.repository.server.AuthenticationToolAPI;
+import org.edu_sharing.spring.security.server.oauth2.delegated.DPoPProofValidator;
+import org.edu_sharing.spring.security.server.oauth2.delegated.DelegatedAccessAuthenticator;
+import org.edu_sharing.spring.security.server.oauth2.delegated.RequestLocalSessionRequest;
+import org.junit.jupiter.api.DisplayName;
+import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
+import org.springframework.security.oauth2.server.authorization.settings.ClientSettings;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
@@ -23,7 +33,9 @@ import java.security.KeyPairGenerator;
 import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
 import java.util.Date;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
@@ -54,9 +66,13 @@ class OAuth2TokenServiceTest {
         home = mock(ApplicationInfo.class);
         when(home.isTrustedHost("repo.example.org")).thenReturn(true);
         when(home.isTrustedHost("alias.example.org")).thenReturn(true);
+        when(home.getBaseUrl()).thenReturn("https://repo.example.org");
 
         clients = mock(RegisteredClientRepository.class);
         when(clients.findByClientId("known-client")).thenReturn(mock(RegisteredClient.class));
+        when(clients.findByClientId("legacy-client")).thenReturn(client("legacy-client", List.of()));
+        when(clients.findByClientId("resource-client")).thenReturn(client("resource-client", List.of(RESOURCE)));
+        when(clients.findByClientId("connector-1")).thenReturn(client("connector-1", List.of()));
         @SuppressWarnings("unchecked")
         ObjectProvider<RegisteredClientRepository> provider = mock(ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(clients);
@@ -80,13 +96,38 @@ class OAuth2TokenServiceTest {
         };
     }
 
+    private static final String OWN_ISSUER = "https://repo.example.org/edu-sharing";
+    private static final String REST_AUDIENCE = "https://repo.example.org/edu-sharing/rest";
+    private static final String RESOURCE = "https://mcp.example.org/mcp";
+
+    private static RegisteredClient client(String clientId, List<String> resources) {
+        ClientSettings.Builder settings = ClientSettings.builder();
+        if (!resources.isEmpty()) {
+            settings.setting(ResourceBinding.SETTING_RESOURCES, resources);
+        }
+        return RegisteredClient.withId(clientId)
+                .clientId(clientId)
+                .clientAuthenticationMethod(ClientAuthenticationMethod.NONE)
+                .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+                .redirectUri("https://client.example.org/callback")
+                .clientSettings(settings.build())
+                .build();
+    }
+
     private String token(String issuer, String audience) throws Exception {
+        return token(issuer, audience == null ? List.of() : List.of(audience), null);
+    }
+
+    private String token(String issuer, List<String> audience, Map<String, Object> cnf) throws Exception {
         JWTClaimsSet.Builder claims = new JWTClaimsSet.Builder()
                 .issuer(issuer)
                 .subject("alice")
                 .expirationTime(new Date(System.currentTimeMillis() + 60_000));
-        if (audience != null) {
+        if (!audience.isEmpty()) {
             claims.audience(audience);
+        }
+        if (cnf != null) {
+            claims.claim("cnf", cnf);
         }
         SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.RS256), claims.build());
         jwt.sign(new RSASSASigner(privateKey));
@@ -199,5 +240,109 @@ class OAuth2TokenServiceTest {
         assertNotNull(result);
         assertEquals("bob", result.username());
         assertSame(jwt, result.jwt());
+    }
+
+    @Test
+    @DisplayName("F-001 AC-18 accepts a token with the rest audience")
+    void acceptsATokenWithTheRestAudience() throws Exception {
+        // Arrange
+        String token = token(OWN_ISSUER, List.of(REST_AUDIENCE), null);
+
+        // Act
+        OAuth2TokenService.AuthenticatedToken result = underTest.extractUsername(token);
+
+        // Assert
+        assertNotNull(result);
+        assertEquals("alice", result.username());
+    }
+
+    @Test
+    @DisplayName("F-001 AC-19 accepts a token with the client id of a client without resources")
+    void acceptsATokenWithTheClientIdOfAClientWithoutResources() throws Exception {
+        // Arrange
+        String token = token(OWN_ISSUER, "legacy-client");
+
+        // Act
+        OAuth2TokenService.AuthenticatedToken result = underTest.extractUsername(token);
+
+        // Assert
+        assertNotNull(result);
+        assertEquals("alice", result.username());
+    }
+
+    @Test
+    @DisplayName("F-001 AC-20 rejects a token with the resource of a client with resources")
+    void rejectsATokenWithTheResourceOfAClientWithResources() throws Exception {
+        // Arrange
+        String token = token(OWN_ISSUER, RESOURCE);
+
+        // Act
+        OAuth2TokenService.AuthenticatedToken result = underTest.extractUsername(token);
+
+        // Assert
+        assertNull(result);
+    }
+
+    @Test
+    @DisplayName("F-001 AC-21 rejects a token with the client id of a client with resources")
+    void rejectsATokenWithTheClientIdOfAClientWithResources() throws Exception {
+        // Arrange
+        String token = token(OWN_ISSUER, "resource-client");
+
+        // Act
+        OAuth2TokenService.AuthenticatedToken result = underTest.extractUsername(token);
+
+        // Assert
+        assertNull(result);
+    }
+
+    @Test
+    @DisplayName("F-001 AC-22 applies the audience check to the token of a DPoP request")
+    void appliesTheAudienceCheckToTheTokenOfADPoPRequest() throws Exception {
+        // Arrange
+        Map<String, Object> cnf = Map.of("jkt", "thumbprint");
+        DPoPProofValidator proofValidator = mock(DPoPProofValidator.class);
+        AuthenticationToolAPI authTool = mock(AuthenticationToolAPI.class);
+        DelegatedAccessAuthenticator authenticator = new DelegatedAccessAuthenticator(underTest, proofValidator, () -> home, () -> authTool);
+
+        // Act
+        dpopRequest(authenticator, token(OWN_ISSUER, List.of(RESOURCE), cnf));
+        dpopRequest(authenticator, token(OWN_ISSUER, List.of("resource-client"), cnf));
+        int refusedBeforeTheProof = org.mockito.Mockito.mockingDetails(proofValidator).getInvocations().stream()
+                .filter(i -> i.getMethod().getName().equals("validate")).toList().size();
+        dpopRequest(authenticator, token(OWN_ISSUER, List.of("legacy-client"), cnf));
+        dpopRequest(authenticator, token(OWN_ISSUER, List.of(REST_AUDIENCE), cnf));
+        int afterTheAcceptedOnes = org.mockito.Mockito.mockingDetails(proofValidator).getInvocations().stream()
+                .filter(i -> i.getMethod().getName().equals("validate")).toList().size();
+
+        // Assert
+        // a refused token never reaches the check of the proof, an accepted one does (the rest of the call is mocked)
+        assertEquals(0, refusedBeforeTheProof);
+        assertEquals(2, afterTheAcceptedOnes);
+    }
+
+    private void dpopRequest(DelegatedAccessAuthenticator authenticator, String token) throws Exception {
+        HttpServletRequest real = mock(HttpServletRequest.class);
+        when(real.getMethod()).thenReturn("GET");
+        when(real.getRequestURI()).thenReturn("/edu-sharing/rest/node/v1/nodes");
+        when(real.getContextPath()).thenReturn("/edu-sharing");
+        when(real.getHeader("Authorization")).thenReturn("DPoP " + token);
+        when(real.getHeaders("DPoP")).thenReturn(Collections.enumeration(List.of("proof")));
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        authenticator.handleDPoPRequest(new RequestLocalSessionRequest(real), response);
+    }
+
+    @Test
+    @DisplayName("F-001 AC-23 accepts the token of a connector client")
+    void acceptsTheTokenOfAConnectorClient() throws Exception {
+        // Arrange
+        String token = token(OWN_ISSUER, "connector-1");
+
+        // Act
+        OAuth2TokenService.AuthenticatedToken result = underTest.extractUsername(token);
+
+        // Assert
+        assertNotNull(result);
+        assertEquals("alice", result.username());
     }
 }

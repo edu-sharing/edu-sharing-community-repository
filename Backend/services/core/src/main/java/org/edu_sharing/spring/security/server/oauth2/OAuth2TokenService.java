@@ -19,6 +19,7 @@ import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.jwt.JwtValidationException;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 import org.springframework.stereotype.Service;
 
@@ -74,7 +75,7 @@ public class OAuth2TokenService {
      * own tokens is derived from the request url (no fixed issuer is configured in
      * {@link OAuth2AuthorizationServerConfig}), so it cannot be matched against a fixed string: an own token is
      * accepted only if its issuer is a url whose host is a trusted host of the home application and whose path is
-     * {@link #OWN_ISSUER_PATH}, and if its audience contains a client that is registered here. A token of any other
+     * {@link #OWN_ISSUER_PATH}, and if its audience is the REST API or a client without {@code resources} that is registered here (see {@link #ownAudienceValidator()}). A token of any other
      * issuer is rejected.
      * <p>
      * An issuer may be configured several times, once per client that is allowed to call us. The decoded
@@ -217,18 +218,31 @@ public class OAuth2TokenService {
         }
     }
 
-    /** The audience of an own token must contain a client that is registered in this repository. */
+    /**
+     * The audience of an own token must contain the audience of the REST API ({@code <base-url>/edu-sharing/rest}) or the client id of a client
+     * of this repository that has no {@code resources} (legacy, F-001). A token for a resource of a client, or with the client id of a client with
+     * {@code resources}, is not for the REST API.
+     */
     OAuth2TokenValidator<Jwt> ownAudienceValidator() {
         return jwt -> {
             List<String> audience = jwt.getAudience();
+            String restAudience = ResourceBinding.restAudience(homeRepository().getBaseUrl());
+            if (audience != null && restAudience != null && audience.contains(restAudience)) {
+                return OAuth2TokenValidatorResult.success();
+            }
             RegisteredClientRepository clients = registeredClientRepository.getIfAvailable();
-            if (clients != null && audience != null
-                    && audience.stream().anyMatch(a -> clients.findByClientId(a) != null)) {
+            if (clients != null && audience != null && audience.stream().anyMatch(a -> isClientWithoutResources(clients, a))) {
                 return OAuth2TokenValidatorResult.success();
             }
             return OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token",
-                    "the audience " + audience + " contains no client registered in this repository", null));
+                    "the audience " + audience + " is neither the REST API nor a client registered in this repository without resources", null));
         };
+    }
+
+    /** Only the clients of the configuration can be found today; the clients of a further source (F-001 open point) would need a marker here. */
+    private static boolean isClientWithoutResources(RegisteredClientRepository clients, String clientId) {
+        RegisteredClient client = clients.findByClientId(clientId);
+        return client != null && ResourceBinding.resources(client).isEmpty();
     }
 
     public String getAccessToken(HttpServletRequest request) {
