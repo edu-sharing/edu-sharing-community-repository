@@ -35,7 +35,8 @@ export class TranslatedMatPaginatorIntl extends MatPaginatorIntl {
                 page: page + 1,
                 pageSize,
                 length,
-                pageCount: Math.ceil(length / pageSize),
+                // an empty list still is one (empty) page, not "page 1 of 0"
+                pageCount: Math.max(1, Math.ceil(length / pageSize)),
             });
         this.changes.next();
     }
