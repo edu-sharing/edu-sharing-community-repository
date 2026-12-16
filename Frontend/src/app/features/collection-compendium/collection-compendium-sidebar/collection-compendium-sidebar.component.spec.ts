@@ -28,7 +28,7 @@ describe('CollectionCompendiumSidebarComponent', () => {
         speaking = false,
     ) {
         compendium.getCollection.and.resolveTo(COLLECTION);
-        compendium.getText.and.returnValue(text);
+        compendium.getText.and.resolveTo(text);
         compendium.isSpeaking.and.returnValue(speaking);
         compendium.getPendingSuggestion.and.resolveTo(suggestion);
         const fixture = TestBed.createComponent(CollectionCompendiumSidebarComponent);
@@ -58,7 +58,7 @@ describe('CollectionCompendiumSidebarComponent', () => {
             'saveText',
             'deleteAllQaEntries',
         ]);
-        compendium.saveText.and.resolveTo(COLLECTION);
+        compendium.saveText.and.resolveTo();
         compendium.setSpeaking.and.resolveTo(COLLECTION);
         compendium.deleteAllQaEntries.and.resolveTo();
         dialogAnswer = 'CANCEL';

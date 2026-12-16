@@ -113,10 +113,8 @@ class CollectionCompendiumServiceMock implements Partial<CollectionCompendiumSer
         return this.collection(id);
     }
 
-    getText(collection: Node): string {
-        return (
-            collection.properties?.[RestConstants.CCM_PROP_COLLECTION_COMPENDIUM_TEXT]?.[0] ?? ''
-        );
+    async getText(): Promise<string> {
+        return this.text;
     }
 
     isSpeaking(collection: Node): boolean {
@@ -129,11 +127,10 @@ class CollectionCompendiumServiceMock implements Partial<CollectionCompendiumSer
         return this.collection(collection.ref.id);
     }
 
-    async saveText(collection: Node, text: string): Promise<Node> {
+    async saveText(collection: Node, text: string): Promise<void> {
         // an empty text removes the stored one, as on the server
         await delay();
         this.text = text;
-        return this.collection(collection.ref.id);
     }
 
     async getPendingSuggestion(): Promise<SuggestionResponseDto | null> {
@@ -216,7 +213,6 @@ class CollectionCompendiumServiceMock implements Partial<CollectionCompendiumSer
             type: RestConstants.CCM_TYPE_MAP,
             aspects: [RestConstants.CCM_ASPECT_COLLECTION],
             properties: {
-                [RestConstants.CCM_PROP_COLLECTION_COMPENDIUM_TEXT]: this.text ? [this.text] : [],
                 [RestConstants.CCM_PROP_COLLECTION_SPEAKING]: [String(this.speaking)],
                 [RestConstants.CCM_PROP_EDUCATIONALCONTEXT]: ['sekundarstufe_1'],
                 [RestConstants.CCM_PROP_TAXONID + RestConstants.DISPLAYNAME_SUFFIX]: ['Geographie'],
@@ -227,7 +223,7 @@ class CollectionCompendiumServiceMock implements Partial<CollectionCompendiumSer
     private createSuggestion(value: string): SuggestionResponseDto {
         return {
             id: `suggestion-${this.nextId++}`,
-            propertyId: RestConstants.CCM_PROP_COLLECTION_COMPENDIUM_TEXT,
+            propertyId: RestConstants.CCM_PROP_AI_COMPENDIUM,
             value,
             created: new Date().toISOString(),
             status: 'PENDING',

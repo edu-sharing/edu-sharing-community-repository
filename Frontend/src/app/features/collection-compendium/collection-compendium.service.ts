@@ -9,6 +9,7 @@ import {
     MdsService,
     Node,
     NodeService,
+    NodeServiceUnwrapped,
     QaEntryResponseDto,
     QuestionAnswerV1Service,
     SuggestionResponseDto,
@@ -136,8 +137,10 @@ export function groupQaEntries(entries: EditableQaEntry[], levels: CompendiumLev
  * Reads, generates and stores the compendial text of a collection and the question/answer pairs
  * derived from it.
  *
- * The text lives in `ccm:collection_compendium_text`. A generated text is first kept as a pending
- * AI suggestion for that property and only written to the collection once a user saved it.
+ * The text lives in `ccm:ai_compendium` of the aspect `ccm:ai_data`, a content property the
+ * repository reads and writes through its own endpoint, so it is not part of the node's properties. A generated text is first
+ * kept as a pending AI suggestion for that property and only written to the collection once a user
+ * saved it.
  * Generation runs through the B-API service `compendious-text-generator`; suggestions and pairs
  * are stored by the repository's mongo plugin.
  */
@@ -148,6 +151,7 @@ export class CollectionCompendiumService {
         inject<BApiConfigurationParams>(B_API_CONFIG, { optional: true })?.rootUrl ??
         DEFAULT_B_API_ROOT;
     private readonly nodeService = inject(NodeService);
+    private readonly nodeApi = inject(NodeServiceUnwrapped);
     private readonly mdsService = inject(MdsService);
     private readonly suggestionsService = inject(SuggestionsV1Service);
     private readonly qaService = inject(QuestionAnswerV1Service);
@@ -179,10 +183,16 @@ export class CollectionCompendiumService {
         return firstValueFrom(this.nodeService.getNode(id));
     }
 
-    getText(collection: Node): string {
-        return (
-            collection.properties?.[RestConstants.CCM_PROP_COLLECTION_COMPENDIUM_TEXT]?.[0] ?? ''
+    /** the stored text, empty if the collection has none */
+    async getText(collection: Node): Promise<string> {
+        const text = await firstValueFrom(
+            this.nodeApi.getContentProperty({
+                repository: HOME_REPOSITORY,
+                node: collection.ref.id,
+                property: RestConstants.CCM_PROP_AI_COMPENDIUM,
+            }),
         );
+        return text ?? '';
     }
 
     /** whether the collection speaks; a collection that never set it does not */
@@ -204,17 +214,15 @@ export class CollectionCompendiumService {
         );
     }
 
-    /**
-     * Stores the text on the collection, an empty text removes it. The property is part of no
-     * metadata set group, so the metadata set must not filter the request.
-     */
-    saveText(collection: Node, text: string): Promise<Node> {
-        return firstValueFrom(
-            this.nodeService.editNodeMetadata(
-                collection.ref.id,
-                { [RestConstants.CCM_PROP_COLLECTION_COMPENDIUM_TEXT]: text ? [text] : [] },
-                { obeyMds: false },
-            ),
+    /** Stores the text on the collection, an empty text removes it. */
+    async saveText(collection: Node, text: string): Promise<void> {
+        await firstValueFrom(
+            this.nodeApi.setContentProperty({
+                repository: HOME_REPOSITORY,
+                node: collection.ref.id,
+                property: RestConstants.CCM_PROP_AI_COMPENDIUM,
+                body: text,
+            }),
         );
     }
 
@@ -227,7 +235,7 @@ export class CollectionCompendiumService {
                 status: ['PENDING'],
             }),
         );
-        const pending = response.suggestions?.[RestConstants.CCM_PROP_COLLECTION_COMPENDIUM_TEXT];
+        const pending = response.suggestions?.[RestConstants.CCM_PROP_AI_COMPENDIUM];
         if (!pending?.length) {
             return null;
         }
@@ -281,7 +289,7 @@ export class CollectionCompendiumService {
                 version: '1.0',
                 body: [
                     {
-                        propertyId: RestConstants.CCM_PROP_COLLECTION_COMPENDIUM_TEXT,
+                        propertyId: RestConstants.CCM_PROP_AI_COMPENDIUM,
                         value: markdown,
                         confidence: 1,
                         description: SUGGESTION_DESCRIPTION,

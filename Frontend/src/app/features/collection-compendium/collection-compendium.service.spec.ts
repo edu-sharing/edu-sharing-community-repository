@@ -8,6 +8,7 @@ import {
     MdsService,
     Node,
     NodeService,
+    NodeServiceUnwrapped,
     QuestionAnswerV1Service,
     SuggestionsV1Service,
 } from 'ngx-edu-sharing-api';
@@ -191,6 +192,7 @@ describe('CollectionCompendiumService', () => {
                 { provide: SuggestionsV1Service, useValue: suggestions },
                 { provide: QuestionAnswerV1Service, useValue: qa },
                 { provide: NodeService, useValue: {} },
+                { provide: NodeServiceUnwrapped, useValue: {} },
                 { provide: MdsService, useValue: {} },
             ],
         });
@@ -267,30 +269,53 @@ describe('CollectionCompendiumService', () => {
         });
     });
 
-    describe('saveText', () => {
-        let editNodeMetadata: jasmine.Spy;
+    describe('getText', () => {
+        let getContentProperty: jasmine.Spy;
 
         beforeEach(() => {
-            editNodeMetadata = jasmine
-                .createSpy('editNodeMetadata')
-                .and.returnValue(of(collection));
-            (TestBed.inject(NodeService) as any).editNodeMetadata = editNodeMetadata;
+            getContentProperty = jasmine.createSpy('getContentProperty');
+            (TestBed.inject(NodeServiceUnwrapped) as any).getContentProperty = getContentProperty;
         });
 
-        it('stores the text on the collection, regardless of the metadata set', async () => {
-            await service.saveText(collection, '# Vulkane');
-            expect(editNodeMetadata).toHaveBeenCalledWith(
-                'collection-id',
-                { [RestConstants.CCM_PROP_COLLECTION_COMPENDIUM_TEXT]: ['# Vulkane'] },
-                { obeyMds: false },
-            );
-        });
-
-        it('removes the text when an empty one is saved', async () => {
-            await service.saveText(collection, '');
-            expect(editNodeMetadata.calls.mostRecent().args[1]).toEqual({
-                [RestConstants.CCM_PROP_COLLECTION_COMPENDIUM_TEXT]: [],
+        it('reads the text of the collection', async () => {
+            getContentProperty.and.returnValue(of('# Vulkane'));
+            expect(await service.getText(collection)).toBe('# Vulkane');
+            expect(getContentProperty).toHaveBeenCalledWith({
+                repository: '-home-',
+                node: 'collection-id',
+                property: 'ccm:ai_compendium',
             });
+        });
+
+        it('reads an empty text when the collection has none', async () => {
+            getContentProperty.and.returnValue(of(null));
+            expect(await service.getText(collection)).toBe('');
+        });
+    });
+
+    describe('saveText', () => {
+        let setContentProperty: jasmine.Spy;
+
+        beforeEach(() => {
+            setContentProperty = jasmine
+                .createSpy('setContentProperty')
+                .and.returnValue(of(undefined));
+            (TestBed.inject(NodeServiceUnwrapped) as any).setContentProperty = setContentProperty;
+        });
+
+        it('stores the text on the collection', async () => {
+            await service.saveText(collection, '# Vulkane');
+            expect(setContentProperty).toHaveBeenCalledWith({
+                repository: '-home-',
+                node: 'collection-id',
+                property: 'ccm:ai_compendium',
+                body: '# Vulkane',
+            });
+        });
+
+        it('sends an empty text, which removes the stored one', async () => {
+            await service.saveText(collection, '');
+            expect(setContentProperty.calls.mostRecent().args[0].body).toBe('');
         });
     });
 
@@ -323,7 +348,7 @@ describe('CollectionCompendiumService', () => {
                         type: 'AI',
                         body: [
                             jasmine.objectContaining({
-                                propertyId: RestConstants.CCM_PROP_COLLECTION_COMPENDIUM_TEXT,
+                                propertyId: RestConstants.CCM_PROP_AI_COMPENDIUM,
                                 value: '# Fractions',
                             }),
                         ],
