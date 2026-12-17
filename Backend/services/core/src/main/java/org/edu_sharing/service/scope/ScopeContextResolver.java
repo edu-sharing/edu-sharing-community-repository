@@ -39,11 +39,17 @@ public interface ScopeContextResolver {
     <T> T runWithScope(String scopeId, Callable<T> work) throws Exception;
 
     /**
-     * @throws org.edu_sharing.service.InsufficientPermissionException unless an active scope exists and the user is
-     *                                                                 org admin of its group
+     * global admins pass also without an active scope (e.g. editing the base query of a scope while working globally)
+     *
+     * @throws org.edu_sharing.service.InsufficientPermissionException unless the user is global admin or an active
+     *                                                                 scope exists and the user is org admin of its group
      */
     static void requireOrgAdminOfActiveScope() {
-        ScopeContextResolver resolver = org.edu_sharing.spring.ApplicationContextFactory.getApplicationContext().getBean(ScopeContextResolver.class);
+        org.springframework.context.ApplicationContext context = org.edu_sharing.spring.ApplicationContextFactory.getApplicationContext();
+        if (context.getBean(org.edu_sharing.service.authority.AuthorityService.class).isGlobalAdmin()) {
+            return;
+        }
+        ScopeContextResolver resolver = context.getBean(ScopeContextResolver.class);
         if (resolver.resolve().map(ActiveScope::isOrgAdmin).orElse(false)) {
             return;
         }
