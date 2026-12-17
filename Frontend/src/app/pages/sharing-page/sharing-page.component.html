@@ -48,7 +48,14 @@
 <div class="container">
   <div class="container-inside">
     <div class="branding">
-      <img [src]="'assets/images/logo.svg' | esAssetsPath" esImageConfig alt="logo" />
+      <img
+        [src]="
+          (themeService.isDarkMode() ? 'assets/images/logo_darkmode.svg' : 'assets/images/logo.svg')
+            | esAssetsPath
+        "
+        esImageConfig
+        alt="logo"
+      />
     </div>
     <div
       class="details"

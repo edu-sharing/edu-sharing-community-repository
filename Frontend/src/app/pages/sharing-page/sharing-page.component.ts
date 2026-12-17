@@ -51,6 +51,7 @@ import { EditorialSidebarService } from '../../features/editorial-sidebar/editor
 import { RENDER_DATA_LOADER } from '../render2-page/render-wrapper-component/render-data-loader';
 import { ShareAccessService, ShareMdsService } from './share-mds.service';
 import { ShareRenderService } from './share-render.service';
+import { ThemeService } from '../../services/theme.service';
 import { OptionsHelperService } from '../../services/options-helper.service';
 import { firstValueFrom } from 'rxjs';
 
@@ -85,6 +86,7 @@ export class SharingPageComponent implements OnDestroy {
     private renderHelper = inject(RenderHelperService);
     private access = inject(ShareAccessService);
     private shareRender = inject(ShareRenderService);
+    protected readonly themeService = inject(ThemeService);
     readonly editorialSidebar = inject(EditorialSidebarService);
 
     readonly NodeEntriesDisplayType = NodeEntriesDisplayType;
