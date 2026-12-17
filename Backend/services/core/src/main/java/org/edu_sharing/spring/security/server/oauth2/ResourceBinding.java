@@ -54,6 +54,40 @@ public final class ResourceBinding {
         return StringUtils.isBlank(baseUrl) ? null : baseUrl + REST_PATH;
     }
 
+    /**
+     * The rule for one resource entry (F-001 AC-2): an absolute http(s) url with a host and without fragment.
+     *
+     * @param what names the entry in the message
+     * @throws IllegalArgumentException if the entry breaks the rule
+     */
+    public static void requireResourceUrl(String resource, String what) {
+        try {
+            java.net.URI uri = resource == null ? null : new java.net.URI(resource);
+            if (uri == null || !uri.isAbsolute() || (!"https".equals(uri.getScheme()) && !"http".equals(uri.getScheme()))
+                    || uri.getHost() == null || uri.getRawFragment() != null) {
+                throw new IllegalArgumentException(what + " must be an absolute http(s) url without fragment: " + resource);
+            }
+        } catch (java.net.URISyntaxException e) {
+            throw new IllegalArgumentException(what + " is not a url: " + resource, e);
+        }
+    }
+
+    /**
+     * The rules of F-001 AC-2 and AC-27 for the {@code resources} of a client: each an absolute http(s) url without fragment, none the REST
+     * audience.
+     *
+     * @param restAudience {@link #restAudience}, null if it is not known
+     * @throws IllegalArgumentException if an entry breaks a rule
+     */
+    public static void requireValidResources(List<String> resources, String restAudience) {
+        for (String resource : resources) {
+            if (resource != null && resource.equals(restAudience)) {
+                throw new IllegalArgumentException("resources must not contain the REST audience " + restAudience);
+            }
+            requireResourceUrl(resource, "a resource");
+        }
+    }
+
     /** The resources configured for the client, empty if it has none. */
     public static List<String> resources(RegisteredClient client) {
         ClientSettings settings = client == null ? null : client.getClientSettings();

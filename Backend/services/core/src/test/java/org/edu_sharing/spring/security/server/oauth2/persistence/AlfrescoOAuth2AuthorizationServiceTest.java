@@ -138,6 +138,54 @@ class AlfrescoOAuth2AuthorizationServiceTest {
         assertEquals(Set.of("origin", "sibling", "other"), ids());
     }
 
+    @Test
+    @DisplayName("F-005 AC-7 saves and reads an authorization of a CIMD client")
+    void savesAndReadsAnAuthorizationOfACimdClient() {
+        // Arrange
+        String clientId = "https://client.example.org/oauth/client.json";
+        org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataDocumentStore store =
+                Mockito.mock(org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataDocumentStore.class);
+        Mockito.when(store.resolve(clientId)).thenReturn(java.util.Optional.of(
+                new org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataDocumentValidator(java.time.Clock.systemUTC())
+                        .check(clientId, java.util.Map.of("client_id", clientId, "redirect_uris", List.of("https://client.example.org/callback"))).document()));
+        org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataConfig.AllowedClient allowed =
+                new org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataConfig.AllowedClient(clientId,
+                        List.of("https://mcp.example.org/mcp"), List.of("mcp"));
+        org.edu_sharing.spring.security.server.oauth2.config.OAuth2Config.Entry entry = new org.edu_sharing.spring.security.server.oauth2.config.OAuth2Config.Entry();
+        entry.setClientId(allowed.clientId());
+        entry.setResources(allowed.resources());
+        entry.setScopes(allowed.scopes());
+        org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataRegisteredClientRepository repository =
+                new org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataRegisteredClientRepository(
+                        org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataConfig.of(List.of(entry), null, null), store);
+        RetryingTransactionHelper transactionHelper = Mockito.mock(RetryingTransactionHelper.class);
+        Mockito.when(transactionHelper.doInTransaction(Mockito.<RetryingTransactionCallback<Object>>any()))
+                .thenAnswer(invocation -> invocation.<RetryingTransactionCallback<Object>>getArgument(0).execute());
+        AlfrescoOAuth2AuthorizationService service = new AlfrescoOAuth2AuthorizationService(jdbc, repository, transactionHelper);
+        RegisteredClient cimdClient = repository.findByClientId(clientId);
+        Instant now = Instant.now();
+        OAuth2Authorization authorization = OAuth2Authorization.withRegisteredClient(cimdClient)
+                .id("cimd-authorization")
+                .principalName("alice")
+                .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+                .token(new OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER, "access-cimd", now, now.plusSeconds(300), Set.of("mcp")))
+                .refreshToken(new OAuth2RefreshToken("refresh-cimd", now, now.plusSeconds(3000)))
+                .build();
+
+        // Act
+        service.save(authorization);
+        OAuth2Authorization byId = service.findById("cimd-authorization");
+        OAuth2Authorization byToken = service.findByToken("refresh-cimd", org.springframework.security.oauth2.server.authorization.OAuth2TokenType.REFRESH_TOKEN);
+
+        // Assert
+        assertEquals(43, cimdClient.getId().length());
+        assertEquals(cimdClient.getId(), jdbc.queryForObject("SELECT registered_client_id FROM oauth2_authorization WHERE id = ?", String.class, "cimd-authorization"));
+        assertEquals(cimdClient.getId(), byId.getRegisteredClientId(), "the row mapper found the client by its id");
+        assertEquals("access-cimd", byId.getAccessToken().getToken().getTokenValue());
+        assertEquals("cimd-authorization", byToken.getId());
+        assertEquals(cimdClient.getId(), byToken.getRegisteredClientId());
+    }
+
     /** An authorization with an access and a refresh token, exchanged from the authorization with the given id if there is one. */
     private OAuth2Authorization authorization(String id, String origin) {
         Instant now = Instant.now();

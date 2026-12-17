@@ -3,6 +3,7 @@ package org.edu_sharing.spring.security.server.oauth2;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
 import lombok.extern.slf4j.Slf4j;
+import org.edu_sharing.repository.server.tools.ApplicationInfo;
 import org.edu_sharing.repository.server.tools.ApplicationInfoList;
 import org.edu_sharing.spring.conditions.ConditionalOnProperty;
 import org.edu_sharing.spring.scope.refresh.annotations.RefreshScope;
@@ -10,6 +11,14 @@ import org.edu_sharing.spring.security.basic.GuestCleanupFilter;
 import org.edu_sharing.spring.security.context.SecurityContextStrategySwitchFilter;
 import org.edu_sharing.spring.security.oauth2.SecurityConfigurationOAuth2;
 import org.edu_sharing.spring.security.saml2.SecurityConfigurationSaml;
+import org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataAuthorizationRequestConverter;
+import org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataClientAssertionDecoderFactory;
+import org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataConfig;
+import org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataDocumentStore;
+import org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataRefreshTokenGuard;
+import org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataUnresolvableRefreshAuthenticationProvider;
+import org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataRegisteredClientMapper;
+import org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataRegisteredClientRepository;
 import org.edu_sharing.spring.security.server.oauth2.delegated.ConnectorLaunchTokenExchangeAuthenticationProvider;
 import org.edu_sharing.spring.security.server.oauth2.delegated.DPoPProofValidator;
 import org.edu_sharing.spring.security.server.oauth2.delegated.DelegatedRefreshTokenAuthenticationProvider;
@@ -31,6 +40,7 @@ import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoderFactory;
 import org.springframework.security.oauth2.server.authorization.authentication.JwtClientAssertionAuthenticationProvider;
 import org.springframework.security.oauth2.server.authorization.authentication.JwtClientAssertionDecoderFactory;
 import org.springframework.security.oauth2.core.OAuth2Token;
@@ -62,12 +72,14 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcherEntry;
 import org.springframework.http.HttpStatus;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 @Slf4j
@@ -83,9 +95,13 @@ public class OAuth2AuthorizationServerConfig {
     @Autowired
     Environment env;
 
+    /** The store of the Client ID Metadata Documents (F-005), a bean of its own so that it survives a refresh of the client repository; null without it. */
+    @Autowired(required = false)
+    ClientIdMetadataDocumentStore clientIdMetadataDocumentStore;
+
     @Bean
     //@Order(1)
-    public SecurityFilterChain authServerSecurityFilterChain(HttpSecurity http, LoginUrlAuthenticationEntryPoint loginUrlAuthenticationEntryPoint, GuestCleanupFilter guestCleanupFilter, RegisteredClientRepository registeredClientRepository,
+    public SecurityFilterChain authServerSecurityFilterChain(HttpSecurity http, LoginUrlAuthenticationEntryPoint loginUrlAuthenticationEntryPoint, GuestCleanupFilter guestCleanupFilter, ClientSources registeredClientRepository,
                                                           ReplayStore replayStore, DPoPProofValidator dPoPProofValidator, LaunchTokenVerifier launchTokenVerifier) throws Exception {
         log.info("SecurityFilterChain server oauth2 config");
 
@@ -121,6 +137,12 @@ public class OAuth2AuthorizationServerConfig {
                 )
                 .authorizationEndpoint(a -> a
                         .consentPage("/rest/authentication/v1/oauth2consent")
+                        // the scopes of a client of a client metadata document, and the log of an unlisted client id (F-005 AC-32, AC-58)
+                        .authorizationRequestConverters(converters -> converters.replaceAll(converter ->
+                                new ClientIdMetadataAuthorizationRequestConverter(converter, registeredClientRepository, Clock.systemUTC())))
+                        // iss in every redirect (RFC 9207, F-005 AC-34 to AC-36), the error page for a request that cannot be redirected
+                        .authorizationResponseHandler(AuthorizationResponseHandlers.success())
+                        .errorResponseHandler(AuthorizationResponseHandlers.error())
                         // adds pattern matching on top of the exact redirect_uri matching spring does,
                         // for public clients whose redirect uri cannot be registered up front. note that
                         // this replaces the whole validator composition spring built in its own init, so
@@ -151,11 +173,22 @@ public class OAuth2AuthorizationServerConfig {
                             if (provider instanceof JwtClientAssertionAuthenticationProvider assertionProvider) {
                                 assertionProvider.setJwtDecoderFactory(clientAssertionDecoderFactory(replayStore));
                             }
-                        })))
+                        }))
+                        // last, it replaces the invalid_client of the ones in front for a refresh by a listed client that cannot be
+                        // resolved (F-005 AC-52); see ClientIdMetadataUnresolvableRefreshAuthenticationProvider
+                        .authenticationProviders(providers -> providers.add(
+                                new ClientIdMetadataUnresolvableRefreshAuthenticationProvider(registeredClientRepository))))
                 .tokenEndpoint(t -> t.authenticationProviders(providers -> tokenEndpointProviders(providers,
                         http.getSharedObject(OAuth2TokenGenerator.class), http.getSharedObject(OAuth2AuthorizationService.class),
                         dPoPProofValidator, launchTokenVerifier, ResourceTokenExchangeAuthenticationProvider.repositoryToolPermissions(),
-                        () -> ResourceBinding.restAudience(ApplicationInfoList.getHomeRepository()))));
+                        () -> ResourceBinding.restAudience(ApplicationInfoList.getHomeRepository()),
+                        () -> oAuth2ConfigService.getDefaultConfig().getClientIdMetadataDocuments().getRefreshTokenMaxAge(),
+                        Clock.systemUTC())))
+                // RFC 9207 and the Client ID Metadata Documents in the metadata (F-005 AC-37, AC-56)
+                .authorizationServerMetadataEndpoint(m -> m.authorizationServerMetadataCustomizer(new AuthorizationServerMetadataCustomizer(() -> {
+                    ClientIdMetadataRegisteredClientRepository source = registeredClientRepository.clientIdMetadataClients();
+                    return source != null && source.isEnabled();
+                })));
         return http.build();
     }
 
@@ -170,7 +203,9 @@ public class OAuth2AuthorizationServerConfig {
      *       token exchange of a connector and the exchange of a resource-bound access token for the REST API; everything else is refused
      *       with {@code invalid_request};</li>
      *   <li>the {@code resource} check (F-001) inside every provider that issues tokens for the code exchange or the refresh, after all of
-     *       them are in the list. A check in a provider of its own would be swallowed by the ProviderManager.</li>
+     *       them are in the list. A check in a provider of its own would be swallowed by the ProviderManager;</li>
+     *   <li>around the refresh, the lifetime and the reuse detection of the refresh tokens of the Client ID Metadata Documents (F-005 AC-50,
+     *       AC-51), see {@link ClientIdMetadataRefreshTokenGuard}.</li>
      * </ul>
      */
     static void tokenEndpointProviders(List<AuthenticationProvider> providers, OAuth2TokenGenerator<? extends OAuth2Token> defaultTokenGenerator,
@@ -178,6 +213,19 @@ public class OAuth2AuthorizationServerConfig {
                                        LaunchTokenVerifier launchTokenVerifier,
                                        ResourceTokenExchangeAuthenticationProvider.ToolPermissionChecker toolPermissions,
                                        Supplier<String> restAudience) {
+        tokenEndpointProviders(providers, defaultTokenGenerator, authorizationService, dPoPProofValidator, launchTokenVerifier, toolPermissions,
+                restAudience, () -> Duration.ofDays(30), Clock.systemUTC());
+    }
+
+    /**
+     * @param refreshTokenMaxAge the longest life of a refresh token of a client of a client metadata document, counted from the authorization
+     *                           (F-005 AC-50)
+     */
+    public static void tokenEndpointProviders(List<AuthenticationProvider> providers, OAuth2TokenGenerator<? extends OAuth2Token> defaultTokenGenerator,
+                                       OAuth2AuthorizationService authorizationService, DPoPProofValidator dPoPProofValidator,
+                                       LaunchTokenVerifier launchTokenVerifier,
+                                       ResourceTokenExchangeAuthenticationProvider.ToolPermissionChecker toolPermissions,
+                                       Supplier<String> restAudience, Supplier<Duration> refreshTokenMaxAge, Clock clock) {
         OAuth2TokenGenerator<OAuth2Token> tokenGenerator = new PublicClientRefreshTokenGenerator(defaultTokenGenerator);
         providers.replaceAll(provider ->
                 (provider instanceof OAuth2AuthorizationCodeAuthenticationProvider)
@@ -193,6 +241,8 @@ public class OAuth2AuthorizationServerConfig {
                 new ResourceTokenExchangeAuthenticationProvider(authorizationService, defaultTokenGenerator, dPoPProofValidator,
                         toolPermissions, restAudience))));
         ResourceTokenRequestValidator.wrapAll(providers, authorizationService);
+        // outermost: the reuse of a rotated refresh token and the end of its life come before everything else (F-005 AC-50, AC-51)
+        new ClientIdMetadataRefreshTokenGuard(authorizationService, refreshTokenMaxAge, clock).wrapAll(providers);
     }
 
     /**
@@ -200,12 +250,17 @@ public class OAuth2AuthorizationServerConfig {
      * single use of the {@code jti} (rfc 7523 leaves it open, but an assertion that can be replayed for as long
      * as it is valid is no proof of anything)
      */
-    static JwtClientAssertionDecoderFactory clientAssertionDecoderFactory(ReplayStore replayStore) {
-        JwtClientAssertionDecoderFactory factory = new JwtClientAssertionDecoderFactory();
-        factory.setJwtValidatorFactory(client -> new DelegatingOAuth2TokenValidator<>(
+    public static JwtDecoderFactory<RegisteredClient> clientAssertionDecoderFactory(ReplayStore replayStore) {
+        Function<RegisteredClient, OAuth2TokenValidator<Jwt>> validators = client -> new DelegatingOAuth2TokenValidator<>(
                 JwtClientAssertionDecoderFactory.DEFAULT_JWT_VALIDATOR_FACTORY.apply(client),
-                singleUseValidator(replayStore, client.getClientId())));
-        return factory;
+                singleUseValidator(replayStore, client.getClientId()));
+        JwtClientAssertionDecoderFactory factory = new JwtClientAssertionDecoderFactory();
+        factory.setJwtValidatorFactory(validators);
+        // F-005 AC-44: a client of a client metadata document is verified against the keys of its document, which the safe fetcher got;
+        // Spring's factory would fetch a key set url itself. The clients of the configuration stay with Spring's factory
+        ClientIdMetadataClientAssertionDecoderFactory documentClients = new ClientIdMetadataClientAssertionDecoderFactory(validators);
+        return client -> ClientIdMetadataRegisteredClientMapper.isClientIdMetadataClient(client)
+                ? documentClients.createDecoder(client) : factory.createDecoder(client);
     }
 
     static OAuth2TokenValidator<Jwt> singleUseValidator(ReplayStore replayStore, String clientId) {
@@ -319,13 +374,28 @@ public class OAuth2AuthorizationServerConfig {
     }
 
     /**
-     * The clients of the configuration first, then further sources (none yet; Client ID Metadata Documents are meant to come here).
-     * Rebuilt on a refresh of the configuration, like the static clients it wraps.
+     * The clients of the configuration first, then the clients of the Client ID Metadata Documents (F-005) if the store is there. Rebuilt on a
+     * refresh of the configuration, like the static clients it wraps; so is the allow-list, while fetcher and store stay (F-005 AC-42).
      */
     @RefreshScope
     @Bean
-    public RegisteredClientRepository registeredClientRepository() {
-        return new CompositeRegisteredClientRepository(staticRegisteredClients(), List.of());
+    public ClientSources registeredClientRepository() {
+        List<RegisteredClientRepository> further = new ArrayList<>();
+        if (clientIdMetadataDocumentStore != null) {
+            further.add(new ClientIdMetadataRegisteredClientRepository(clientIdMetadataConfig(), clientIdMetadataDocumentStore));
+        }
+        return new CompositeRegisteredClientRepository(staticRegisteredClients(), further);
+    }
+
+    /** The allow-list of the configuration; an empty one, which switches the feature off, if it cannot be read. */
+    private ClientIdMetadataConfig clientIdMetadataConfig() {
+        try {
+            ApplicationInfo home = ApplicationInfoList.getHomeRepository();
+            return oAuth2ConfigService.getClientIdMetadataConfig(home == null ? null : home.getClientBaseUrl(), ResourceBinding.restAudience(home));
+        } catch (Throwable e) {
+            log.error("could not read the allowed client id metadata documents, none will be available", e);
+            return ClientIdMetadataConfig.empty();
+        }
     }
 
     /**

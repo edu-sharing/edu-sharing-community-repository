@@ -11,7 +11,7 @@
 #
 # Every check prints PASS, FAIL or INFO and carries the acceptance criteria it covers, e.g. [F-002 AC-18]:
 #   F-001 resource audience binding, F-002 resource token exchange, F-003 authorization server discovery,
-#   F-004 request-local session for REST bearer tokens (docs/features).
+#   F-004 request-local session for REST bearer tokens, F-005 Client ID Metadata Documents (docs/features).
 # The exit code is the number of FAIL lines (capped at 255); 2 for a usage error.
 #
 # Steps:
@@ -27,8 +27,12 @@
 #   8b a browser session sent along with a REST bearer token is neither used nor changed (F-004 AC-14)
 #   9  revocation of the access token of mcp-client-confidential and its cascade (second browser login);
 #      SKIP_REVOCATION=1 skips this step
+#   10 Client ID Metadata Document client, plays Claude Code (third browser login): metadata, validation without
+#      login, authorize + consent, code exchange without client authentication, token exchange of its token,
+#      refresh rotation and reuse detection (revokes the authorization); SKIP_CIMD=1 skips this step
 #   NO_TOOLPERMISSION=1 runs the variant for a user without the tool permission TOOLPERMISSION_MCP:
-#   the exchange must be refused (step 4), the steps that need an exchanged token are skipped.
+#   the exchange must be refused (step 4), the steps that need an exchanged token are skipped; step 10 then
+#   skips only its token exchange.
 #
 # Client configuration expected on the repository (four JSON objects, one per environment variable, e.g.
 # REPOSITORY_SERVICE_OAUTH2_CLIENT_MCPCLIENT; the secrets are placeholders, the client secret is stored as
@@ -62,6 +66,16 @@
 # forceRefreshToken is only needed for the optional refresh checks of step 2 (they are skipped without a
 # refresh token); requireConsent only decides whether the browser shows the consent page.
 #
+# Repository configuration needed for step 10 (F-005), one more environment variable with one JSON object; without it
+# the step finds no CIMD flag in the metadata and is skipped with an INFO line:
+#
+#   REPOSITORY_SERVICE_OAUTH2_CIMD_CLAUDECODE='{"clientId":"<CIMD_CLIENT_ID>","resources":["<MCP_RESOURCE>"],
+#     "scopes":["mcp:read","mcp:write"]}'
+#
+# The default CIMD_CLIENT_ID document lists the redirect uris http://localhost/callback and http://127.0.0.1/callback
+# (any port) and token_endpoint_auth_method none; the script uses http://127.0.0.1:$CALLBACK_PORT/callback. The stack
+# needs outbound https to claude.ai, the repository fetches the document from there.
+#
 # Usage:
 #   MCP_SERVER_SECRET=... OTHER_SERVER_SECRET=... MCP_CLIENT_CONFIDENTIAL_SECRET=... ./oauth-mcp-chain-test.sh
 #   SKIP_REVOCATION=1 MCP_SERVER_SECRET=... OTHER_SERVER_SECRET=... ./oauth-mcp-chain-test.sh
@@ -89,6 +103,8 @@
 #   BEARER_CALLS         [100] number of REST calls in step 8
 #   EXPECT_WRITE         [] yes or no: whether the test user has TOOLPERMISSION_MCP_WRITE (strict check of F-002 AC-29)
 #   NO_TOOLPERMISSION    [0] 1 for the run with a user that lacks TOOLPERMISSION_MCP
+#   SKIP_CIMD            [0] 1 skips step 10 (no third browser login)
+#   CIMD_CLIENT_ID       [https://claude.ai/oauth/claude-code-client-metadata] https client id of step 10
 #
 # Secrets are only passed to curl through its config on stdin (not on a command line), are never printed, and
 # xtrace is switched off. Do not run the script with `bash -x`.
@@ -114,6 +130,8 @@ NO_TOOLPERMISSION="${NO_TOOLPERMISSION:-0}"
 SKIP_REVOCATION="${SKIP_REVOCATION:-0}"
 MCP_CLIENT_CONFIDENTIAL_ID="${MCP_CLIENT_CONFIDENTIAL_ID:-mcp-client-confidential}"
 MCP_CLIENT_CONFIDENTIAL_SECRET="${MCP_CLIENT_CONFIDENTIAL_SECRET:-}"
+SKIP_CIMD="${SKIP_CIMD:-0}"
+CIMD_CLIENT_ID="${CIMD_CLIENT_ID:-https://claude.ai/oauth/claude-code-client-metadata}"
 
 REPO_BASE="${REPO_BASE%/}"
 DISCOVERY_BASE="${DISCOVERY_BASE%/}"
@@ -1032,12 +1050,247 @@ else
     revocation_checks
 fi
 
+# --- 10. Client ID Metadata Document client ---------------------------------------------
+step "10) Client ID Metadata Document client (plays Claude Code): $CIMD_CLIENT_ID"
+
+# authorize url of the CIMD client; args: client_id redirect_uri resource (empty = none) with_challenge (1/0) challenge
+cimd_url() {
+    local url="$AUTHORIZE_URL?response_type=code&client_id=$(urlencode "$1")&redirect_uri=$(urlencode "$2")&state=cimd-check"
+    [ -n "$3" ] && url+="&resource=$(urlencode "$3")"
+    [ "$4" = 1 ] && url+="&code_challenge=$5&code_challenge_method=S256"
+    printf '%s' "$url"
+}
+
+# the request must be answered with 400 and no Location header (error page, no redirect); another answer, e.g. a redirect
+# to the login page, is INFO because then the validation happens after the login
+expect_error_page() { # url ac what
+    http_req "$1"
+    local loc
+    loc="$(hdr_get location)"
+    if [ "$H_STATUS" = 400 ] && [ -z "$loc" ]; then
+        pass "$2" "$3 -> 400 without Location"
+    elif [ "$H_STATUS" = 400 ]; then
+        fail "$2" "$3 -> 400 but with Location: $loc"
+    elif [[ "$H_STATUS" =~ ^3 ]] || [ "$H_STATUS" = 200 ]; then
+        info "$2" "$3 -> $H_STATUS, Location: ${loc:-<none>} (not checked: validation seems to run after the login)"
+    else
+        fail "$2" "$3 -> $H_STATUS, expected 400 without Location"
+    fi
+}
+
+# the request must be answered with a redirect to the redirect uri carrying error=$2 and iss=$ISSUER_CIMD
+expect_error_redirect() { # url error ac_error ac_iss what
+    http_req "$1"
+    local loc err iss
+    loc="$(hdr_get location)"
+    if ! [[ "$H_STATUS" =~ ^3 ]]; then
+        if [ "$H_STATUS" = 200 ]; then
+            info "$3" "$5 -> 200 (not checked: validation seems to run after the login)"
+        else
+            fail "$3" "$5 -> $H_STATUS, expected a redirect with error=$2"
+        fi
+        return
+    fi
+    case "$loc" in
+        "$REDIRECT_URI"*) ;;
+        *) info "$3" "$5 -> $H_STATUS, Location: ${loc:-<none>} (not the redirect uri, not checked: validation seems to run after the login)"
+           return ;;
+    esac
+    err="$(qparam "$loc" error)"
+    iss="$(qparam "$loc" iss)"
+    if [ "$err" = "$2" ]; then
+        pass "$3" "$5 -> redirect with error=$err"
+    else
+        fail "$3" "$5 -> redirect with error='$err', expected $2"
+    fi
+    if [ "$iss" = "$ISSUER_CIMD" ]; then
+        pass "$4" "$5 -> iss equals the issuer"
+    else
+        fail "$4" "$5 -> iss is '${iss:-<absent>}', expected '$ISSUER_CIMD'"
+    fi
+}
+
+# introspection of a token as the MCP server after the authorization was revoked: active=false expected; INFO if the
+# server may not introspect tokens of another client
+expect_inactive() { # token what
+    introspect_active "$1"
+    if [ "$H_STATUS" = 200 ] && [ "$INTROSPECT_ACTIVE" = false ]; then
+        pass "F-005 AC-51" "$2 -> introspection as $MCP_SERVER_ID: active=false"
+    elif [ "$H_STATUS" = 200 ] && [ "$INTROSPECT_ACTIVE" = true ]; then
+        fail "F-005 AC-51" "$2 -> introspection as $MCP_SERVER_ID: active=true, expected false"
+    else
+        info "F-005 AC-51" "$2 -> introspection as $MCP_SERVER_ID: status $H_STATUS active=$INTROSPECT_ACTIVE error=$(body_json error) (not checked)"
+    fi
+}
+
+cimd_checks() {
+    local flag methods cv cc url loc ctok crefresh cscope caud resp_scope ex rtok nrefresh old_refresh etok
+
+    # a) metadata
+    http_req -H "Host: $HOST_HEADER" -H "Accept: application/json" "$DISC_URL"
+    cp "$WORK/body" "$WORK/disc_cimd.json"
+    ISSUER_CIMD="$(jp issuer <"$WORK/disc_cimd.json")"
+    [ "$ISSUER_CIMD" = "<missing>" ] && ISSUER_CIMD="$ISSUER"
+    flag="$(jp client_id_metadata_document_supported <"$WORK/disc_cimd.json")"
+    methods="$(jp token_endpoint_auth_methods_supported <"$WORK/disc_cimd.json")"
+    if [ "$flag" != true ]; then
+        info "F-005 AC-56" "client_id_metadata_document_supported is $flag: no CIMD entry seems to be configured (REPOSITORY_SERVICE_OAUTH2_CIMD_*), rest of step 10 skipped"
+        return
+    fi
+    pass "F-005 AC-56" "client_id_metadata_document_supported = true"
+    case " $methods " in
+        *" none "*) pass "F-005 AC-56" "token_endpoint_auth_methods_supported contains none ($methods)" ;;
+        *) fail "F-005 AC-56" "token_endpoint_auth_methods_supported has no none ($methods)" ;;
+    esac
+    if [ "$(jp authorization_response_iss_parameter_supported <"$WORK/disc_cimd.json")" = true ]; then
+        pass "F-005 AC-37" "authorization_response_iss_parameter_supported = true"
+    else
+        fail "F-005 AC-37" "authorization_response_iss_parameter_supported is $(jp authorization_response_iss_parameter_supported <"$WORK/disc_cimd.json"), expected true"
+    fi
+
+    cv="$(random_b64 32)"
+    cc="$(python3 -I -c '
+import base64, hashlib, sys
+print(base64.urlsafe_b64encode(hashlib.sha256(sys.argv[1].encode()).digest()).decode().rstrip("="))
+' "$cv")"
+
+    # b) validation without a browser (curl does not follow redirects)
+    echo "validation without login (an answer that redirects to the login page is INFO, the order of validation differs then):"
+    expect_error_page "$(cimd_url "https://cimd-unlisted.example.org/client" "$REDIRECT_URI" "$MCP_RESOURCE" 1 "$cc")" \
+        "F-005 AC-5, AC-31" "authorize with an https client_id that is not listed"
+    expect_error_page "$(cimd_url "$CIMD_CLIENT_ID" "http://127.0.0.1:$CALLBACK_PORT/other" "$MCP_RESOURCE" 1 "$cc")" \
+        "F-005 AC-28" "authorize with a redirect_uri path that the document does not list"
+    expect_error_redirect "$(cimd_url "$CIMD_CLIENT_ID" "$REDIRECT_URI" "" 1 "$cc")" invalid_target "F-005 AC-30" "F-005 AC-36" \
+        "authorize without resource"
+    expect_error_redirect "$(cimd_url "$CIMD_CLIENT_ID" "$REDIRECT_URI" "$MCP_RESOURCE" 0 "")" invalid_request "F-005 AC-29" "F-005 AC-35" \
+        "authorize without code_challenge"
+
+    # c) browser flow: no scope parameter, the scopes of the entry apply
+    state="$(random_b64 12)"
+    url="$AUTHORIZE_URL?response_type=code&client_id=$(urlencode "$CIMD_CLIENT_ID")&redirect_uri=$(urlencode "$REDIRECT_URI")"
+    url+="&state=$state&code_challenge=$cc&code_challenge_method=S256&resource=$(urlencode "$MCP_RESOURCE")"
+    info "F-005 AC-33" "third login as the test user: please note whether the consent page appeared (the script cannot see it; it must appear every time, also after earlier consent)"
+    await_redirect "$url"
+    if [ -z "$redirected" ]; then
+        fail "F-005 AC-32" "no authorization response received, rest of step 10 skipped"
+        return
+    fi
+    if [ -n "$(qparam "$redirected" error)" ]; then
+        fail "F-005 AC-32" "authorization without scope refused: error=$(qparam "$redirected" error) description=$(qparam "$redirected" error_description)"
+        echo "  check REPOSITORY_SERVICE_OAUTH2_CIMD_* (clientId, resources, scopes) and outbound https to the host of $CIMD_CLIENT_ID"
+        return
+    fi
+    pass "F-005 AC-32" "authorization without a scope parameter accepted"
+    if [ "$(qparam "$redirected" iss)" = "$ISSUER_CIMD" ]; then
+        pass "F-005 AC-34" "authorization response carries iss = the issuer"
+    else
+        fail "F-005 AC-34" "iss of the authorization response is '$(qparam "$redirected" iss)', expected '$ISSUER_CIMD'"
+    fi
+    code="$(qparam "$redirected" code)"
+    if [ -z "$code" ] || [ "$(qparam "$redirected" state)" != "$state" ]; then
+        fail "F-005 AC-34" "no code or wrong state in the redirect, rest of step 10 skipped"
+        return
+    fi
+    info "F-005 AC-34" "code received, state ok"
+
+    # d) code exchange without client authentication
+    token_post none "grant_type=authorization_code" "client_id=$CIMD_CLIENT_ID" "code=$code" \
+        "redirect_uri=$REDIRECT_URI" "code_verifier=$cv" "resource=$MCP_RESOURCE"
+    ctok="$(body_json access_token)"
+    crefresh="$(body_json refresh_token)"
+    resp_scope="$(body_json scope)"
+    if [ "$H_STATUS" != 200 ] || [ "$ctok" = "<missing>" ]; then
+        fail "F-005 AC-43" "code exchange without client authentication -> $H_STATUS error=$(body_json error) description=$(body_json error_description)"
+        return
+    fi
+    pass "F-005 AC-43" "code exchange without client authentication (none, PKCE) -> 200, access token length ${#ctok}"
+    echo "  claims:"
+    show_claims "$ctok"
+    caud="$(claim "$ctok" aud)"
+    if [ "$caud" = "$MCP_RESOURCE" ]; then
+        pass "F-005 AC-47" "aud is exactly $MCP_RESOURCE"
+    else
+        fail "F-005 AC-47" "aud is '$caud', expected only '$MCP_RESOURCE'"
+    fi
+    cscope="$(claim "$ctok" scope)"
+    echo "  scope: $cscope (response: $resp_scope)"
+    case " $cscope " in
+        *" mcp:read "*) pass "F-005 AC-47" "scope '$cscope' contains mcp:read" ;;
+        *) fail "F-005 AC-47" "scope '$cscope' does not contain mcp:read" ;;
+    esac
+    if [ "$crefresh" = "<missing>" ]; then
+        fail "F-005 AC-49" "no refresh token in the code exchange response, refresh checks skipped"
+        crefresh=""
+    else
+        pass "F-005 AC-49" "refresh token received"
+    fi
+
+    if [ -n "$crefresh" ]; then
+        token_post none "grant_type=refresh_token" "client_id=$CIMD_CLIENT_ID" "refresh_token=$crefresh"
+        expect_error "F-005 AC-46" "refresh without resource" invalid_target
+    fi
+
+    # e) token exchange by the MCP server
+    etok=""
+    if [ "$NO_TOOLPERMISSION" = 1 ]; then
+        info "F-002 AC-8" "token exchange of the CIMD token skipped, NO_TOOLPERMISSION=1"
+    else
+        exchange server "$ctok"
+        etok="$(body_json access_token)"
+        if [ "$H_STATUS" = 200 ] && [ "$etok" != "<missing>" ]; then
+            pass "F-002 AC-8" "exchange of the CIMD access token by $MCP_SERVER_ID -> 200"
+            if [ "$(claim "$etok" aud)" = "$REST_AUDIENCE" ]; then
+                pass "F-002 AC-9" "aud of the exchanged token is only $REST_AUDIENCE"
+            else
+                fail "F-002 AC-9" "aud of the exchanged token is '$(claim "$etok" aud)', expected only '$REST_AUDIENCE'"
+            fi
+        else
+            etok=""
+            fail "F-002 AC-8" "exchange of the CIMD access token -> $H_STATUS error=$(body_json error) description=$(body_json error_description)"
+        fi
+    fi
+
+    # f) refresh rotation and reuse detection
+    if [ -z "$crefresh" ]; then
+        info "F-005 AC-51" "skipped, no refresh token"
+        return
+    fi
+    old_refresh="$crefresh"
+    token_post none "grant_type=refresh_token" "client_id=$CIMD_CLIENT_ID" "refresh_token=$old_refresh" "resource=$MCP_RESOURCE"
+    rtok="$(body_json access_token)"
+    nrefresh="$(body_json refresh_token)"
+    if [ "$H_STATUS" != 200 ] || [ "$rtok" = "<missing>" ]; then
+        fail "F-005 AC-49" "refresh with resource -> $H_STATUS error=$(body_json error) description=$(body_json error_description)"
+        return
+    fi
+    ctok="$rtok"
+    if [ "$nrefresh" != "<missing>" ] && [ "$nrefresh" != "$old_refresh" ]; then
+        pass "F-005 AC-49" "refresh with resource -> 200, a new refresh token that differs from the old one (rotation)"
+    else
+        fail "F-005 AC-49" "refresh with resource -> 200, but the refresh token was not rotated"
+        return
+    fi
+    token_post none "grant_type=refresh_token" "client_id=$CIMD_CLIENT_ID" "refresh_token=$old_refresh" "resource=$MCP_RESOURCE"
+    expect_error "F-005 AC-51" "refresh with the already rotated refresh token" invalid_grant
+    token_post none "grant_type=refresh_token" "client_id=$CIMD_CLIENT_ID" "refresh_token=$nrefresh" "resource=$MCP_RESOURCE"
+    expect_error "F-005 AC-51" "refresh with the new refresh token after the reuse (authorization revoked)" invalid_grant
+    expect_inactive "$ctok" "CIMD access token after the reuse"
+    [ -n "$etok" ] && expect_inactive "$etok" "token exchanged from the CIMD token after the reuse"
+}
+
+if [ "$SKIP_CIMD" = 1 ]; then
+    info "F-005 AC-56" "step 10 skipped, SKIP_CIMD=1"
+else
+    cimd_checks
+fi
+
 # --- summary -----------------------------------------------------------------------
 echo
 hr
 echo "summary: $PASSES passed, $FAILS failed, $INFOS info"
 hr
 echo "not covered (need a browser session or other client configurations): revocation of the refresh token, F-001 AC-5 to AC-7, AC-24, AC-25, AC-11 (authorization and"
-echo "token request errors), F-001 AC-19, AC-21, AC-22, AC-23, F-002 AC-19, AC-20, AC-14/15/37 with DPoP proofs, F-003 AC-2, AC-4, AC-5, AC-10."
+echo "token request errors), F-001 AC-19, AC-21, AC-22, AC-23, F-002 AC-19, AC-20, AC-14/15/37 with DPoP proofs, F-003 AC-2, AC-4, AC-5, AC-10,"
+echo "F-005 AC-1 to AC-4, AC-6 to AC-27 (fetcher, document validation, cache, persistence), AC-44, AC-45, AC-48, AC-50, AC-52 to AC-58."
 [ "$FAILS" -gt 255 ] && FAILS=255
 exit "$FAILS"

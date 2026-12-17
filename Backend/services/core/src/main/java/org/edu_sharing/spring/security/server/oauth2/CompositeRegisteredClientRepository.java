@@ -1,6 +1,7 @@
 package org.edu_sharing.spring.security.server.oauth2;
 
 import lombok.extern.slf4j.Slf4j;
+import org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataRegisteredClientRepository;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 
@@ -18,8 +19,9 @@ import java.util.List;
  * ignored; the secret stays as configured. Saving an unknown client is still refused.
  */
 @Slf4j
-public final class CompositeRegisteredClientRepository implements RegisteredClientRepository {
+public final class CompositeRegisteredClientRepository implements ClientSources {
 
+    private final RegisteredClientRepository staticClients;
     private final List<RegisteredClientRepository> delegates;
 
     /**
@@ -27,10 +29,22 @@ public final class CompositeRegisteredClientRepository implements RegisteredClie
      * @param furtherSources consulted after the static clients, in order; may be empty
      */
     public CompositeRegisteredClientRepository(RegisteredClientRepository staticClients, List<RegisteredClientRepository> furtherSources) {
+        this.staticClients = staticClients;
         List<RegisteredClientRepository> all = new ArrayList<>();
         all.add(staticClients);
         all.addAll(furtherSources);
         this.delegates = List.copyOf(all);
+    }
+
+    @Override
+    public RegisteredClientRepository staticClients() {
+        return staticClients;
+    }
+
+    @Override
+    public ClientIdMetadataRegisteredClientRepository clientIdMetadataClients() {
+        return delegates.stream().filter(ClientIdMetadataRegisteredClientRepository.class::isInstance)
+                .map(ClientIdMetadataRegisteredClientRepository.class::cast).findFirst().orElse(null);
     }
 
     @Override

@@ -14,6 +14,7 @@ import org.edu_sharing.repository.client.tools.CCConstants;
 import org.edu_sharing.repository.server.tools.ApplicationInfo;
 import org.edu_sharing.repository.server.tools.ApplicationInfoList;
 import org.edu_sharing.repository.server.tools.security.Signing;
+import org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataConfig;
 import org.springframework.stereotype.Component;
 
 import java.security.GeneralSecurityException;
@@ -32,6 +33,16 @@ public class OAuth2ConfigService {
     public OAuth2Config getDefaultConfig() {
         Config config = LightbendConfigLoader.get().getConfig(CONFIG_PATH);
         return ConfigBeanFactory.create(config, OAuth2Config.class);
+    }
+
+    /**
+     * The allow-list of Client ID Metadata Documents (F-005), read from the current configuration.
+     *
+     * @param issuer       the issuer of the authorization server, which no entry may name; null if it is not known
+     * @param restAudience the audience of the REST API, which no entry may list as resource; null if it is not known
+     */
+    public ClientIdMetadataConfig getClientIdMetadataConfig(String issuer, String restAudience) {
+        return ClientIdMetadataConfig.of(getDefaultConfig().getClientIdMetadataDocuments().getEntries(), issuer, restAudience);
     }
 
 

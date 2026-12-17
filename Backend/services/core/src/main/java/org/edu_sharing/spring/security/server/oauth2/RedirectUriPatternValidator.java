@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -68,6 +69,10 @@ public class RedirectUriPatternValidator implements Consumer<OAuth2Authorization
      * a {@code *} in the path stands for anything within one path segment
      */
     private static final String PATH_WILDCARD = "[^/]*";
+
+    /** a pattern that stands for a loopback uri with any port, see {@link #loopbackAnyPortPattern} */
+    private static final Pattern LOOPBACK_ANY_PORT_PATTERN =
+            Pattern.compile("http://(127\\.0\\.0\\.1|\\[::1]|localhost):\\*([/?].*)?", Pattern.CASE_INSENSITIVE);
 
     /**
      * Rejects an authorization request asking for the {@code openid} scope.
@@ -212,6 +217,10 @@ public class RedirectUriPatternValidator implements Consumer<OAuth2Authorization
         if (requestedRedirectUri.contains("*")) {
             return false;
         }
+        Matcher loopback = LOOPBACK_ANY_PORT_PATTERN.matcher(pattern);
+        if (loopback.matches()) {
+            return matchesLoopbackAnyPort("http://" + loopback.group(1) + Objects.toString(loopback.group(2), ""), requestedRedirectUri);
+        }
         URI patternUri;
         URI requestedUri;
         try {
@@ -245,6 +254,50 @@ public class RedirectUriPatternValidator implements Consumer<OAuth2Authorization
             return false;
         }
         return path(requestedUri).matches(globToRegex(path(patternUri), PATH_WILDCARD));
+    }
+
+    /**
+     * A loopback pattern (F-005 AC-22, RFC 8252): the same scheme, host, path and query, any port or none. {@code localhost} and
+     * {@code 127.0.0.1} are different hosts.
+     *
+     * @param registered the pattern without the {@code :*}, i.e. the loopback uri without port
+     */
+    private static boolean matchesLoopbackAnyPort(String registered, String requestedRedirectUri) {
+        try {
+            URI registeredUri = new URI(registered);
+            URI requestedUri = new URI(requestedRedirectUri);
+            return "http".equalsIgnoreCase(requestedUri.getScheme())
+                    && requestedUri.getHost() != null
+                    && requestedUri.getHost().equalsIgnoreCase(registeredUri.getHost())
+                    && requestedUri.getUserInfo() == null
+                    && requestedUri.getFragment() == null
+                    && (requestedUri.getPort() == -1 || (requestedUri.getPort() >= 1 && requestedUri.getPort() <= 65535))
+                    && path(requestedUri).equals(path(registeredUri))
+                    && Objects.equals(requestedUri.getQuery(), registeredUri.getQuery());
+        } catch (URISyntaxException e) {
+            return false;
+        }
+    }
+
+    /**
+     * The pattern of a loopback redirect uri that matches with any port (F-005 AC-22, RFC 8252: a native client picks a free port at runtime):
+     * the same scheme, host, path and query, the port replaced by {@code *}. {@code localhost} and {@code 127.0.0.1} are different hosts.
+     *
+     * @param redirectUri an {@code http} uri of {@code 127.0.0.1}, {@code [::1]} or {@code localhost}
+     * @return null if the uri is none of these
+     */
+    public static String loopbackAnyPortPattern(String redirectUri) {
+        try {
+            URI uri = new URI(redirectUri);
+            if (!"http".equals(uri.getScheme()) || uri.getHost() == null || uri.getUserInfo() != null || uri.getRawFragment() != null
+                    || !LOOPBACK_ANY_PORT_PATTERN.matcher("http://" + uri.getHost() + ":*" + Objects.toString(uri.getRawPath(), "")).matches()) {
+                return null;
+            }
+            return "http://" + uri.getHost() + ":*" + Objects.toString(uri.getRawPath(), "")
+                    + (uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery());
+        } catch (URISyntaxException e) {
+            return null;
+        }
     }
 
     private static String path(URI uri) {

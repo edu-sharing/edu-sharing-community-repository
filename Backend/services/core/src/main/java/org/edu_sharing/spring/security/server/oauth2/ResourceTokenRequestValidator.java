@@ -1,5 +1,6 @@
 package org.edu_sharing.spring.security.server.oauth2;
 
+import org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataRegisteredClientMapper;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
@@ -16,7 +17,8 @@ import org.springframework.security.oauth2.server.authorization.authentication.O
 
 /**
  * Checks the {@code resource} parameter (RFC 8707) of a token request for the grants {@code authorization_code} and {@code refresh_token}
- * (F-001): it may be omitted or be exactly the resource granted in the authorization request, and there must be at most one.
+ * (F-001): it may be omitted or be exactly the resource granted in the authorization request, and there must be at most one. A client of a
+ * Client ID Metadata Document (F-005 AC-46) must send it.
  * Everything else is answered with {@code invalid_target} (HTTP 400).
  * <p>
  * Spring Authorization Server 7.0.0 has no validator hook on the token providers, and an exception thrown by a provider in front of the others
@@ -71,6 +73,11 @@ public final class ResourceTokenRequestValidator implements AuthenticationProvid
         OAuth2AuthorizationGrantAuthenticationToken grant = (OAuth2AuthorizationGrantAuthenticationToken) authentication;
         Object requested = grant.getAdditionalParameters().get(ResourceBinding.PARAMETER);
         if (requested == null) {
+            if (grant.getPrincipal() instanceof OAuth2ClientAuthenticationToken client
+                    && ClientIdMetadataRegisteredClientMapper.isClientIdMetadataClient(client.getRegisteredClient())) {
+                // F-005 AC-46: the MCP specification requires the resource on the token request of these clients
+                throw invalidTarget("the client must send a resource");
+            }
             return null;
         }
         if (!(requested instanceof String resource)) {

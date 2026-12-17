@@ -152,15 +152,7 @@ final class RegisteredClientMapper {
     }
 
     private static void checkResourceUrl(String resource, String what) {
-        try {
-            URI uri = resource == null ? null : new URI(resource);
-            if (uri == null || !uri.isAbsolute() || (!"https".equals(uri.getScheme()) && !"http".equals(uri.getScheme()))
-                    || uri.getHost() == null || uri.getRawFragment() != null) {
-                throw new IllegalArgumentException(what + " must be an absolute http(s) url without fragment: " + resource);
-            }
-        } catch (java.net.URISyntaxException e) {
-            throw new IllegalArgumentException(what + " is not a url: " + resource, e);
-        }
+        ResourceBinding.requireResourceUrl(resource, what);
     }
 
     /**
@@ -174,12 +166,7 @@ final class RegisteredClientMapper {
         if (isConnector(c)) {
             throw new IllegalArgumentException("a connector client cannot have resources");
         }
-        for (String resource : c.getResources()) {
-            if (resource != null && resource.equals(restAudience)) {
-                throw new IllegalArgumentException("resources must not contain the REST audience " + restAudience);
-            }
-            checkResourceUrl(resource, "a resource");
-        }
+        ResourceBinding.requireValidResources(c.getResources(), restAudience);
         return List.copyOf(c.getResources());
     }
 

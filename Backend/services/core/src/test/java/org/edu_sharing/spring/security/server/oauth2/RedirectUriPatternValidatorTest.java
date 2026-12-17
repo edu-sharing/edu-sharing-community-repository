@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RedirectUriPatternValidatorTest {
@@ -144,6 +145,101 @@ class RedirectUriPatternValidatorTest {
         return OAuth2AuthorizationCodeRequestAuthenticationContext.with(authentication)
                 .registeredClient(registeredClient)
                 .build();
+    }
+
+
+    private static final String LOOPBACK_CLIENT_ID = "https://client.example.org/oauth/client.json";
+
+    /** A client of a client metadata document with the given redirect uri of the document, and a request for the given redirect uri. */
+    private static OAuth2AuthorizationCodeRequestAuthenticationContext loopbackContext(String documentRedirectUri, String requestedRedirectUri) {
+        java.util.Map<String, Object> document = new HashMap<>();
+        document.put("client_id", LOOPBACK_CLIENT_ID);
+        document.put("redirect_uris", List.of("https://client.example.org/callback", documentRedirectUri));
+        RegisteredClient registeredClient = org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataRegisteredClientMapper.toRegisteredClient(
+                new org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataConfig.AllowedClient(LOOPBACK_CLIENT_ID,
+                        List.of(RESOURCE), List.of("mcp")),
+                new org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataDocumentValidator(java.time.Clock.systemUTC())
+                        .check(LOOPBACK_CLIENT_ID, document).document());
+        OAuth2AuthorizationCodeRequestAuthenticationToken authentication =
+                new OAuth2AuthorizationCodeRequestAuthenticationToken("/oauth2server/authorize", LOOPBACK_CLIENT_ID,
+                        new TestingAuthenticationToken("admin", null), requestedRedirectUri, "state", Set.of("mcp"), null);
+        return OAuth2AuthorizationCodeRequestAuthenticationContext.with(authentication).registeredClient(registeredClient).build();
+    }
+
+    @DisplayName("F-005 AC-22 loopback redirect uris match with any port")
+    @ParameterizedTest
+    @CsvSource({
+            // the document names the uri without port, the request has one
+            "http://localhost/callback,      http://localhost:8765/callback",
+            "http://localhost/callback,      http://localhost:1/callback",
+            "http://localhost/callback,      http://localhost:65535/callback",
+            "http://localhost/callback,      http://localhost/callback",
+            "http://localhost/callback,      http://LOCALHOST:8765/callback",
+            "http://127.0.0.1/callback,      http://127.0.0.1:8765/callback",
+            "http://127.0.0.1/callback,      http://127.0.0.1/callback",
+            "http://[::1]/callback,          http://[::1]:8765/callback",
+            "http://[::1]/callback,          http://[::1]/callback",
+            // a port in the document does not pin the port
+            "http://127.0.0.1:1111/callback, http://127.0.0.1:2222/callback",
+            "http://localhost/cb?x=1,        http://localhost:9000/cb?x=1",
+    })
+    void loopbackRedirectUrisMatchWithAnyPort(String documentRedirectUri, String requestedRedirectUri) {
+        // Arrange
+        String pattern = RedirectUriPatternValidator.loopbackAnyPortPattern(documentRedirectUri);
+
+        // Act / Assert
+        assertNotNull(pattern);
+        assertTrue(RedirectUriPatternValidator.matches(pattern, requestedRedirectUri), pattern + " " + requestedRedirectUri);
+        assertDoesNotThrow(() -> new RedirectUriPatternValidator().accept(loopbackContext(documentRedirectUri, requestedRedirectUri)));
+    }
+
+    @DisplayName("F-005 AC-22 loopback redirect uris match with any port")
+    @ParameterizedTest
+    @CsvSource({
+            // another host: localhost is not 127.0.0.1
+            "http://127.0.0.1/callback,      http://localhost:8765/callback",
+            "http://localhost/callback,      http://127.0.0.1:8765/callback",
+            "http://localhost/callback,      http://[::1]:8765/callback",
+            "http://[::1]/callback,          http://127.0.0.1:8765/callback",
+            "http://localhost/callback,      http://localhost.evil.org:8765/callback",
+            "http://localhost/callback,      http://evil.org:8765/callback",
+            // another path or query
+            "http://localhost/callback,      http://localhost:8765/other",
+            "http://localhost/callback,      http://localhost:8765/callback/more",
+            "http://localhost/callback,      http://localhost:8765/",
+            "http://localhost/cb?x=1,        http://localhost:8765/cb?x=2",
+            "http://localhost/cb?x=1,        http://localhost:8765/cb",
+            // another scheme, no port number, user info, fragment, wildcard
+            "http://localhost/callback,      https://localhost:8765/callback",
+            "http://localhost/callback,      http://localhost:abc/callback",
+            "http://localhost/callback,      http://localhost:0/callback",
+            "http://localhost/callback,      http://localhost:70000/callback",
+            "http://localhost/callback,      http://user@localhost:8765/callback",
+            "http://localhost/callback,      http://localhost:8765/callback#fragment",
+            "http://localhost/callback,      http://localhost:*/callback",
+    })
+    void loopbackRedirectUrisDoNotMatchAnotherHostPathOrScheme(String documentRedirectUri, String requestedRedirectUri) {
+        // Arrange
+        String pattern = RedirectUriPatternValidator.loopbackAnyPortPattern(documentRedirectUri);
+
+        // Act / Assert
+        assertFalse(RedirectUriPatternValidator.matches(pattern, requestedRedirectUri), pattern + " " + requestedRedirectUri);
+        assertThrows(OAuth2AuthorizationCodeRequestAuthenticationException.class,
+                () -> new RedirectUriPatternValidator().accept(loopbackContext(documentRedirectUri, requestedRedirectUri)));
+    }
+
+    @Test
+    @DisplayName("F-005 AC-22 loopback redirect uris match with any port")
+    void allOtherRedirectUrisOfADocumentMatchExactly() {
+        // Arrange / Act / Assert
+        assertNull(RedirectUriPatternValidator.loopbackAnyPortPattern("https://client.example.org/callback"));
+        assertNull(RedirectUriPatternValidator.loopbackAnyPortPattern("http://client.example.org/callback"));
+        assertNull(RedirectUriPatternValidator.loopbackAnyPortPattern("http://127.0.0.2/callback"));
+        assertDoesNotThrow(() -> new RedirectUriPatternValidator().accept(loopbackContext("http://localhost/callback", CALLBACK)));
+        assertThrows(OAuth2AuthorizationCodeRequestAuthenticationException.class,
+                () -> new RedirectUriPatternValidator().accept(loopbackContext("http://localhost/callback", CALLBACK + "/x")));
+        assertThrows(OAuth2AuthorizationCodeRequestAuthenticationException.class,
+                () -> new RedirectUriPatternValidator().accept(loopbackContext("http://localhost/callback", "https://client.example.org:8443/callback")));
     }
 
     private static final String RESOURCE = "https://mcp.example.org/mcp";

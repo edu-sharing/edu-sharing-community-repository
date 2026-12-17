@@ -111,7 +111,8 @@ services:
       REPOSITORY_SERVICE_HOME_URL_DYNAMIC: "${REPOSITORY_SERVICE_HOME_URL_DYNAMIC:-}"
       REPOSITORY_SERVICE_OAUTH2_ENABLED: "${REPOSITORY_SERVICE_OAUTH2_ENABLED:-}"
       # OAuth2 clients: service fragments (e.g. connector2) add their client on repository-service as
-      # REPOSITORY_SERVICE_OAUTH2_CLIENT_<NAME> (one JSON object each)
+      # REPOSITORY_SERVICE_OAUTH2_CLIENT_<NAME> (one JSON object each). The allowed Client ID Metadata Documents
+      # (clientId, resources, scopes) are added the same way as REPOSITORY_SERVICE_OAUTH2_CIMD_<NAME> (one JSON object each)
       REPOSITORY_SERVICE_ALLOW_ORIGIN: "${REPOSITORY_SERVICE_ALLOW_ORIGIN:-}"
       REPOSITORY_SERVICE_HOST_EXTERNAL: "${REPOSITORY_SERVICE_HOST:-repository.127.0.0.1.nip.io}"
       REPOSITORY_SERVICE_HTTP_SERVER_CSP_CONNECT: "${REPOSITORY_SERVICE_HTTP_SERVER_CSP_CONNECT:-}"

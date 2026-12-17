@@ -18,6 +18,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -79,5 +80,66 @@ class CompositeRegisteredClientRepositoryTest {
 
         // Assert
         assertNull(repository.findByClientId("unknown"));
+    }
+
+    @Test
+    @DisplayName("F-005 AC-8 static clients are resolved first and unchanged")
+    void staticClientsAreResolvedFirstAndUnchanged() {
+        // Arrange
+        String url = "https://client.example.org/oauth/client.json";
+        org.edu_sharing.spring.security.server.oauth2.config.OAuth2Config.Client configured = new org.edu_sharing.spring.security.server.oauth2.config.OAuth2Config.Client();
+        configured.setClientId(url);
+        configured.setClientAuthenticationMethod("none");
+        configured.setAuthorizationGrantTypes(List.of("authorization_code"));
+        configured.setRedirectUri("https://static.example.org/callback");
+        RegisteredClient staticClient = RegisteredClientMapper.toRegisteredClient(configured, null);
+        RegisteredClient other = client("static-2", "static-2", "{noop}s");
+        org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataDocumentStore store =
+                Mockito.mock(org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataDocumentStore.class);
+        org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataConfig.AllowedClient allowed =
+                new org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataConfig.AllowedClient(url,
+                        List.of("https://mcp.example.org/mcp"), List.of("mcp"));
+        org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataConfig.AllowedClient second =
+                new org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataConfig.AllowedClient("https://second.example.org/client.json",
+                        List.of("https://mcp.example.org/mcp"), List.of("mcp"));
+        Mockito.when(store.resolve(Mockito.anyString())).thenAnswer(invocation -> java.util.Optional.of(
+                new org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataDocumentValidator(java.time.Clock.systemUTC())
+                        .check(invocation.getArgument(0), java.util.Map.of("client_id", invocation.getArgument(0),
+                                "redirect_uris", List.of("http://localhost/callback"))).document()));
+        org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataRegisteredClientRepository cimd =
+                new org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataRegisteredClientRepository(
+                        org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataConfig.of(List.of(entry(allowed), entry(second)), null, null), store);
+        CompositeRegisteredClientRepository repository = new CompositeRegisteredClientRepository(
+                new InMemoryRegisteredClientRepository(List.of(staticClient, other)), List.of(cimd));
+
+        // Act
+        RegisteredClient staticById = repository.findByClientId(url);
+        RegisteredClient staticByIdentifier = repository.findById(url);
+        RegisteredClient otherStatic = repository.findByClientId("static-2");
+        RegisteredClient dynamic = repository.findByClientId(second.clientId());
+        RegisteredClient dynamicById = repository.findById(org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataRegisteredClientMapper.idOf(second.clientId()));
+
+        // Assert
+        assertSame(staticClient, staticById, "a static client with the url of an allowed client wins");
+        assertSame(staticClient, staticByIdentifier);
+        assertEquals(url, staticClient.getId(), "the id of a static client is still its client id");
+        assertEquals("https://static.example.org/callback", staticById.getRedirectUris().iterator().next());
+        assertSame(other, otherStatic);
+        Mockito.verify(store, Mockito.never()).resolve(url);
+        assertEquals(second.clientId(), dynamic.getClientId());
+        assertEquals(43, dynamic.getId().length());
+        assertEquals(dynamic.getId(), dynamicById.getId());
+        assertTrue(java.util.stream.Stream.of(staticClient, other).noneMatch(c -> c.getId().equals(dynamic.getId())), "no id is shared");
+        // the static source stays first, whatever the order of the further sources
+        assertNull(repository.findByClientId("unknown"));
+    }
+
+    private static org.edu_sharing.spring.security.server.oauth2.config.OAuth2Config.Entry entry(
+            org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataConfig.AllowedClient allowed) {
+        org.edu_sharing.spring.security.server.oauth2.config.OAuth2Config.Entry entry = new org.edu_sharing.spring.security.server.oauth2.config.OAuth2Config.Entry();
+        entry.setClientId(allowed.clientId());
+        entry.setResources(allowed.resources());
+        entry.setScopes(allowed.scopes());
+        return entry;
     }
 }

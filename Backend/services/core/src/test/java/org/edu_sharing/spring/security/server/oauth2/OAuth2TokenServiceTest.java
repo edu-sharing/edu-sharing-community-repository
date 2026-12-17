@@ -298,6 +298,51 @@ class OAuth2TokenServiceTest {
     }
 
     @Test
+    @DisplayName("F-005 AC-48 the rest audience check never consults the cimd source")
+    void theRestAudienceCheckNeverConsultsTheCimdSource() throws Exception {
+        // Arrange
+        String cimdClientId = "https://client.example.org/oauth/client.json";
+        org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataDocumentStore store =
+                mock(org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataDocumentStore.class);
+        OAuth2Config.Entry entry = new OAuth2Config.Entry();
+        entry.setClientId(cimdClientId);
+        entry.setResources(List.of(RESOURCE));
+        entry.setScopes(List.of("mcp"));
+        org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataRegisteredClientRepository cimd =
+                new org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataRegisteredClientRepository(
+                        org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataConfig.of(List.of(entry), OWN_ISSUER, REST_AUDIENCE), store);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<RegisteredClientRepository> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(new CompositeRegisteredClientRepository(clients, List.of(cimd)));
+        OAuth2Config config = new OAuth2Config();
+        config.setEnabled(true);
+        OAuth2ConfigService configService = mock(OAuth2ConfigService.class);
+        when(configService.getDefaultConfig()).thenReturn(config);
+        OAuth2TokenService withCimd = new OAuth2TokenService(configService, registry, provider) {
+            @Override
+            NimbusJwtDecoder newOwnDecoder() {
+                return NimbusJwtDecoder.withPublicKey(publicKey).build();
+            }
+
+            @Override
+            ApplicationInfo homeRepository() {
+                return home;
+            }
+        };
+
+        // Act
+        OAuth2TokenService.AuthenticatedToken cimdAudience = withCimd.extractUsername(token(OWN_ISSUER, cimdClientId));
+        OAuth2TokenService.AuthenticatedToken legacyAudience = withCimd.extractUsername(token(OWN_ISSUER, "legacy-client"));
+        OAuth2TokenService.AuthenticatedToken restAudience = withCimd.extractUsername(token(OWN_ISSUER, REST_AUDIENCE));
+
+        // Assert
+        assertNull(cimdAudience, "refused as any token with an unknown audience");
+        assertNotNull(legacyAudience, "the static clients are still consulted");
+        assertNotNull(restAudience);
+        Mockito.verifyNoInteractions(store);
+    }
+
+    @Test
     @DisplayName("F-001 AC-22 applies the audience check to the token of a DPoP request")
     void appliesTheAudienceCheckToTheTokenOfADPoPRequest() throws Exception {
         // Arrange

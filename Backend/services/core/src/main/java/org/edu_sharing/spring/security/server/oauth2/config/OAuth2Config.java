@@ -3,6 +3,7 @@ package org.edu_sharing.spring.security.server.oauth2.config;
 import com.typesafe.config.Optional;
 import lombok.Data;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -20,6 +21,43 @@ public class OAuth2Config {
      */
     @Optional
     List<TrustedIssuer> trustedIssuers = new ArrayList<>();
+
+    /**
+     * the allow-list of Client ID Metadata Documents (F-005), see {@code security.authentication.oauth2.clientIdMetadataDocuments} in
+     * edu-sharing.reference.conf
+     */
+    @Optional
+    ClientIdMetadataDocuments clientIdMetadataDocuments = new ClientIdMetadataDocuments();
+
+    @Data
+    public static final class ClientIdMetadataDocuments {
+        /** the allowed clients; empty switches the feature off. Invalid entries are dropped when they are mapped (F-005 AC-2). */
+        @Optional
+        List<Entry> entries = new ArrayList<>();
+        /** how long a refresh token of such a client is valid at the longest, counted from the authorization (F-005 AC-50) */
+        @Optional
+        Duration refreshTokenMaxAge = Duration.ofDays(30);
+        /** how long a stored client document is used after a failed fetch beyond its expiry (F-005 AC-57) */
+        @Optional
+        Duration staleMaxAge = Duration.ofDays(7);
+    }
+
+    /**
+     * One allowed client. All members are optional here so that one incomplete entry does not fail the whole configuration; the entry is
+     * rejected when it is mapped, the other entries stay (F-005 AC-2).
+     */
+    @Data
+    public static final class Entry {
+        /** the exact https url of the client metadata document, which is the client id */
+        @Optional
+        String clientId;
+        /** resource servers (RFC 8707) the client may get tokens for, F-001 rules */
+        @Optional
+        List<String> resources = new ArrayList<>();
+        /** scopes the client may get */
+        @Optional
+        List<String> scopes = new ArrayList<>();
+    }
 
     @Data
     public static final class Client {

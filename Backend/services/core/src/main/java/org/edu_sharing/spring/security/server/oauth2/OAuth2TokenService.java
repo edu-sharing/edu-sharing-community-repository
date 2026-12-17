@@ -230,7 +230,10 @@ public class OAuth2TokenService {
             if (audience != null && restAudience != null && audience.contains(restAudience)) {
                 return OAuth2TokenValidatorResult.success();
             }
-            RegisteredClientRepository clients = registeredClientRepository.getIfAvailable();
+            RegisteredClientRepository available = registeredClientRepository.getIfAvailable();
+            // F-005 AC-48: the static clients only, a lookup in a further source (Client ID Metadata Documents) would be an outbound
+            // request caused by an unauthenticated REST call
+            RegisteredClientRepository clients = available instanceof ClientSources sources ? sources.staticClients() : available;
             if (clients != null && audience != null && audience.stream().anyMatch(a -> isClientWithoutResources(clients, a))) {
                 return OAuth2TokenValidatorResult.success();
             }
@@ -239,7 +242,7 @@ public class OAuth2TokenService {
         };
     }
 
-    /** Only the clients of the configuration can be found today; the clients of a further source (F-001 open point) would need a marker here. */
+    /** Only the clients of the configuration are consulted (F-005 AC-48), see {@link ClientSources#staticClients()}. */
     private static boolean isClientWithoutResources(RegisteredClientRepository clients, String clientId) {
         RegisteredClient client = clients.findByClientId(clientId);
         return client != null && ResourceBinding.resources(client).isEmpty();

@@ -4,6 +4,7 @@ import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.edu_sharing.alfresco.service.ConnectionDBAlfresco;
 import org.edu_sharing.spring.conditions.ConditionalOnProperty;
+import org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataDocumentStore;
 import org.edu_sharing.spring.security.server.oauth2.config.OAuth2ConfigService;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -48,6 +49,20 @@ public class OAuth2SchemaInitializer {
         // exchanged tokens end with it. additive and idempotent, rows that exist stay valid (no value)
         executeSql("ALTER TABLE oauth2_authorization ADD COLUMN IF NOT EXISTS parent_id varchar(100)");
         executeSql("CREATE INDEX IF NOT EXISTS idx_oauth2_authorization_parent_id ON oauth2_authorization (parent_id)");
+
+        // the sha-256 hash of the refresh token that was rotated last (F-005 AC-51), to recognise the reuse of a rotated token. additive and
+        // idempotent, rows that exist stay valid (no value)
+        executeSql("ALTER TABLE oauth2_authorization ADD COLUMN IF NOT EXISTS rotated_refresh_token_hash varchar(100)");
+        executeSql("CREATE INDEX IF NOT EXISTS idx_oauth2_authorization_rotated_refresh_token_hash ON oauth2_authorization (rotated_refresh_token_hash)");
+
+        // the last good client metadata document of an allowed client (F-005 AC-38): id is the base64url sha-256 of the client id, 43
+        // characters, the same on every node. nothing of the tables above is touched
+        executeSql("CREATE TABLE IF NOT EXISTS " + ClientIdMetadataDocumentStore.TABLE + " ("
+                + "id varchar(100) NOT NULL PRIMARY KEY, "
+                + "client_id text NOT NULL, "
+                + "document text NOT NULL, "
+                + "fetched_at timestamptz NOT NULL, "
+                + "expires_at timestamptz NOT NULL)");
     }
 
     private boolean tableExists(String tableName) {

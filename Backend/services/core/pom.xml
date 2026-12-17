@@ -77,6 +77,18 @@
       <scope>provided</scope>
     </dependency>
 
+    <!-- used directly by the fetcher of client id metadata documents; versions are managed in the parent pom -->
+    <dependency>
+      <groupId>org.apache.httpcomponents.client5</groupId>
+      <artifactId>httpclient5</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.httpcomponents.core5</groupId>
+      <artifactId>httpcore5</artifactId>
+      <scope>provided</scope>
+    </dependency>
+
     <!-- provided -->
     <dependency>
       <groupId>com.warrenstrange</groupId>

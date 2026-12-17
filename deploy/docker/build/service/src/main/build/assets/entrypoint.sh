@@ -86,7 +86,8 @@ my_http_jvmroute="${REPOSITORY_SERVICE_HTTP_JVMROUTE:-}"
 my_jobs_primary_hostname="${REPOSITORY_SERVICE_JOBS_PRIMARY_HOSTNAME:-}"
 
 # OAuth2 authorization server: "true"/"false" (empty = keep the default). The clients are read from the variables
-# REPOSITORY_SERVICE_OAUTH2_CLIENT_<NAME> (one JSON object each), see write_oauth2_clients_block
+# REPOSITORY_SERVICE_OAUTH2_CLIENT_<NAME> (one JSON object each), see write_oauth2_clients_block. The allowed Client ID Metadata
+# Documents are read from REPOSITORY_SERVICE_OAUTH2_CIMD_<NAME> (one JSON object each: clientId, resources, scopes), same function
 my_oauth2_enabled="${REPOSITORY_SERVICE_OAUTH2_ENABLED:-}"
 
 cache_cluster="${CACHE_CLUSTER:-false}"
@@ -878,6 +879,23 @@ write_oauth2_clients_block() {
     seen_ids["${client_id}"]="${var}"
     lines+=("security.authentication.oauth2.clients += ${client}")
   done < <(compgen -e | grep -E '^REPOSITORY_SERVICE_OAUTH2_CLIENT_[A-Z0-9_]+$' | LC_ALL=C sort)
+  local -A seen_cimd_ids=()
+  while IFS= read -r var; do
+    [[ -n "${var}" ]] || continue
+    value="${!var:-}"
+    [[ -n "${value}" ]] || continue
+    client="$(printf '%s' "${value}" | jq -ce 'if type == "object" and (.clientId | type) == "string" and (.clientId | length) > 0 then . else error("invalid") end' 2>/dev/null)" || {
+      echo "${var} must be a JSON object with a non-empty string clientId" >&2
+      exit 1
+    }
+    client_id="$(printf '%s' "${client}" | jq -r '.clientId')"
+    if [[ -n "${seen_cimd_ids[${client_id}]:-}" ]]; then
+      echo "clientId '${client_id}' is defined in both ${seen_cimd_ids[${client_id}]} and ${var}" >&2
+      exit 1
+    fi
+    seen_cimd_ids["${client_id}"]="${var}"
+    lines+=("security.authentication.oauth2.clientIdMetadataDocuments.entries += ${client}")
+  done < <(compgen -e | grep -E '^REPOSITORY_SERVICE_OAUTH2_CIMD_[A-Z0-9_]+$' | LC_ALL=C sort)
   [[ ${#lines[@]} -gt 0 ]] || return 0
   # "hocon set" leaves no trailing newline; without this the begin marker would be glued to the last config line
   [[ -s "${conf}" && -n "$(tail -c1 "${conf}")" ]] && echo >> "${conf}"

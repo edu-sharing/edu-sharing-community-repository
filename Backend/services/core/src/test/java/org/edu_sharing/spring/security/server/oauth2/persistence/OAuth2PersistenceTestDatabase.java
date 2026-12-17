@@ -16,12 +16,12 @@ import static org.mockito.ArgumentMatchers.any;
  * An in-memory H2 database in PostgreSQL mode that stands in for the database of alfresco in the persistence tests of the oauth2 tables. The
  * tables are created by {@link OAuth2SchemaInitializer} itself, the way production creates them.
  */
-final class OAuth2PersistenceTestDatabase {
+public final class OAuth2PersistenceTestDatabase {
 
     private final DataSource dataSource;
     private final JdbcTemplate jdbcTemplate;
 
-    OAuth2PersistenceTestDatabase() {
+    public OAuth2PersistenceTestDatabase() {
         // a database of its own per test, kept alive after the last connection is closed
         String url = "jdbc:h2:mem:oauth2_" + UUID.randomUUID().toString().replace("-", "")
                 + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1";
@@ -31,12 +31,12 @@ final class OAuth2PersistenceTestDatabase {
         jdbcTemplate.execute("CREATE DOMAIN IF NOT EXISTS timestamptz AS TIMESTAMP WITH TIME ZONE");
     }
 
-    JdbcTemplate jdbcTemplate() {
+    public JdbcTemplate jdbcTemplate() {
         return jdbcTemplate;
     }
 
     /** Runs the initializer once against this database. */
-    void initializeSchema() {
+    public void initializeSchema() {
         // the initializer executes its statements on the connection of alfresco (ConnectionDBAlfresco needs the alfresco application context),
         // which is the connection of this database here
         try (MockedConstruction<ConnectionDBAlfresco> ignored = Mockito.mockConstruction(ConnectionDBAlfresco.class, (mock, context) -> {
