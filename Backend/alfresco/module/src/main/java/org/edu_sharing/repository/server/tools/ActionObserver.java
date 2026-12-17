@@ -3,6 +3,7 @@ package org.edu_sharing.repository.server.tools;
 import lombok.Builder;
 import lombok.Data;
 import lombok.Getter;
+import lombok.extern.slf4j.Slf4j;
 import org.alfresco.service.cmr.action.Action;
 import org.alfresco.service.cmr.repository.NodeRef;
 import org.edu_sharing.alfrescocontext.gate.AlfAppContextGate;
@@ -16,6 +17,7 @@ import org.edu_sharing.repository.server.tools.cache.Queue;
  * manage queue of thumbnail actions processed by PreviewJob
  *
  */
+@Slf4j
 public class ActionObserver {
 
     @Getter
@@ -49,7 +51,10 @@ public class ActionObserver {
 	 *
 	 */
 	public void addAction(NodeRef nodeRef) {
-        queue.offer(nodeRef);
+        boolean added = queue.offer(nodeRef);
+        if (log.isDebugEnabled()) {
+            log.debug("addAction: {} offered to preview queue, accepted: {}, queue size: {}", nodeRef, added, queue.size());
+        }
 	}
 
 

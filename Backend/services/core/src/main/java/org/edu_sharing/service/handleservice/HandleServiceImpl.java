@@ -4,12 +4,13 @@ import lombok.extern.slf4j.Slf4j;
 import net.handle.api.HSAdapter;
 import net.handle.api.HSAdapterFactory;
 import net.handle.hdllib.*;
+import org.alfresco.service.ServiceRegistry;
 import org.alfresco.service.namespace.QName;
-import org.apache.commons.lang.StringEscapeUtils;
 import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.apache.ibatis.session.SqlSession;
 import org.edu_sharing.alfresco.service.ConnectionDBAlfresco;
+import org.edu_sharing.alfrescocontext.gate.AlfAppContextGate;
 import org.edu_sharing.repository.client.tools.CCConstants;
 import org.edu_sharing.spring.scope.refresh.RefreshScopeRefreshedEvent;
 import org.springframework.beans.factory.BeanFactory;
@@ -108,6 +109,13 @@ public class HandleServiceImpl implements HandleService {
             this.handleConfig = handleConfig;
         } catch (Throwable t) {
             log.error("Could not initialize handle service properly cause of error in config, please check config for \"repository.handleservice\"", t);
+        }
+        if (this.handleConfig != null && this.handleConfig.isEnabled()) {
+            try {
+                ensureHandleTable();
+            } catch (Throwable t) {
+                log.error("Could not create table " + HANDLE_TABLE + " for the handle service", t);
+            }
         }
     }
 
@@ -262,26 +270,50 @@ public class HandleServiceImpl implements HandleService {
 
     public static String HANDLE_INSERT = "insert into " + HANDLE_TABLE + " (" + HANDLE_TABLE_ATT_ID + ") VALUES (?)";
 
+    public static String HANDLE_CREATE_TABLE = "create table if not exists " + HANDLE_TABLE + " (" + HANDLE_TABLE_ATT_ID + " varchar(255) UNIQUE)";
+
     public static int HANDLE_ID_LENGTH = 8;
 
+    private static ServiceRegistry getServiceRegistry() {
+        return (ServiceRegistry) AlfAppContextGate.getApplicationContext().getBean(ServiceRegistry.SERVICE_REGISTRY);
+    }
+
+    /**
+     * creates the table for the reserved handle ids if it does not exist yet (in its own transaction)
+     */
+    private static void ensureHandleTable() {
+        getServiceRegistry().getRetryingTransactionHelper().doInTransaction(() -> {
+            try (SqlSession session = new ConnectionDBAlfresco().getSqlSessionFactoryBean().openSession()) {
+                session.getConnection().prepareStatement(HANDLE_CREATE_TABLE).execute();
+            }
+            return null;
+        }, false, true);
+    }
+
+    /**
+     * Reserves a new unique handle id.
+     * Runs inside the caller's transaction (e.g. publishCopy), so the reservation is committed or rolled back
+     * together with it. Never commit the connection manually here: it belongs to the surrounding Alfresco transaction.
+     */
     public static synchronized String generateUniqueHandleId() throws SQLException {
-        String handleId = RandomStringUtils.randomAlphabetic(HANDLE_ID_LENGTH);
+        return getServiceRegistry().getRetryingTransactionHelper().doInTransaction(() -> {
+            String handleId = RandomStringUtils.randomAlphabetic(HANDLE_ID_LENGTH);
 
-        while (handleIdExists(handleId)) {
-            handleId = RandomStringUtils.randomAlphabetic(HANDLE_ID_LENGTH);
-        }
+            while (handleIdExists(handleId)) {
+                handleId = RandomStringUtils.randomAlphabetic(HANDLE_ID_LENGTH);
+            }
 
-        //handle server does not differentiate upper/lowercase
-        handleId = handleId.toUpperCase();
+            //handle server does not differentiate upper/lowercase
+            handleId = handleId.toUpperCase();
 
-        insertHandleId(handleId);
-        return handleId;
+            insertHandleId(handleId);
+            return handleId;
+        }, false, false);
     }
 
     private static boolean handleIdExists(String id) throws SQLException {
         try (SqlSession session = new ConnectionDBAlfresco().getSqlSessionFactoryBean().openSession()) {
             PreparedStatement statement = session.getConnection().prepareStatement(HANDLE_QUERY_EXISTS);
-            id = StringEscapeUtils.escapeSql(id);
             statement.setString(1, id);
             java.sql.ResultSet resultSet = statement.executeQuery();
             if (resultSet.next()) {
@@ -296,11 +328,9 @@ public class HandleServiceImpl implements HandleService {
         try (SqlSession session = new ConnectionDBAlfresco().getSqlSessionFactoryBean().openSession()) {
 
             PreparedStatement statement = session.getConnection().prepareStatement(HANDLE_INSERT);
-            id = StringEscapeUtils.escapeSql(id);
             statement.setString(1, id);
-
             statement.executeUpdate();
-            statement.getConnection().commit();
+            // no commit: committed or rolled back together with the surrounding transaction
         }
     }
 }
