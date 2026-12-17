@@ -28,8 +28,7 @@
   <div matRipple [matRippleDisabled]="true" class="ripple-container" #nativeElement>
     <div class="header-container">
       <label *ngIf="label" [id]="labelId"
-        >{{ label }}@if ( widget?.definition?.isRequired === 'mandatory' &&
-        mdsEditorInstance.editorMode !== 'search' ) {<span
+        >{{ label }}@if (shouldShowRequiredMarker()) {<span
           class="required-marker"
           aria-hidden="true"
           >*</span
@@ -93,14 +92,7 @@
       {{ widget.definition.caption }}
       <!-- We use our own required marker to show it even on disabled controls for bulk editing.
     -->
-      <span
-        *ngIf="
-          widget.definition.isRequired === 'mandatory' && mdsEditorInstance.editorMode !== 'search'
-        "
-        class="required-marker"
-        aria-hidden="true"
-        >*</span
-      >
+      <span *ngIf="shouldShowRequiredMarker()" class="required-marker" aria-hidden="true">*</span>
     </mat-label>
     <ng-container *ngTemplateOutlet="content"></ng-container>
     <!-- Use [hidden] instead of *ngIf to avoid changed-after-checked errors when setting
