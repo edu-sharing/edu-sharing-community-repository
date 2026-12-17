@@ -9,9 +9,18 @@ import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { MatAnchor } from '@angular/material/button';
 import { TranslateModule } from '@ngx-translate/core';
 
+import { EduSharingUiCommonModule } from 'ngx-edu-sharing-ui';
+
 @Component({
     selector: 'rs-module-binder',
-    imports: [RenderingModule, FormsModule, MatProgressSpinner, MatAnchor, TranslateModule],
+    imports: [
+        RenderingModule,
+        FormsModule,
+        MatProgressSpinner,
+        MatAnchor,
+        TranslateModule,
+        EduSharingUiCommonModule,
+    ],
     templateUrl: './binder.component.html',
     styleUrl: './binder.component.scss',
 })

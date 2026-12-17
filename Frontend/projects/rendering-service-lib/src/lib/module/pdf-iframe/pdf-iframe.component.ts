@@ -17,12 +17,12 @@ import {
     RenderingServiceLibConfiguration,
 } from '../../../rendering-service-lib-configuration';
 import { pdfDefaultOptions } from 'ngx-extended-pdf-viewer';
-import { NodeHelperService, NodesRightMode } from 'ngx-edu-sharing-ui';
+import { NodeHelperService, NodesRightMode, EduSharingUiCommonModule } from 'ngx-edu-sharing-ui';
 import { PdfComponent } from '../pdf/pdf.component';
 
 @Component({
     selector: 'rs-module-pdf-iframe',
-    imports: [RenderingModule],
+    imports: [RenderingModule, EduSharingUiCommonModule],
     templateUrl: './pdf-iframe.component.html',
     styleUrl: './pdf-iframe.component.scss',
 })

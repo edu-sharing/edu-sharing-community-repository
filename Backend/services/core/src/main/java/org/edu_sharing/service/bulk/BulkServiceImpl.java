@@ -1,6 +1,8 @@
 package org.edu_sharing.service.bulk;
 
 
+import co.elastic.clients.elasticsearch._types.query_dsl.BoolQuery;
+import co.elastic.clients.elasticsearch._types.query_dsl.QueryBuilders;
 import com.typesafe.config.Config;
 import org.alfresco.model.ContentModel;
 import org.alfresco.repo.model.Repository;
@@ -31,6 +33,10 @@ import org.edu_sharing.restservices.RepositoryDao;
 import org.edu_sharing.restservices.shared.Filter;
 import org.edu_sharing.service.nodeservice.NodeServiceFactory;
 import org.edu_sharing.service.nodeservice.NodeServiceHelper;
+import org.edu_sharing.service.search.SearchService;
+import org.edu_sharing.service.search.SearchServiceElastic;
+import org.edu_sharing.service.search.SearchServiceFactory;
+import org.edu_sharing.service.search.model.SearchToken;
 import org.edu_sharing.spring.scope.refresh.RefreshScopeRefreshedEvent;
 import org.springframework.context.ApplicationListener;
 import org.springframework.dao.DuplicateKeyException;
@@ -397,6 +403,44 @@ public class BulkServiceImpl implements BulkService, ApplicationListener<Refresh
 				), null, data, Integer.MAX_VALUE, null);
 		return CMISSearchHelper.filterCMISResult(result, primaryFolder);
 	}
+	@Override
+	public List<org.edu_sharing.service.model.NodeRef> listFromIndex(Map<String, String[]> properties, List<String> propertyFilter) throws Exception {
+		if(!(SearchServiceFactory.getInstance().getLocalService() instanceof SearchServiceElastic searchService)) {
+			throw new IllegalStateException("useIndex requires the elastic search service to be active");
+		}
+		// workspace store + permissions are added by search() via getGlobalConditions
+		BoolQuery.Builder query = QueryBuilders.bool()
+				.must(searchService.getContentTypeQuery(SearchService.ContentType.FILES))
+				// only nodes inside the bulk primary folder (same as filterCMISResult)
+				.must(m -> m.match(t -> t.field("path").query(primaryFolder.getId())));
+		// same value conversion as the CMIS based list() to keep identical semantics
+		Map<String, Object> filters = NodeServiceHelper.getPropertiesSinglevalue(
+				NodeServiceHelper.transformShortToLongProperties(properties)
+		);
+		for (Map.Entry<String, Object> filter : filters.entrySet()) {
+			String field = "properties." + CCConstants.getValidLocalName(filter.getKey()) + ".keyword";
+			if(filter.getValue() == null) {
+				query.mustNot(m -> m.exists(e -> e.field(field)));
+			} else {
+				query.must(m -> m.term(t -> t.field(field).value(filter.getValue().toString())));
+			}
+		}
+		SearchToken searchToken = new SearchToken();
+		searchToken.setElasticQuery(query.build());
+		searchToken.setFrom(0);
+		searchToken.setMaxResult(Integer.MAX_VALUE);
+		// displaynames are not part of the bulk result and expensive for large result sets
+		searchToken.setResolveDisplayNames(false);
+		// permissions are not part of the bulk result either
+		searchToken.setResolvePermissions(false);
+		if (propertyFilter != null && !propertyFilter.contains(Filter.ALL)) {
+			// only load the requested properties from the index, the hits are small then so larger pages are safe
+			searchToken.setSourceIncludes(propertyFilter.stream().map(p -> "properties." + p).collect(Collectors.toList()));
+			searchToken.setScrollPageSize(1000);
+		}
+		return searchService.search(searchToken, false).getData();
+	}
+
 	@Override
 	public NodeRef find(Map<String, String[]> properties) throws Exception {
 		List<NodeRef> result = list(properties);

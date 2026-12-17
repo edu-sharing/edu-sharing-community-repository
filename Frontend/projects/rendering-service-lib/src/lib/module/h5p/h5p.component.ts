@@ -22,9 +22,11 @@ import {
     RenderingServiceLibConfiguration,
 } from '../../../rendering-service-lib-configuration';
 
+import { EduSharingUiCommonModule } from 'ngx-edu-sharing-ui';
+
 @Component({
     selector: 'rs-module-h5p',
-    imports: [RenderingModule, MatButtonModule, MatIconModule],
+    imports: [RenderingModule, MatButtonModule, MatIconModule, EduSharingUiCommonModule],
     templateUrl: './h5p.component.html',
     styleUrl: './h5p.component.scss',
 })

@@ -4,7 +4,12 @@
     @if (previewUrl() === '') {
     <mat-spinner [diameter]="50"></mat-spinner>
     } @if (previewUrl() !== '') {
-    <iframe [title]="node?.title ?? 'Binder'" class="frame" [src]="previewUrl()"></iframe>
+    <iframe
+      [title]="node?.title ?? 'Binder'"
+      [attr.lang]="node?.title ? (node | nodeContentLanguage) : null"
+      class="frame"
+      [src]="previewUrl()"
+    ></iframe>
     }
   </div>
   }

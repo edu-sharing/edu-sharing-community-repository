@@ -27,9 +27,15 @@ import {
     NgxExtendedPdfViewerComponent,
     NgxExtendedPdfViewerModule,
     NgxKeyboardManagerService,
+    PDFNotificationService,
     pdfDefaultOptions,
 } from 'ngx-extended-pdf-viewer';
-import { NodeHelperService, NodesRightMode } from 'ngx-edu-sharing-ui';
+import {
+    CONTENT_LANGUAGE_PROPERTY,
+    getContentLanguage,
+    NodeHelperService,
+    NodesRightMode,
+} from 'ngx-edu-sharing-ui';
 
 @Component({
     selector: 'rs-module-pdf',
@@ -46,6 +52,7 @@ import { NodeHelperService, NodesRightMode } from 'ngx-edu-sharing-ui';
 export class PdfComponent implements RenderModule, OnChanges {
     private assetControllerService = inject(AssetControllerService);
     private nodeHelper = inject(NodeHelperService);
+    private pdfNotificationService = inject(PDFNotificationService);
     configuration = inject<RenderingServiceLibConfiguration>(RENDERING_SERVICE_LIB_CONFIG, {
         optional: true,
     });
@@ -110,6 +117,32 @@ export class PdfComponent implements RenderModule, OnChanges {
             document.removeEventListener('focusin', track, true);
             keyboardManager.isKeyIgnored = isKeyIgnored;
         });
+    }
+
+    /**
+     * pdf.js marks the page area with the document language (`/Lang` of the pdf) if the pdf
+     * declares one. For pdfs without it the content language of the node is used instead, so
+     * screen readers still read the text layer in the right language. Tagged pdfs keep the
+     * languages of their structure elements, which are set further inside.
+     */
+    protected async applyContentLanguageFallback(): Promise<void> {
+        const app = this.pdfNotificationService.onPDFJSInitSignal();
+        const pdfDocument = app?.pdfDocument;
+        // the page container pdf.js writes `/Lang` to; not part of the published `IPDFViewer` typings
+        const viewer = (app?.pdfViewer as unknown as { viewer?: HTMLElement } | undefined)?.viewer;
+        if (!pdfDocument || !viewer) {
+            return;
+        }
+        const { info } = await pdfDocument.getMetadata();
+        if (pdfDocument !== app.pdfDocument || (info as { Language?: string })?.Language) {
+            return;
+        }
+        const language = getContentLanguage(this.node?.properties?.[CONTENT_LANGUAGE_PROPERTY]);
+        if (language) {
+            viewer.lang = language;
+        } else {
+            viewer.removeAttribute('lang');
+        }
     }
 
     ngOnChanges(changes: SimpleChanges) {

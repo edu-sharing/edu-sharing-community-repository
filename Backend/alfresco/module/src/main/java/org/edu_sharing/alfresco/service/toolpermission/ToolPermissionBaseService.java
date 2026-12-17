@@ -35,7 +35,7 @@ public class ToolPermissionBaseService {
     protected NodeService nodeService = serviceRegistry.getNodeService();
     protected OwnableService ownableService = serviceRegistry.getOwnableService();
     protected Repository repositoryHelper = (Repository) applicationContext.getBean("repositoryHelper");
-    protected static Map<String,String> toolPermissionNodeCache = new HashMap<>();
+    protected static Map<String,String> toolPermissionNodeCache = new java.util.concurrent.ConcurrentHashMap<>();
     private NodeRef toolPermissionFolder;
     protected GuestService guestService = AlfAppContextGate.getApplicationContext().getBean(GuestService.class);
     /**

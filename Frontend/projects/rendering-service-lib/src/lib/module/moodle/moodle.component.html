@@ -7,7 +7,12 @@
 } @else if (data?.items !== undefined) {
 <div class="moodle-wrapper">
   @if (showIframe) {
-  <iframe [title]="node?.title ?? 'Moodle'" class="frame" [src]="sanitizedUrl"></iframe>
+  <iframe
+    [title]="node?.title ?? 'Moodle'"
+    [attr.lang]="node?.title ? (node | nodeContentLanguage) : null"
+    class="frame"
+    [src]="sanitizedUrl"
+  ></iframe>
   } @if (!showIframe && previewUrl) {
   <img [src]="previewUrl" alt="" />
   } @if (sanitizedLinkUrl) {

@@ -1,3 +1,7 @@
 <div class="pdf-wrapper">
-  <iframe #iframe [title]="node?.title ?? 'PDF'"></iframe>
+  <iframe
+    #iframe
+    [title]="node?.title ?? 'PDF'"
+    [attr.lang]="node?.title ? (node | nodeContentLanguage) : null"
+  ></iframe>
 </div>
