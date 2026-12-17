@@ -27,6 +27,7 @@
       "TITLE_ACTIVITY": "Actions & options",
       "TITLE_SUGGESTIONS": "Actions & options",
       "TITLE_RENDER": "Actions & options",
+      "TITLE_SCOPE": "Actions & options",
       "NO_OPTIONS_SELECTION": "There are no actions available that apply to all of the selected elements.\nPlease change your selection",
       "NO_OPTIONS_NO_SELECTION": "There are no general actions available for the current view\nYou can select elements to get actions",
       "FULLSCREEN": "Fullscreen",
