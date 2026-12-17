@@ -9,6 +9,7 @@ import {
     Node,
     Repository,
     SavedSearch,
+    ScopesService,
     SearchParameters,
 } from 'ngx-edu-sharing-api';
 import * as rxjs from 'rxjs';
@@ -68,6 +69,7 @@ export class SearchPageService implements OnDestroy {
     private network = inject(NetworkService);
     private route = inject(ActivatedRoute);
     private router = inject(Router);
+    private scopes = inject(ScopesService);
     private searchField = inject(SearchFieldService);
     private userModifiableValues = inject(UserModifiableValuesService);
 
@@ -188,10 +190,19 @@ export class SearchPageService implements OnDestroy {
     }
 
     private registerRepositories(): void {
-        rxjs.combineLatest([this.network.getRepositories(), this.config.observeConfig()]).subscribe(
-            ([repositories, config]) =>
-                this.availableRepositories.next(filterRepositories(repositories, config)),
-        );
+        rxjs.combineLatest([
+            this.network.getRepositories(),
+            this.config.observeConfig(),
+            // a scope (and its base query) only applies to the home repository: no remote ones then
+            this.scopes.observeActiveScope().pipe(
+                map((scope) => !!scope),
+                distinctUntilChanged(),
+            ),
+        ]).subscribe(([repositories, config, inScope]) => {
+            const filtered = filterRepositories(repositories, config);
+            const home = filtered.filter((r) => r.isHomeRepo);
+            this.availableRepositories.next(inScope && home.length ? home : filtered);
+        });
         this.availableRepositories.pipe(filter(notNull)).subscribe((availableRepositories) => {
             this.activeRepository.setSystemValue(availableRepositories[0].id);
             if (!availableRepositories.some(({ id }) => id === this.activeRepository.getValue())) {
