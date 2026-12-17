@@ -405,7 +405,7 @@ public class ApiAuthenticationFilter implements jakarta.servlet.Filter {
         return true;
     }
 
-    private static boolean isSelfValidatedBearerEndpoint(String pathInfo) {
+    public static boolean isSelfValidatedBearerEndpoint(String pathInfo) {
         return pathInfo != null && SELF_VALIDATED_BEARER_ENDPOINTS.stream().anyMatch(pathInfo::startsWith);
     }
 

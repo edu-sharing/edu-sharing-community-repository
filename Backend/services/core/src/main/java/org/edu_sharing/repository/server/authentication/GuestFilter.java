@@ -25,6 +25,7 @@ import org.edu_sharing.spring.ApplicationContextFactory;
 import org.edu_sharing.spring.security.basic.CSRFConfig;
 import org.edu_sharing.spring.security.oauth2.SilentLoginModeRedirect;
 import org.edu_sharing.spring.security.server.oauth2.delegated.DelegatedAccessAuthenticator;
+import org.edu_sharing.spring.security.server.oauth2.delegated.JwtRequestLocalSessionFilter;
 
 public class GuestFilter implements jakarta.servlet.Filter {
 
@@ -58,8 +59,8 @@ public class GuestFilter implements jakarta.servlet.Filter {
         // Set the Cache-Control and Expires header
         httpresponse.setHeader("Cache-Control", "no-store");
         httpresponse.setHeader("Expires", "0");
-        // a call with a DPoP bound access token (EDUC-5) is authenticated by that token alone, never as a guest
-        if (DelegatedAccessAuthenticator.isDPoPRequest(httpRequest)) {
+        // a call with a DPoP bound access token (EDUC-5) or a bearer token for the REST API (F-004) is authenticated by that token alone, never as a guest
+        if (DelegatedAccessAuthenticator.isDPoPRequest(httpRequest) || JwtRequestLocalSessionFilter.isRestBearerRequest(httpRequest)) {
             chain.doFilter(req, res);
             return;
         }

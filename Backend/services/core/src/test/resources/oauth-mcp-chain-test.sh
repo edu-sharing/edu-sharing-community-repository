@@ -10,8 +10,9 @@
 #                         tokens of the authenticated client itself (a public client cannot revoke)
 #
 # Every check prints PASS, FAIL or INFO and carries the acceptance criteria it covers, e.g. [F-002 AC-18]:
-#   F-001 resource audience binding, F-002 resource token exchange, F-003 authorization server discovery
-# (docs/features). The exit code is the number of FAIL lines (capped at 255); 2 for a usage error.
+#   F-001 resource audience binding, F-002 resource token exchange, F-003 authorization server discovery,
+#   F-004 request-local session for REST bearer tokens (docs/features).
+# The exit code is the number of FAIL lines (capped at 255); 2 for a usage error.
 #
 # Steps:
 #   1  discovery at the host root (RFC 8414) and below the context path
@@ -21,7 +22,9 @@
 #   5  REST call with the exchanged token
 #   6  negative token exchange requests
 #   7  REST call without a token (guest)
-#   8  measurement: server side state of BEARER_CALLS REST calls (INFO only)
+#   8  measurement: server side state of BEARER_CALLS REST calls; no JSESSIONID cookie (F-004 AC-2) and, with
+#      metrics, no growth of the ticket caches (F-004 AC-9); the rest of the measurement is INFO
+#   8b a browser session sent along with a REST bearer token is neither used nor changed (F-004 AC-14)
 #   9  revocation of the access token of mcp-client-confidential and its cascade (second browser login);
 #      SKIP_REVOCATION=1 skips this step
 #   NO_TOOLPERMISSION=1 runs the variant for a user without the tool permission TOOLPERMISSION_MCP:
@@ -720,7 +723,7 @@ else
 fi
 
 # --- 8. measurement -----------------------------------------------------------------
-step "8) server side state of $BEARER_CALLS bearer calls (INFO only)"
+step "8) server side state of $BEARER_CALLS bearer calls"
 
 metrics_snapshot() {
     [ -n "$METRICS_CMD" ] || return 1
@@ -757,6 +760,32 @@ if len(keys) > 80:
 ' "$1" "$2" "$3"
 }
 
+# summed delta (after - before) of all series whose name matches both the cache pattern and the entry pattern;
+# a series that is missing before counts as 0; prints "none" if no series matches, else the sum
+metrics_delta_sum() { # before after cache-pattern entry-pattern
+    python3 -I -c '
+import re, sys
+cache = re.compile(sys.argv[3], re.I)
+entry = re.compile(sys.argv[4], re.I)
+line = re.compile(r"^(.*\S)\s+(-?[0-9.]+(?:[eE][-+]?[0-9]+)?)\s*$")
+def load(path):
+    data = {}
+    for raw in open(path, errors="replace"):
+        if raw.startswith("#"):
+            continue
+        m = line.match(raw.rstrip("\n"))
+        if m and cache.search(m.group(1)) and entry.search(m.group(1)):
+            data[m.group(1)] = float(m.group(2))
+    return data
+before, after = load(sys.argv[1]), load(sys.argv[2])
+keys = set(before) | set(after)
+if not keys:
+    print("none")
+else:
+    print("%g" % sum(after.get(k, 0.0) - before.get(k, 0.0) for k in keys))
+' "$1" "$2" "$3" "$4"
+}
+
 if [ "$HAVE_EX" != 1 ]; then
     info "measurement" "skipped, no exchanged token"
 else
@@ -781,6 +810,11 @@ else
     for c in "${!codes[@]}"; do summary+=" $c x${codes[$c]}"; done
     info "measurement" "$BEARER_CALLS REST calls with one exchanged token (re-exchanges: $renewed), statuses:$summary"
     info "measurement" "responses with Set-Cookie JSESSIONID: $cookies of $BEARER_CALLS"
+    if [ "$cookies" = 0 ]; then
+        pass "F-004 AC-2" "no response of $BEARER_CALLS bearer calls carried Set-Cookie JSESSIONID"
+    else
+        fail "F-004 AC-2" "$cookies of $BEARER_CALLS bearer calls carried Set-Cookie JSESSIONID, expected 0"
+    fi
     if [ "$have_metrics" = 1 ] && metrics_snapshot "$WORK/metrics_after"; then
         echo "  hazelcast ticket caches (name pattern ticketsCache|usernameToTicketIdCache):"
         metrics_delta "$WORK/metrics_before" "$WORK/metrics_after" 'ticketsCache|usernameToTicketIdCache'
@@ -792,8 +826,86 @@ else
             echo "  no metric mentions the ticket caches; hazelcast metric names present:"
             grep -v '^#' "$WORK/metrics_after" | grep -i hazelcast | sed 's/[{ ].*//' | sort -u | head -n 15 | sed 's/^/    /'
         fi
+        # before F-004 every call added one entry to each ticket cache; other users may log in meanwhile, so the
+        # limit is a tenth of the calls
+        cache_delta="$(metrics_delta_sum "$WORK/metrics_before" "$WORK/metrics_after" \
+            'ticketsCache|usernameToTicketIdCache' 'owned.?entr|entry.?count|entries|size')"
+        if [ "$cache_delta" = none ]; then
+            info "F-004 AC-9" "ticket cache check skipped, no entry count metric of ticketsCache or usernameToTicketIdCache"
+        elif awk -v d="$cache_delta" -v n="$BEARER_CALLS" 'BEGIN { exit !(d < n / 10) }'; then
+            pass "F-004 AC-9" "summed entry delta of the ticket caches after $BEARER_CALLS bearer calls: $cache_delta (limit: < $BEARER_CALLS/10, was +$BEARER_CALLS before F-004)"
+        else
+            fail "F-004 AC-9" "summed entry delta of the ticket caches after $BEARER_CALLS bearer calls: $cache_delta, expected < $BEARER_CALLS/10"
+        fi
     elif [ "$have_metrics" = 1 ]; then
         info "measurement" "metrics after the calls could not be read"
+    else
+        info "F-004 AC-9" "ticket cache check skipped, no metrics"
+    fi
+fi
+
+# --- 8b. a browser session sent along -----------------------------------------------------
+step "8b) a browser session sent along with a REST bearer token"
+
+VALIDATE_URL="$REPO_BASE/rest/authentication/v1/validateSession"
+
+# prints "name=value" of the JSESSIONID of the last response, empty if it set none (the value is never printed by the script)
+session_cookie() { grep -i '^set-cookie:' "$WORK/hdr" 2>/dev/null | grep -io 'JSESSIONID=[^;[:space:]]*' | tail -n 1; }
+
+if [ "$HAVE_EX" != 1 ]; then
+    info "F-004 AC-14" "skipped, no exchanged token"
+else
+    # a guest session without credentials: the call of step 7, else validateSession
+    http_req -H "Accept: application/json" "$API_URL"
+    COOKIE="$(session_cookie)"
+    if [ -z "$COOKIE" ]; then
+        http_req -H "Accept: application/json" "$VALIDATE_URL"
+        COOKIE="$(session_cookie)"
+    fi
+    if [ -z "$COOKIE" ]; then
+        info "F-004 AC-14" "skipped, the guest calls set no JSESSIONID cookie, no browser session to send along"
+    else
+        http_req -H "Cookie: $COOKIE" -H "Accept: application/json" "$VALIDATE_URL"
+        cookie_status="$(body_json statusCode)"
+        cookie_user="$(body_json authorityName)"
+        info "F-004 AC-14" "cookie session alone: HTTP $H_STATUS statusCode=$cookie_status authorityName=$cookie_user"
+
+        if [ $((EX_EXP - $(now))) -lt 20 ]; then
+            fresh_exchange || fail "F-004 AC-14" "re-exchange failed"
+        fi
+        http_req -H "Cookie: $COOKIE" -H "Authorization: Bearer $EX_TOKEN" -H "Accept: application/json" "$VALIDATE_URL"
+        both_status="$(body_json statusCode)"
+        both_user="$(body_json authorityName)"
+        both_cookie="$(session_cookie)"
+        info "F-004 AC-14" "cookie and bearer token: HTTP $H_STATUS statusCode=$both_status authorityName=$both_user"
+        # the user of the token is the one the REST call of step 5 answered with; without it the answer must at least
+        # differ from the identity of the cookie session
+        token_user="${who:-<missing>}"
+        if [ "$token_user" != "<missing>" ]; then
+            if [ "$both_status" = OK ] && [ "$both_user" = "$token_user" ]; then
+                pass "F-004 AC-14" "cookie and bearer token are answered as the user of the token ($token_user)"
+            else
+                fail "F-004 AC-14" "cookie and bearer token: statusCode=$both_status authorityName=$both_user, expected OK and the token user '$token_user'"
+            fi
+        elif [ "$both_status" = OK ] && [ "$both_user" != "<missing>" ] && [ "$both_user" != "$cookie_user" ]; then
+            pass "F-004 AC-14" "cookie and bearer token are answered as another user than the cookie session ($both_user instead of $cookie_user)"
+        else
+            fail "F-004 AC-14" "cookie and bearer token: statusCode=$both_status authorityName=$both_user, expected OK and not the cookie identity '$cookie_user'"
+        fi
+        if [ -z "$both_cookie" ]; then
+            pass "F-004 AC-14" "the response to cookie and bearer token carries no Set-Cookie JSESSIONID"
+        else
+            fail "F-004 AC-14" "the response to cookie and bearer token carries Set-Cookie JSESSIONID"
+        fi
+
+        http_req -H "Cookie: $COOKIE" -H "Accept: application/json" "$VALIDATE_URL"
+        after_status="$(body_json statusCode)"
+        after_user="$(body_json authorityName)"
+        if [ "$after_status" = "$cookie_status" ] && [ "$after_user" = "$cookie_user" ]; then
+            pass "F-004 AC-14" "cookie session unchanged afterwards: statusCode=$after_status authorityName=$after_user"
+        else
+            fail "F-004 AC-14" "cookie session changed: before statusCode=$cookie_status authorityName=$cookie_user, after statusCode=$after_status authorityName=$after_user"
+        fi
     fi
 fi
 

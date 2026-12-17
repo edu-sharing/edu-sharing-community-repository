@@ -128,7 +128,7 @@ public class DelegatedAccessAuthenticator {
         RequestLocalSessionRequest local = WebUtils.getNativeRequest(request, RequestLocalSessionRequest.class);
         if (local == null) {
             // the session of the caller would be used: refuse rather than authenticate into it
-            log.error("a DPoP request reached the filter without a request local session, check the order of the filters (DPoPSessionFilter)");
+            log.error("a DPoP request reached the filter without a request local session, check the order of the filters (JwtRequestLocalSessionFilter)");
             return unauthorized(response, "invalid_token", "the request cannot be handled", HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
 

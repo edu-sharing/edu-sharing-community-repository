@@ -7,6 +7,7 @@ import org.edu_sharing.service.tracking.ActivityEventService;
 import org.edu_sharing.service.tracking.UserActivityEventType;
 import org.edu_sharing.spring.ApplicationContextFactory;
 import org.edu_sharing.spring.security.server.oauth2.delegated.RequestLocalSession;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
@@ -14,6 +15,7 @@ import org.springframework.context.ApplicationContext;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -38,6 +40,25 @@ class AuthenticationToolAbstractTest {
         verify(activityEventService, never()).trackActivityOnUser(any(), any());
         assertEquals("user", session.getAttribute(CCConstants.AUTH_USERNAME));
         assertEquals("ticket", session.getAttribute(CCConstants.AUTH_TICKET));
+    }
+
+    @Test
+    @DisplayName("F-004 AC-17 stores the identity in a request local session without login tracking")
+    void storesTheIdentityInARequestLocalSessionWithoutLoginTracking() {
+        // Arrange
+        ActivityEventService activityEventService = mock(ActivityEventService.class);
+        HttpSession session = new RequestLocalSession(mock(ServletContext.class));
+
+        // Act
+        try (MockedStatic<ApplicationContextFactory> factory = mockFactory(activityEventService)) {
+            tool.storeAuthInfoInSession("alice", "ticket-1", CCConstants.AUTH_TYPE_OAUTH, session);
+        }
+
+        // Assert
+        assertEquals("alice", session.getAttribute(CCConstants.AUTH_USERNAME));
+        assertEquals("ticket-1", session.getAttribute(CCConstants.AUTH_TICKET));
+        assertEquals(CCConstants.AUTH_TYPE_OAUTH, session.getAttribute(CCConstants.AUTH_TYPE));
+        verify(activityEventService, never()).trackActivityOnUser(any(), eq(UserActivityEventType.LOGIN_USER_SESSION));
     }
 
     @Test
