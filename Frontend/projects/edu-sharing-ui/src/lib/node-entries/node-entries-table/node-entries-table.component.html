@@ -170,7 +170,7 @@
       attr.data-test="table-cell-{{ column.name }}"
       [attr.data-node-id]="
         first && entriesService.elementInteractionType === InteractionType.Emitter
-          ? node.ref.id
+          ? node.ref?.id
           : null
       "
       [attr.tabindex]="
