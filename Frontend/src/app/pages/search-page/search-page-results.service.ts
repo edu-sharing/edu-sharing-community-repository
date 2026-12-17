@@ -437,6 +437,10 @@ export class SearchPageResultsService extends SearchPageResults implements OnDes
         // console.log('%cgetSearchRemote', 'font-weight: bold', params);
         return (request: NodeRequestParams) => {
             // console.log('search', request);
+            // editing the base query of a scope: search the pool, not the active scope (no reader view)
+            const ignoreScope = this._route.snapshot.queryParamMap.has(
+                SCOPE_BASE_QUERY_PARAMS.scopeId,
+            );
             return this._search
                 .search({
                     criteriaFlat: this._getSearchCriteria(params, false),
@@ -449,7 +453,7 @@ export class SearchPageResultsService extends SearchPageResults implements OnDes
                         permissions: this._searchPage.reUrl.value
                             ? [RestConstants.ACCESS_CC_PUBLISH]
                             : [],
-                        scopeRole: params.scopeRole ?? undefined,
+                        scopeRole: ignoreScope ? undefined : params.scopeRole ?? undefined,
                     },
                     maxItems: request.range.endIndex - request.range.startIndex,
                     skipCount: request.range.startIndex,
@@ -460,12 +464,7 @@ export class SearchPageResultsService extends SearchPageResults implements OnDes
                     metadataset: params.metadataSet,
                     query: RestConstants.DEFAULT_QUERY_NAME,
                     propertyFilter: [RestConstants.ALL],
-                    // editing the base query of a scope: search the pool, not the active scope
-                    ignoreScope: this._route.snapshot.queryParamMap.has(
-                        SCOPE_BASE_QUERY_PARAMS.scopeId,
-                    )
-                        ? true
-                        : undefined,
+                    ignoreScope: ignoreScope ? true : undefined,
                 })
                 .pipe(
                     tap((r) => {

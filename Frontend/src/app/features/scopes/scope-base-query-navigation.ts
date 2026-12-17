@@ -26,8 +26,10 @@ export function navigateToBaseQuerySearch(
     const criteria = { ...(query?.criteria ?? {}) };
     const searchWord = criteria[RestConstants.PRIMARY_SEARCH_CRITERIA]?.[0];
     delete criteria[RestConstants.PRIMARY_SEARCH_CRITERIA];
+    // always the home repository (not "all" / a remote one): the base query is evaluated there
     return router.navigate([UIConstants.ROUTER_PREFIX, 'search'], {
         queryParams: {
+            repo: null,
             q: searchWord || null,
             filters: Object.keys(criteria).length ? JSON.stringify(criteria) : null,
             mds: query?.mds && query.mds !== DEFAULT ? query.mds : null,

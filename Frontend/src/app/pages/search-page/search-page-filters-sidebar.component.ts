@@ -15,6 +15,7 @@ import {
     ChangeDetectionStrategy,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { ConfigService } from 'ngx-edu-sharing-api';
 import * as rxjs from 'rxjs';
@@ -23,6 +24,7 @@ import { map, switchMap, takeUntil, tap } from 'rxjs/operators';
 import { CardDialogRef } from '../../features/dialogs/card-dialog/card-dialog-ref';
 import { DialogsService } from '../../features/dialogs/dialogs.service';
 import { SearchPageService } from './search-page.service';
+import { SCOPE_BASE_QUERY_PARAMS } from '../../features/scopes/scope-base-query-navigation';
 import { SearchFieldInternalService } from '../../main/navigation/search-field/search-field-internal.service';
 
 /** Width used when `searchFilterBarWidth` is not configured. */
@@ -46,6 +48,12 @@ export class SearchPageFiltersSidebarComponent implements OnInit, OnDestroy {
     private configService = inject(ConfigService);
     private interactivityChecker = inject(InteractivityChecker);
     private injector = inject(Injector);
+    private route = inject(ActivatedRoute);
+    private readonly queryParamMap = toSignal(this.route.queryParamMap);
+    /** editing the base query of a scope searches the public pool, not the scope: no reader view then */
+    readonly editingScopeBaseQuery = computed(
+        () => !!this.queryParamMap()?.has(SCOPE_BASE_QUERY_PARAMS.scopeId),
+    );
 
     @ViewChild('filtersDialogContent', { static: true }) filtersDialogContent: TemplateRef<unknown>;
     @ViewChild('filtersDialogResetButton', { static: true })
