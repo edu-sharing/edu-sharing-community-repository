@@ -48,9 +48,10 @@ import {
 /** counter that keeps the ids of the elements of several sidebars apart */
 let nextTextareaId = 0;
 
-/** tab of the text, the tab of the question/answer pairs follows it */
+/** tabs of the sidebar: the text, testing the chatbot, the question/answer pairs */
 const TAB_TEXT = 0;
-const TAB_QA = 1;
+const TAB_CHATBOT = 1;
+const TAB_QA = 2;
 
 /** the buttons of the dialog that confirms dropping unsaved changes when switching off */
 const TURN_OFF = 'EDITORIAL.COMPENDIUM.TURN_OFF';
@@ -142,8 +143,6 @@ export class CollectionCompendiumSidebarComponent {
     });
     /** whether the switch is being stored */
     protected readonly switching = signal(false);
-    /** whether the editor is open for a text written by hand, before there is any text */
-    protected readonly writing = signal(false);
     protected readonly canSaveText = computed(
         () =>
             // an empty text is saved as well, it removes the stored one
@@ -157,7 +156,7 @@ export class CollectionCompendiumSidebarComponent {
     protected readonly speaking = signal(false);
     /** whether the editor and the status of the text are shown */
     protected readonly showsText = computed(
-        () => !!this.text() || !!this.savedText() || !!this.suggestion() || this.writing(),
+        () => !!this.text() || !!this.savedText() || !!this.suggestion(),
     );
     /**
      * The pairs are derived from the stored text, so they are offered once there is one, and only
@@ -166,6 +165,11 @@ export class CollectionCompendiumSidebarComponent {
     protected readonly qaAvailable = computed(
         () => this.capabilities().qa && this.speaking() && !!this.savedText(),
     );
+    /**
+     * The chatbot answers from the stored text, so it can be tested once there is one, and only
+     * while the collection speaks.
+     */
+    protected readonly chatbotAvailable = computed(() => this.speaking() && !!this.savedText());
 
     protected readonly levels = signal<CompendiumLevel[]>([]);
     /** the name of the property the levels belong to, as the metadata set calls it */
@@ -197,7 +201,10 @@ export class CollectionCompendiumSidebarComponent {
             void this.load(collection);
         });
         effect(() => {
-            if (!this.qaAvailable() && this.tab() === TAB_QA) {
+            if (
+                (!this.qaAvailable() && this.tab() === TAB_QA) ||
+                (!this.chatbotAvailable() && this.tab() === TAB_CHATBOT)
+            ) {
                 this.tab.set(TAB_TEXT);
             }
         });
@@ -257,12 +264,6 @@ export class CollectionCompendiumSidebarComponent {
         return (this.suggestion()?.value as string) ?? this.savedText();
     }
 
-    /** Opens the editor for a text written by hand, which takes the place of the button. */
-    protected startWriting(): void {
-        this.writing.set(true);
-        this.startEditing();
-    }
-
     /** Opens the editor in place of the preview. */
     protected startEditing(): void {
         this.textMode.set('edit');
@@ -280,7 +281,6 @@ export class CollectionCompendiumSidebarComponent {
 
     /** Closes the editor without its changes. */
     private stopEditing(): void {
-        this.writing.set(false);
         this.text.set(this.shownText());
         this.textMode.set('preview');
     }
@@ -342,7 +342,6 @@ export class CollectionCompendiumSidebarComponent {
                 this.suggestion.set(null);
             }
             this.savedText.set(this.text());
-            this.writing.set(false);
             this.textMode.set('preview');
             this.focusAfterRender(this.editButtonId);
             this.toast.toast('EDITORIAL.COMPENDIUM.TEXT_SAVED');
@@ -498,7 +497,6 @@ export class CollectionCompendiumSidebarComponent {
     private async load(collection: Node): Promise<void> {
         this.loading.set(true);
         this.editedEntry.set(null);
-        this.writing.set(false);
         try {
             const loaded = await this.compendiumService.getCollection(collection.ref.id);
             if (loaded.ref.id !== this.collection().ref.id) {

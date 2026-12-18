@@ -10,6 +10,17 @@
   <mat-tab [label]="'EDITORIAL.COMPENDIUM.TAB_TEXT' | translate">
     <ng-container *ngTemplateOutlet="textContent"></ng-container>
   </mat-tab>
+  <!-- the chat with the collection's chatbot is not connected yet, the tab only says so -->
+  <mat-tab
+    [label]="'EDITORIAL.COMPENDIUM.TAB_CHATBOT' | translate"
+    [disabled]="!chatbotAvailable()"
+  >
+    <div class="tab-content">
+      <es-info-message>{{
+        'EDITORIAL.COMPENDIUM.CHATBOT_UNAVAILABLE' | translate
+      }}</es-info-message>
+    </div>
+  </mat-tab>
   <mat-tab [label]="'EDITORIAL.COMPENDIUM.TAB_QA' | translate" [disabled]="!qaAvailable()">
     <ng-container *ngTemplateOutlet="qaContent"></ng-container>
   </mat-tab>
@@ -67,7 +78,7 @@
       } @else if (!showsText()) {
       <div class="empty-text" [class.inactive]="!speaking()">
         <p>{{ 'EDITORIAL.COMPENDIUM.NO_TEXT' | translate }}</p>
-        <!-- a text is generated or written by hand once the collection speaks -->
+        <!-- a text can be generated once the collection speaks -->
         <div class="empty-actions">
           @if (capabilities().ai) {
           <button
@@ -80,15 +91,6 @@
             <i esIcon="auto_awesome"></i>{{ 'EDITORIAL.COMPENDIUM.GENERATE_TEXT' | translate }}
           </button>
           }
-          <button
-            type="button"
-            mat-stroked-button
-            color="primary"
-            (click)="startWriting()"
-            [disabled]="!speaking()"
-          >
-            <i esIcon="edit"></i>{{ 'EDITORIAL.COMPENDIUM.WRITE_TEXT' | translate }}
-          </button>
         </div>
       </div>
       } @else {

@@ -106,8 +106,9 @@ describe('CollectionCompendiumSidebarComponent', () => {
         expect(component.suggestion()).toBe(SUGGESTION);
         expect(component.speaking()).toBeTrue();
         expect(change.source.checked).toBeTrue();
-        // the pairs wait for the text to be accepted
+        // the pairs and the chatbot wait for the text to be accepted
         expect(component.qaAvailable()).toBeFalse();
+        expect(component.chatbotAvailable()).toBeFalse();
     });
 
     it('stays on when the generation fails', async () => {
@@ -151,16 +152,18 @@ describe('CollectionCompendiumSidebarComponent', () => {
         expect(component.speaking()).toBeFalse();
         expect(component.suggestion()).toBe(SUGGESTION);
         expect(component.qaEntries().length).toBe(1);
-        // the text stays readable, the pairs are not offered
+        // the text stays readable, the pairs and the chatbot are not offered
         expect(component.qaAvailable()).toBeFalse();
+        expect(component.chatbotAvailable()).toBeFalse();
         expect(component.qaLocked()).toBeTrue();
         expect(change.source.checked).toBeFalse();
     });
 
-    it('speaks with a stored text and offers the pairs', async () => {
+    it('speaks with a stored text and offers the pairs and the chatbot', async () => {
         await create('# Stored', null, true);
         expect(component.speaking()).toBeTrue();
         expect(component.qaAvailable()).toBeTrue();
+        expect(component.chatbotAvailable()).toBeTrue();
         expect(component.qaLocked()).toBeFalse();
     });
 
@@ -168,15 +171,16 @@ describe('CollectionCompendiumSidebarComponent', () => {
         compendium.getCapabilities.and.resolveTo({ ai: true, qa: false });
         await create('# Stored', null, true);
         expect(component.qaAvailable()).toBeFalse();
+        // the chatbot only needs the text
+        expect(component.chatbotAvailable()).toBeTrue();
     });
 
-    it('closes a text written by hand when cancelled', async () => {
-        await create('', null, true);
-        component.startWriting();
-        component.text.set('# Own text');
-        expect(component.showsText()).toBeTrue();
-        component.cancelEditing();
-        expect(component.showsText()).toBeFalse();
+    it('leaves the chatbot tab when the collection stops speaking', async () => {
+        await create('# Stored', null, true);
+        component.tab.set(1);
+        await component.toggleSpeaking(switchTo(false));
+        TestBed.flushEffects();
+        expect(component.tab()).toBe(0);
     });
 
     it('shows the text and opens the editor on demand', async () => {
