@@ -2,37 +2,68 @@
  * Created by Torsten on 13.01.2017.
  */
 
-import { Directive, ElementRef, inject } from '@angular/core';
+import { DestroyRef, Directive, ElementRef, inject } from '@angular/core';
 import { ConfigurationService } from '../../core-module/core.module';
 
+interface ImageReplacement {
+    src: string;
+    replace: string;
+}
+
+/** Marker in the file name of the dark mode variant of an image, e.g. `logo_darkmode.svg`. */
+const DARK_MODE_MARKER = '_darkmode';
+
+/**
+ * Replaces the source of an image with the one configured in the client config `images`
+ * (`{ src, replace }`, e.g. a partner logo).
+ *
+ * The replacement is applied again whenever the `src` of the element changes (e.g. a binding that
+ * switches between the light and the dark variant). The dark variant of an image (`x_darkmode.svg`)
+ * falls back to the entry of the light variant (`x.svg`) if it has no entry of its own.
+ */
 @Directive({
     selector: '[esImageConfig]',
     standalone: false,
 })
 export class ImageConfigDirective {
-    private config = inject(ConfigurationService);
+    private readonly config = inject(ConfigurationService);
+    private readonly element: HTMLImageElement = inject(ElementRef).nativeElement;
 
-    private element: ElementRef;
+    private images: ImageReplacement[] | null = null;
+
     constructor() {
-        const element = inject(ElementRef);
+        // React to every change of the src attribute, including the first one set by a binding.
+        const observer = new MutationObserver(() => this.replace());
+        observer.observe(this.element, { attributes: true, attributeFilter: ['src'] });
+        inject(DestroyRef).onDestroy(() => observer.disconnect());
 
-        this.element = element;
-        this.replace();
+        this.config.get('images', []).subscribe((images: ImageReplacement[]) => {
+            this.images = images ?? [];
+            this.replace();
+        });
     }
-    replace() {
-        if (this.element.nativeElement && this.element.nativeElement.src) {
-            this.config
-                .get('images', [])
-                .subscribe((images: { src: string; replace: string }[]) => {
-                    for (const img of images) {
-                        // src contains the absolute url, so we need to verify via endsWith
-                        if (this.element.nativeElement.src.endsWith(img.src)) {
-                            this.element.nativeElement.src = img.replace;
-                        }
-                    }
-                });
-        } else {
-            setTimeout(() => this.replace(), 16);
+
+    private replace(): void {
+        const src = this.element.getAttribute('src');
+        if (!this.images?.length || !src) {
+            return;
         }
+        const replacement = this.findReplacement(src);
+        if (replacement && replacement !== src) {
+            this.element.src = replacement;
+        }
+    }
+
+    private findReplacement(src: string): string | null {
+        // src may be relative or absolute, so the configured src is matched against its end
+        const direct = this.images.find((img) => src.endsWith(img.src));
+        if (direct) {
+            return direct.replace;
+        }
+        if (src.includes(DARK_MODE_MARKER)) {
+            const lightSrc = src.replace(DARK_MODE_MARKER, '');
+            return this.images.find((img) => lightSrc.endsWith(img.src))?.replace ?? null;
+        }
+        return null;
     }
 }
