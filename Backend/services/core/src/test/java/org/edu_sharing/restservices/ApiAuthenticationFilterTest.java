@@ -24,6 +24,8 @@ import org.edu_sharing.alfresco.service.toolpermission.ToolPermissionBaseService
 import org.edu_sharing.alfrescocontext.gate.AlfAppContextGate;
 import org.edu_sharing.repository.client.tools.CCConstants;
 import org.edu_sharing.repository.server.AuthenticationToolAPI;
+import org.edu_sharing.repository.server.tools.ApplicationInfo;
+import org.edu_sharing.repository.server.tools.ApplicationInfoList;
 import org.edu_sharing.service.authentication.oauth2.TokenService;
 import org.edu_sharing.service.authority.AuthorityServiceFactory;
 import org.edu_sharing.service.config.ConfigServiceFactory;
@@ -90,6 +92,7 @@ class ApiAuthenticationFilterTest {
     private MockedStatic<AuthorityServiceFactory> authorityFactory;
     private MockedStatic<LightbendConfigLoader> configLoader;
     private MockedStatic<ConfigServiceFactory> configService;
+    private MockedStatic<ApplicationInfoList> homeRepository;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -116,6 +119,12 @@ class ApiAuthenticationFilterTest {
             return null;
         }).when(authTool).authenticateUser(anyString(), any(HttpSession.class), anyString());
         when(authTool.validateAuthentication(any(HttpSession.class))).thenReturn(Map.of(CCConstants.AUTH_USERNAME, "alice"));
+
+        // the filters decide from the REST audience of the home repository
+        ApplicationInfo home = mock(ApplicationInfo.class);
+        when(home.getClientBaseUrl()).thenReturn("https://repo.example.org/edu-sharing");
+        homeRepository = Mockito.mockStatic(ApplicationInfoList.class);
+        homeRepository.when(ApplicationInfoList::getHomeRepository).thenReturn(home);
 
         authToolStatic = Mockito.mockStatic(AuthenticationToolAPI.class);
         authToolStatic.when(AuthenticationToolAPI::getInstance).thenReturn(authTool);
@@ -146,6 +155,7 @@ class ApiAuthenticationFilterTest {
         authorityFactory.close();
         configLoader.close();
         configService.close();
+        homeRepository.close();
     }
 
     private void initFilter(DelegatedAccessAuthenticator authenticator) throws Exception {
@@ -169,10 +179,30 @@ class ApiAuthenticationFilterTest {
         when(real.getMethod()).thenReturn("GET");
         when(real.getContextPath()).thenReturn("/edu-sharing");
         when(real.getRequestURI()).thenReturn("/edu-sharing/rest/node/v1/nodes");
+        when(real.getServletPath()).thenReturn("/rest");
         when(real.getPathInfo()).thenReturn("/node/v1/nodes");
         when(real.getSession()).thenReturn(containerSession);
         when(real.getSession(anyBoolean())).thenReturn(containerSession);
+        // attributes of the request, so that the marker of the request local session filter is kept
+        Map<String, Object> attributes = new java.util.HashMap<>();
+        doAnswer(invocation -> {
+            attributes.put(invocation.getArgument(0), invocation.getArgument(1));
+            return null;
+        }).when(real).setAttribute(anyString(), any());
+        when(real.getAttribute(anyString())).thenAnswer(invocation -> attributes.get(invocation.getArgument(0)));
         return real;
+    }
+
+    private HttpServletRequest requestWith(String authorization, String path) {
+        HttpServletRequest real = request();
+        when(real.getHeader("Authorization")).thenReturn(authorization);
+        when(real.getPathInfo()).thenReturn(path);
+        when(real.getRequestURI()).thenReturn("/edu-sharing/rest" + path);
+        return real;
+    }
+
+    private static String jwtToken(String... audience) {
+        return new PlainJWT(new JWTClaimsSet.Builder().subject("alice").audience(java.util.List.of(audience)).build()).serialize();
     }
 
     private static Jwt jwt(Map<String, Object> claims) {
@@ -331,6 +361,106 @@ class ApiAuthenticationFilterTest {
         verify(authTool, never()).authenticateUser(anyString(), any(HttpSession.class), anyString());
         assertTrue(endedTickets.isEmpty(), "no ticket was made");
         verifyNoMoreInteractions(containerSession);
+    }
+
+    @Test
+    @DisplayName("F-008 AC-11 a token for the rest audience in a request that is not request local is answered with 401 and never logged in")
+    void aTokenForTheRestAudienceInARequestThatIsNotRequestLocalIsAnsweredWith401() throws Exception {
+        // Arrange: the filter runs without the session filter before it, so the request is not marked
+        when(tokenService.extractUsername(anyString())).thenReturn(new OAuth2TokenService.AuthenticatedToken(jwt(Map.of()), "alice", true));
+        HttpServletRequest real = request();
+        FilterChain endpoint = mock(FilterChain.class);
+
+        // Act
+        underTest.doFilter(real, response, endpoint);
+
+        // Assert
+        verify(endpoint, never()).doFilter(any(ServletRequest.class), any());
+        assertEquals(401, status.get());
+        assertEquals("Bearer error=\"invalid_token\"", headers.get("WWW-Authenticate"));
+        verify(tokenService, never()).extractUsername(anyString());
+        verify(authTool, never()).authenticateUser(anyString(), any(HttpSession.class), anyString());
+        verify(real, never()).getSession();
+        verify(real, never()).getSession(anyBoolean());
+        verifyNoMoreInteractions(containerSession);
+    }
+
+    @Test
+    @DisplayName("F-008 AC-11 a token for the rest audience in a request that the session filter marked is logged in into the request local session")
+    void aTokenForTheRestAudienceInARequestThatTheSessionFilterMarkedIsLoggedIn() throws Exception {
+        // Arrange
+        when(tokenService.extractUsername(anyString())).thenReturn(new OAuth2TokenService.AuthenticatedToken(jwt(Map.of()), "alice", true));
+        FilterChain endpoint = mock(FilterChain.class);
+
+        // Act
+        call(request(), endpoint);
+
+        // Assert
+        verify(endpoint).doFilter(any(ServletRequest.class), any());
+        verify(authTool).authenticateUser(eq("alice"), any(HttpSession.class), anyString());
+    }
+
+    @Test
+    @DisplayName("F-008 AC-7 accepts one or more spaces after the scheme and refuses other forms, through the shared parser")
+    void acceptsOneOrMoreSpacesAfterTheScheme() throws Exception {
+        // Arrange
+        String jwt = jwtToken(REST_AUDIENCE);
+        when(tokenService.extractUsername(anyString())).thenReturn(new OAuth2TokenService.AuthenticatedToken(jwt(Map.of()), "alice", true));
+        FilterChain endpoint = mock(FilterChain.class);
+
+        // Act
+        call(requestWith("bEaReR    " + jwt, "/node/v1/nodes"), endpoint);
+
+        // Assert
+        verify(endpoint).doFilter(any(ServletRequest.class), any());
+        verify(tokenService).extractUsername(jwt);
+    }
+
+    @Test
+    @DisplayName("F-008 AC-8 a malformed bearer header is answered with 401 and never logs in or makes a session")
+    void aMalformedBearerHeaderIsAnsweredWith401() throws Exception {
+        // Arrange
+        String jwt = jwtToken("legacy-client-id");
+        for (String header : List.of("Bearer" + jwt, "Bearer\t" + jwt, "Bearer ", "Bearer", "bearer " + jwt + " tail")) {
+            headers.clear();
+            status.set(200);
+            HttpServletRequest real = requestWith(header, "/node/v1/nodes");
+            FilterChain endpoint = mock(FilterChain.class);
+
+            // Act
+            call(real, endpoint);
+
+            // Assert
+            verify(endpoint, never()).doFilter(any(ServletRequest.class), any());
+            assertEquals(401, status.get(), header);
+            assertEquals("Bearer error=\"invalid_token\"", headers.get("WWW-Authenticate"));
+            verify(real, never()).getSession();
+            verify(real, never()).getSession(anyBoolean());
+        }
+        verify(tokenService, never()).extractUsername(anyString());
+        verify(authTool, never()).authenticateUser(anyString(), any(HttpSession.class), anyString());
+        verifyNoMoreInteractions(containerSession);
+    }
+
+    @Test
+    @DisplayName("F-008 AC-9 the self validated endpoint gets a malformed bearer header unchanged")
+    void theSelfValidatedEndpointGetsAMalformedBearerHeaderUnchanged() throws Exception {
+        // Arrange
+        String jwt = jwtToken(REST_AUDIENCE);
+        for (String header : List.of("Bearer" + jwt, "Bearer " + jwt, "Bearer ")) {
+            HttpServletRequest real = requestWith(header, "/ltiplatform/v13/openid-registration");
+            FilterChain endpoint = mock(FilterChain.class);
+            status.set(200);
+
+            // Act
+            call(real, endpoint);
+
+            // Assert
+            verify(endpoint).doFilter(any(ServletRequest.class), any());
+            assertEquals(200, status.get(), header);
+        }
+        verify(tokenService, never()).extractUsername(anyString());
+        verify(authTool, never()).authenticateUser(anyString(), any(HttpSession.class), anyString());
     }
 
     private static int anyInt() {

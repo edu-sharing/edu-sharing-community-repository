@@ -17,6 +17,8 @@ services:
     environment:
       CACHE_HOST: ""
       CACHE_PORT: ""
+      # no Redis here, so replay protection (single use of tokens, proofs and assertions) lives in the memory of the one node
+      REPOSITORY_SERVICE_OAUTH2_REPLAY_STORE: memory
     extra_hosts:
       - "repository.127.0.0.1.nip.io:host-gateway"
     ports:

@@ -98,6 +98,9 @@ final class CimdFlowFixture implements AutoCloseable {
     static final String CLIENT_ID = "https://client.example.org/oauth/client.json";
     static final String CALLBACK = "https://client.example.org/callback";
     static final String RESOURCE = "https://mcp.example.org/mcp";
+    /** A static client without a secret (method none) that may get refresh tokens (F-008 AC-12). */
+    static final String PUBLIC_STATIC_ID = "public-static";
+    static final String PUBLIC_STATIC_CALLBACK = "https://public.example.org/callback";
     static final String USER = "alice";
     static final String VERIFIER = "a-code-verifier-of-at-least-forty-three-characters-0123456789";
     static final ClientAuthenticationMethod JWT_BEARER =
@@ -127,6 +130,7 @@ final class CimdFlowFixture implements AutoCloseable {
     final ClientIdMetadataDocumentStore store = Mockito.mock(ClientIdMetadataDocumentStore.class);
     final AtomicReference<Optional<ClientIdMetadataDocument>> document = new AtomicReference<>();
     final RegisteredClient staticClient;
+    final RegisteredClient publicStaticClient;
     /** The sources as the test left them: the allow-list can be replaced like a refresh of the configuration does. */
     final AtomicReference<ClientSources> current = new AtomicReference<>();
     final ClientSources sources = new ClientSources() {
@@ -179,13 +183,25 @@ final class CimdFlowFixture implements AutoCloseable {
                 .redirectUri("https://static.example.org/callback")
                 .clientSettings(ClientSettings.builder().setting(ResourceBinding.SETTING_EXCHANGE_FROM, List.of(RESOURCE)).build())
                 .scope("mcp").build();
+        publicStaticClient = publicStaticClient(null);
         allowClient(true);
 
         RetryingTransactionHelper transactions = Mockito.mock(RetryingTransactionHelper.class);
         Mockito.when(transactions.doInTransaction(Mockito.<RetryingTransactionCallback<Object>>any()))
                 .thenAnswer(invocation -> invocation.<RetryingTransactionCallback<Object>>getArgument(0).execute());
-        authorizations = new AlfrescoOAuth2AuthorizationService(jdbc, sources, transactions);
+        // the revocation of a reused refresh token asks for a transaction of its own
+        Mockito.when(transactions.doInTransaction(Mockito.<RetryingTransactionCallback<Object>>any(), Mockito.anyBoolean(), Mockito.anyBoolean()))
+                .thenAnswer(invocation -> invocation.<RetryingTransactionCallback<Object>>getArgument(0).execute());
+        authorizations = new AlfrescoOAuth2AuthorizationService(jdbc, sources, transactions, clock);
 
+        bindContext();
+        tokenGenerator = tokenGenerator();
+        clientAuthentication = new ProviderManager(clientAuthenticationProviders());
+        tokenEndpoint = new ProviderManager(tokenEndpointProviders());
+    }
+
+    /** Binds the context of the authorization server to the calling thread; every thread that calls the token endpoint needs it. */
+    static void bindContext() {
         AuthorizationServerContextHolder.setContext(new AuthorizationServerContext() {
             @Override
             public String getIssuer() {
@@ -197,9 +213,12 @@ final class CimdFlowFixture implements AutoCloseable {
                 return AuthorizationServerSettings.builder().build();
             }
         });
-        tokenGenerator = tokenGenerator();
-        clientAuthentication = new ProviderManager(clientAuthenticationProviders());
-        tokenEndpoint = new ProviderManager(tokenEndpointProviders());
+    }
+
+    /** The client authenticated with a client assertion signed by the key of its document, for the given token request parameters. */
+    OAuth2ClientAuthenticationToken authenticateWithKey(Map<String, Object> parameters) {
+        return (OAuth2ClientAuthenticationToken) clientAuthentication.authenticate(
+                new OAuth2ClientAuthenticationToken(CLIENT_ID, JWT_BEARER, assertion(clientKey), parameters));
     }
 
     /** The document of the client as the validator would have accepted it. */
@@ -215,8 +234,70 @@ final class CimdFlowFixture implements AutoCloseable {
         entry.setResources(List.of(RESOURCE));
         entry.setScopes(List.of("mcp"));
         ClientIdMetadataConfig config = ClientIdMetadataConfig.of(allowed ? List.of(entry) : List.of(), ISSUER, REST_AUDIENCE);
-        current.set(new CompositeRegisteredClientRepository(new InMemoryRegisteredClientRepository(staticClient),
+        current.set(new CompositeRegisteredClientRepository(new InMemoryRegisteredClientRepository(staticClient, publicStaticClient),
                 List.of(new ClientIdMetadataRegisteredClientRepository(config, store))));
+    }
+
+    /** A static client with the method none, a refresh token that rotates, and the given maximum age of its refresh token (null: the default). */
+    static RegisteredClient publicStaticClient(Duration maxAge) {
+        ClientSettings.Builder settings = ClientSettings.builder().requireProofKey(true)
+                .setting(org.edu_sharing.spring.security.server.oauth2.PublicClientRefreshTokenGenerator.SETTING_FORCE_REFRESH_TOKEN, true);
+        if (maxAge != null) {
+            settings.setting(org.edu_sharing.spring.security.server.oauth2.RefreshTokenGuard.SETTING_REFRESH_TOKEN_MAX_AGE, maxAge);
+        }
+        return RegisteredClient.withId(PUBLIC_STATIC_ID).clientId(PUBLIC_STATIC_ID)
+                .clientAuthenticationMethod(ClientAuthenticationMethod.NONE)
+                .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+                .authorizationGrantType(AuthorizationGrantType.REFRESH_TOKEN)
+                .redirectUri(PUBLIC_STATIC_CALLBACK)
+                .clientSettings(settings.build())
+                .tokenSettings(org.springframework.security.oauth2.server.authorization.settings.TokenSettings.builder().reuseRefreshTokens(false).build())
+                .scope("mcp").build();
+    }
+
+    /** Replaces the static public client, for a test that gives it a maximum age of its own. */
+    void replacePublicStaticClient(RegisteredClient client) {
+        current.set(new CompositeRegisteredClientRepository(new InMemoryRegisteredClientRepository(staticClient, client),
+                current.get().clientIdMetadataClients() == null ? List.of() : List.of(current.get().clientIdMetadataClients())));
+    }
+
+    /** Like {@link #authorize(String)}, for the static public client. */
+    OAuth2Authorization authorizePublicStatic(String code) {
+        Map<String, Object> parameters = new HashMap<>();
+        parameters.put("code_challenge", challenge(VERIFIER));
+        parameters.put("code_challenge_method", "S256");
+        OAuth2AuthorizationRequest request = OAuth2AuthorizationRequest.authorizationCode()
+                .authorizationUri(ISSUER + "/oauth2server/authorize").clientId(PUBLIC_STATIC_ID).redirectUri(PUBLIC_STATIC_CALLBACK)
+                .scopes(Set.of("mcp")).state("state").additionalParameters(parameters).build();
+        Instant now = Instant.now();
+        OAuth2Authorization authorization = OAuth2Authorization.withRegisteredClient(sources.findByClientId(PUBLIC_STATIC_ID))
+                .principalName(USER)
+                .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+                .authorizedScopes(Set.of("mcp"))
+                .attribute(OAuth2AuthorizationRequest.class.getName(), request)
+                .attribute(Principal.class.getName(), UsernamePasswordAuthenticationToken.authenticated(
+                        new EduSharingPrincipal(USER, List.of(), null, (java.io.Serializable) null), null, List.of()))
+                .token(new OAuth2AuthorizationCode(code, now, now.plusSeconds(300)))
+                .build();
+        authorizations.save(authorization);
+        return authorization;
+    }
+
+    /** The code exchange of the static public client. */
+    OAuth2AccessTokenAuthenticationToken exchangePublicStaticCode(String code) {
+        Map<String, Object> parameters = new HashMap<>();
+        parameters.put(OAuth2ParameterNames.GRANT_TYPE, AuthorizationGrantType.AUTHORIZATION_CODE.getValue());
+        parameters.put(OAuth2ParameterNames.CODE, code);
+        parameters.put(org.springframework.security.oauth2.core.endpoint.PkceParameterNames.CODE_VERIFIER, VERIFIER);
+        OAuth2ClientAuthenticationToken client = (OAuth2ClientAuthenticationToken) clientAuthentication.authenticate(
+                new OAuth2ClientAuthenticationToken(PUBLIC_STATIC_ID, ClientAuthenticationMethod.NONE, null, parameters));
+        return (OAuth2AccessTokenAuthenticationToken) tokenEndpoint.authenticate(
+                new OAuth2AuthorizationCodeAuthenticationToken(code, client, PUBLIC_STATIC_CALLBACK, Map.of()));
+    }
+
+    /** The refresh of the static public client. */
+    OAuth2AccessTokenAuthenticationToken refreshPublicStatic(String refreshToken) {
+        return refresh(authenticateForRefresh(PUBLIC_STATIC_ID), refreshToken, Map.of());
     }
 
     private OAuth2TokenGenerator<OAuth2Token> tokenGenerator() {

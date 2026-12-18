@@ -11,6 +11,7 @@ import org.edu_sharing.spring.ApplicationContextFactory;
 import org.edu_sharing.spring.security.oauth2.config.OAuth2ClientProperties;
 import org.edu_sharing.spring.security.oauth2.config.OAuth2ConfigProvider;
 import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
@@ -346,12 +347,38 @@ class SilentLoginModeRedirectSkipClientsTest {
         verify(response).sendRedirect(SILENT_LOGIN_REDIRECT);
     }
 
+    @Test
+    @DisplayName("F-008 AC-5 an accessToken in the query string means another auth method, one in a form body does not")
+    void anAccessTokenInTheQueryStringMeansAnotherAuthMethodOneInAFormBodyDoesNot() throws Exception {
+        // Arrange
+        HttpServletResponse withQuery = mock(HttpServletResponse.class);
+        HttpServletResponse withBody = mock(HttpServletResponse.class);
+        Config config = configWith("");
+
+        // Act
+        boolean redirectedWithQuery = process(BROWSERS.get(0), config, withQuery, "a=1&accessToken=token-1", null);
+        boolean redirectedWithBody = process(BROWSERS.get(0), config, withBody, null, "token-1");
+
+        // Assert
+        assertFalse(redirectedWithQuery);
+        verify(withQuery, never()).sendRedirect(anyString());
+        assertTrue(redirectedWithBody);
+        verify(withBody).sendRedirect(SILENT_LOGIN_REDIRECT);
+    }
+
     private static Config configWith(String quotedNames) {
         return ConfigFactory.parseString("security.sso.silentLoginSkipUserAgents: [" + quotedNames + "]");
     }
 
     private static boolean process(String userAgent, Config config, HttpServletResponse response) throws Exception {
+        return process(userAgent, config, response, null, null);
+    }
+
+    /** @param queryString the raw query string of the request; @param bodyParameter the value of a form body parameter {@code accessToken} */
+    private static boolean process(String userAgent, Config config, HttpServletResponse response, String queryString, String bodyParameter) throws Exception {
         HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getQueryString()).thenReturn(queryString);
+        when(request.getParameter("accessToken")).thenReturn(bodyParameter);
         HttpSession session = mock(HttpSession.class);
         when(request.getMethod()).thenReturn("GET");
         when(request.getContextPath()).thenReturn("/edu-sharing");

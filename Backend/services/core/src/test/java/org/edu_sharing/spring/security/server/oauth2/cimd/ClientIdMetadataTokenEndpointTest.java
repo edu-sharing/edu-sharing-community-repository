@@ -197,7 +197,8 @@ class ClientIdMetadataTokenEndpointTest {
         OAuth2RefreshToken first = fixture.exchangeCode("code-1").getRefreshToken();
         OAuth2RefreshToken second = fixture.refresh(first.getTokenValue()).getRefreshToken();
         OAuth2RefreshToken third = fixture.refresh(second.getTokenValue()).getRefreshToken();
-        // the first token is no longer the one rotated last, so it is plainly invalid (and does not revoke, see AC-51)
+        // the new one works; the old ones are checked last, a rotated token that is presented revokes the authorization (F-008 AC-47)
+        OAuth2RefreshToken fourth = fixture.refresh(third.getTokenValue()).getRefreshToken();
         OAuth2AuthenticationException oldOne = assertThrows(OAuth2AuthenticationException.class, () -> fixture.refresh(first.getTokenValue()));
 
         // Assert
@@ -205,7 +206,7 @@ class ClientIdMetadataTokenEndpointTest {
         assertNotNull(second, "every refresh issues a new one");
         assertNotEquals(first.getTokenValue(), second.getTokenValue());
         assertNotEquals(second.getTokenValue(), third.getTokenValue());
-        assertNotNull(fixture.refresh(third.getTokenValue()).getRefreshToken(), "the new one works");
+        assertNotNull(fourth, "the new one works");
         assertEquals(OAuth2ErrorCodes.INVALID_GRANT, CimdFlowFixture.errorOf(oldOne), "the old one is invalid");
     }
 
@@ -240,7 +241,7 @@ class ClientIdMetadataTokenEndpointTest {
                 .id("exchanged-child").principalName(CimdFlowFixture.USER).authorizationGrantType(AuthorizationGrantType.TOKEN_EXCHANGE)
                 .attribute(ResourceTokenExchangeAuthenticationProvider.ATTRIBUTE_ORIGIN, parent.getId())
                 .token(new OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER, "child-access", now, now.plusSeconds(300), Set.of("mcp"))).build());
-        Map<String, Object> row = fixture.jdbc.queryForMap("SELECT rotated_refresh_token_hash, parent_id FROM oauth2_authorization WHERE id = ?",
+        List<String> hashes = fixture.jdbc.queryForList("SELECT hash FROM oauth2_rotated_refresh_token WHERE authorization_id = ?", String.class,
                 parent.getId());
         int before = fixture.authorizationCount();
 
@@ -249,7 +250,7 @@ class ClientIdMetadataTokenEndpointTest {
         OAuth2AuthenticationException current = assertThrows(OAuth2AuthenticationException.class, () -> fixture.refresh(second.getTokenValue()));
 
         // Assert
-        assertEquals(sha256Hex(first.getTokenValue()), row.get("rotated_refresh_token_hash"), "the hash of the token rotated out is kept");
+        assertEquals(List.of(sha256Hex(first.getTokenValue())), hashes, "the hash of the token rotated out is kept in the table");
         assertEquals(2, before, "the authorization and its exchanged child");
         assertEquals(OAuth2ErrorCodes.INVALID_GRANT, CimdFlowFixture.errorOf(reuse));
         assertEquals(0, fixture.authorizationCount(), "the authorization and the authorization exchanged from it are gone");

@@ -11,7 +11,7 @@
 #
 # Every check prints PASS, FAIL or INFO and carries the acceptance criteria it covers, e.g. [F-002 AC-18]:
 #   F-001 resource audience binding, F-002 resource token exchange, F-003 authorization server discovery,
-#   F-004 request-local session for REST bearer tokens, F-005 Client ID Metadata Documents (docs/features).
+#   F-004 request-local session for REST bearer tokens, F-005 Client ID Metadata Documents, F-008 hardening (docs/features).
 # The exit code is the number of FAIL lines (capped at 255); 2 for a usage error.
 #
 # Steps:
@@ -25,6 +25,8 @@
 #   8  measurement: server side state of BEARER_CALLS REST calls; no JSESSIONID cookie (F-004 AC-2) and, with
 #      metrics, no growth of the ticket caches (F-004 AC-9); the rest of the measurement is INFO
 #   8b a browser session sent along with a REST bearer token is neither used nor changed (F-004 AC-14)
+#   8c the REST token outside the REST API: answered without a session on /preview and /eduservlet/download, 401 on
+#      other paths, in the accessToken parameter and as "Bearer<token>" without a space (F-008 AC-2, AC-4, AC-8, AC-43)
 #   9  revocation of the access token of mcp-client-confidential and its cascade (second browser login);
 #      SKIP_REVOCATION=1 skips this step
 #   10 Client ID Metadata Document client, plays Claude Code (third browser login): metadata, validation without
@@ -105,6 +107,7 @@
 #   NO_TOOLPERMISSION    [0] 1 for the run with a user that lacks TOOLPERMISSION_MCP
 #   SKIP_CIMD            [0] 1 skips step 10 (no third browser login)
 #   CIMD_CLIENT_ID       [https://claude.ai/oauth/claude-code-client-metadata] https client id of step 10
+#   PROBE_NODE           [-home-] node id used in the requests of step 8c; it need not exist
 #
 # Secrets are only passed to curl through its config on stdin (not on a command line), are never printed, and
 # xtrace is switched off. Do not run the script with `bash -x`.
@@ -927,6 +930,80 @@ else
     fi
 fi
 
+# --- 8c. REST token outside the REST API ---------------------------------------------------
+step "8c) REST token on preview, download and other paths, in the parameter, with a malformed header"
+
+# a node id that need not exist: the check is about the authentication of the request, not about the content
+PROBE_NODE="${PROBE_NODE:--home-}"
+PREVIEW_URL="$REPO_BASE/preview?nodeId=$PROBE_NODE"
+DOWNLOAD_URL="$REPO_BASE/eduservlet/download?nodeId=$PROBE_NODE"
+OTHER_URL="$REPO_BASE/search"
+RENDER_URL="$REPO_BASE/eduservlet/render?nodeId=$PROBE_NODE"
+
+# the last response must be a 401 with the bearer challenge
+expect_invalid_token() {
+    local ac="$1" what="$2" challenge
+    challenge="$(hdr_get www-authenticate)"
+    if [ "$H_STATUS" = 401 ] && [ "$challenge" = 'Bearer error="invalid_token"' ]; then
+        pass "$ac" "$what -> 401 $challenge"
+    else
+        fail "$ac" "$what: expected 401 and 'Bearer error=\"invalid_token\"', got status $H_STATUS, WWW-Authenticate '${challenge:-<absent>}'"
+    fi
+}
+
+if [ "$HAVE_EX" != 1 ]; then
+    info "F-008 AC-2" "skipped, no exchanged token"
+else
+    if [ $((EX_EXP - $(now))) -lt 20 ]; then
+        fresh_exchange || fail "F-008 AC-2" "re-exchange failed"
+    fi
+
+    # the REST token in the header on /preview and /eduservlet/download: answered, without a session
+    for target in "$PREVIEW_URL" "$DOWNLOAD_URL"; do
+        http_req -H "Authorization: Bearer $EX_TOKEN" "$target"
+        if [ "$H_STATUS" = 401 ]; then
+            fail "F-008 AC-2" "REST token at ${target%%\?*} was refused with 401 (WWW-Authenticate '$(hdr_get www-authenticate)')"
+        elif [ -n "$(session_cookie)" ]; then
+            fail "F-008 AC-2" "the response from ${target%%\?*} to the REST token carries Set-Cookie JSESSIONID (status $H_STATUS)"
+        else
+            pass "F-008 AC-2" "REST token at ${target%%\?*} is answered (status $H_STATUS) without Set-Cookie JSESSIONID"
+        fi
+    done
+
+    # every other path of the authentication filters refuses it
+    for target in "$OTHER_URL" "$RENDER_URL"; do
+        http_req -H "Authorization: Bearer $EX_TOKEN" "$target"
+        expect_invalid_token "F-008 AC-4" "REST token at ${target%%\?*}"
+    done
+
+    # the REST token in the accessToken parameter, also on the two paths that accept it in the header
+    for target in "$PREVIEW_URL" "$DOWNLOAD_URL" "$OTHER_URL?x=1"; do
+        sep='?'; case "$target" in *\?*) sep='&' ;; esac
+        http_req "$target${sep}accessToken=$EX_TOKEN"
+        expect_invalid_token "F-008 AC-43" "REST token in the accessToken parameter at ${target%%\?*}"
+    done
+
+    # a bearer scheme without the space
+    http_req -H "Authorization: Bearer$EX_TOKEN" -H "Accept: application/json" "$API_URL"
+    expect_invalid_token "F-008 AC-8" "Bearer<token> without a space at the REST API"
+    # a JSESSIONID may be set (empty container session of the filters before the login, as on any anonymous request);
+    # it must not carry an identity: neither the test user nor a guest login made by the header
+    malformed_cookie="$(session_cookie)"
+    if [ -z "$malformed_cookie" ]; then
+        pass "F-008 AC-8" "the response to a malformed bearer header sets no JSESSIONID, no session to inspect"
+    else
+        http_req -H "Cookie: $malformed_cookie" -H "Accept: application/json" "$VALIDATE_URL"
+        malformed_status="$(body_json statusCode)"
+        malformed_user="$(body_json authorityName)"
+        case "$malformed_user" in
+            ""|null|"<missing>")
+                pass "F-008 AC-8" "a session made for a malformed bearer header carries no identity (statusCode=$malformed_status authorityName=$malformed_user)" ;;
+            *)
+                fail "F-008 AC-8" "a session made for a malformed bearer header carries an identity: statusCode=$malformed_status authorityName=$malformed_user" ;;
+        esac
+    fi
+fi
+
 # --- 9. revocation --------------------------------------------------------------------
 step "9) revocation as $MCP_CLIENT_CONFIDENTIAL_ID and its cascade"
 
@@ -1124,7 +1201,7 @@ expect_inactive() { # token what
 }
 
 cimd_checks() {
-    local flag methods cv cc url loc ctok crefresh cscope caud resp_scope ex rtok nrefresh old_refresh etok
+    local flag methods cv cc url loc ctok crefresh cscope caud resp_scope ex rtok nrefresh nrefresh2 old_refresh etok
 
     # a) metadata
     http_req -H "Host: $HOST_HEADER" -H "Accept: application/json" "$DISC_URL"
@@ -1270,10 +1347,19 @@ print(base64.urlsafe_b64encode(hashlib.sha256(sys.argv[1].encode()).digest()).de
         fail "F-005 AC-49" "refresh with resource -> 200, but the refresh token was not rotated"
         return
     fi
-    token_post none "grant_type=refresh_token" "client_id=$CIMD_CLIENT_ID" "refresh_token=$old_refresh" "resource=$MCP_RESOURCE"
-    expect_error "F-005 AC-51" "refresh with the already rotated refresh token" invalid_grant
+    # a second rotation, so that the token reused below is not the one rotated last (F-008 AC-12, AC-47: every rotated token is remembered)
     token_post none "grant_type=refresh_token" "client_id=$CIMD_CLIENT_ID" "refresh_token=$nrefresh" "resource=$MCP_RESOURCE"
-    expect_error "F-005 AC-51" "refresh with the new refresh token after the reuse (authorization revoked)" invalid_grant
+    rtok="$(body_json access_token)"
+    nrefresh2="$(body_json refresh_token)"
+    if [ "$H_STATUS" != 200 ] || [ "$nrefresh2" = "<missing>" ]; then
+        fail "F-005 AC-49" "second refresh -> $H_STATUS error=$(body_json error) description=$(body_json error_description)"
+        return
+    fi
+    ctok="$rtok"
+    token_post none "grant_type=refresh_token" "client_id=$CIMD_CLIENT_ID" "refresh_token=$old_refresh" "resource=$MCP_RESOURCE"
+    expect_error "F-008 AC-47" "refresh with a refresh token that was rotated twice ago" invalid_grant
+    token_post none "grant_type=refresh_token" "client_id=$CIMD_CLIENT_ID" "refresh_token=$nrefresh2" "resource=$MCP_RESOURCE"
+    expect_error "F-005 AC-51" "refresh with the current refresh token after the reuse (authorization revoked)" invalid_grant
     expect_inactive "$ctok" "CIMD access token after the reuse"
     [ -n "$etok" ] && expect_inactive "$etok" "token exchanged from the CIMD token after the reuse"
 }

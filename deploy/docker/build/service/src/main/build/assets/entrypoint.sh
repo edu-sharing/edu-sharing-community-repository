@@ -89,6 +89,11 @@ my_jobs_primary_hostname="${REPOSITORY_SERVICE_JOBS_PRIMARY_HOSTNAME:-}"
 # REPOSITORY_SERVICE_OAUTH2_CLIENT_<NAME> (one JSON object each), see write_oauth2_clients_block. The allowed Client ID Metadata
 # Documents are read from REPOSITORY_SERVICE_OAUTH2_CIMD_<NAME> (one JSON object each: clientId, resources, scopes), same function
 my_oauth2_enabled="${REPOSITORY_SERVICE_OAUTH2_ENABLED:-}"
+# Where the authorization server tracks single use of tokens, proofs and assertions: "auto", "redis" or "memory" (empty = keep the
+# default "auto"); a cluster without conf/redisson.yaml does not start with "auto" or "redis", set "memory" for a single node
+my_oauth2_replay_store="${REPOSITORY_SERVICE_OAUTH2_REPLAY_STORE:-}"
+# Longest life of a refresh token of a public client, counted from the authorization, as a duration such as "30d" (empty = keep the default)
+my_oauth2_public_client_refresh_token_max_age="${REPOSITORY_SERVICE_OAUTH2_PUBLIC_CLIENT_REFRESH_TOKEN_MAX_AGE:-}"
 
 cache_cluster="${CACHE_CLUSTER:-false}"
 cache_database="${CACHE_DATABASE:-0}"
@@ -847,6 +852,20 @@ fi
 }
 [[ -n "${my_oauth2_enabled}" ]] && {
   hocon -f ${eduSConfTmp} set "security.authentication.oauth2.enabled" "${my_oauth2_enabled}"
+}
+
+[[ $(hocon -f ${eduSConfTmp} get "security.authentication.oauth2.replayStore" 2>/dev/null) ]] && {
+  hocon -f ${eduSConfTmp} unset "security.authentication.oauth2.replayStore"
+}
+[[ -n "${my_oauth2_replay_store}" ]] && {
+  hocon -f ${eduSConfTmp} set "security.authentication.oauth2.replayStore" '"'"${my_oauth2_replay_store}"'"'
+}
+
+[[ $(hocon -f ${eduSConfTmp} get "security.authentication.oauth2.publicClientRefreshTokenMaxAge" 2>/dev/null) ]] && {
+  hocon -f ${eduSConfTmp} unset "security.authentication.oauth2.publicClientRefreshTokenMaxAge"
+}
+[[ -n "${my_oauth2_public_client_refresh_token_max_age}" ]] && {
+  hocon -f ${eduSConfTmp} set "security.authentication.oauth2.publicClientRefreshTokenMaxAge" '"'"${my_oauth2_public_client_refresh_token_max_age}"'"'
 }
 
 # The hocon cli has no append (+=) support, so the clients live in a marked block at the end of the file: it is removed

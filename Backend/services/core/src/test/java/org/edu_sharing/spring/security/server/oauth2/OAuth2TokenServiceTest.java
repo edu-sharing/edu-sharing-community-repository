@@ -391,4 +391,23 @@ class OAuth2TokenServiceTest {
         assertNotNull(result);
         assertEquals("alice", result.username());
     }
+
+    @Test
+    @DisplayName("F-008 AC-5 AC-7 reads the accessToken parameter from the query string only and the bearer header by the shared syntax")
+    void getAccessTokenReadsTheQueryStringAndTheSharedBearerSyntax() {
+        // Arrange
+        HttpServletRequest queryAndHeader = mock(HttpServletRequest.class);
+        when(queryAndHeader.getQueryString()).thenReturn("accessToken=from-query&accessToken=other");
+        when(queryAndHeader.getHeader("Authorization")).thenReturn("Bearer from-header");
+        HttpServletRequest formBody = mock(HttpServletRequest.class);
+        when(formBody.getParameter("accessToken")).thenReturn("from-body");
+        when(formBody.getHeader("Authorization")).thenReturn("bearer   from-header");
+        HttpServletRequest malformed = mock(HttpServletRequest.class);
+        when(malformed.getHeader("Authorization")).thenReturn("Bearerfrom-header");
+
+        // Act / Assert
+        assertEquals("from-query", underTest.getAccessToken(queryAndHeader));
+        assertEquals("from-header", underTest.getAccessToken(formBody));
+        assertNull(underTest.getAccessToken(malformed));
+    }
 }

@@ -69,8 +69,8 @@ class ClientIdMetadataRegisteredClientMapperTest {
     }
 
     @Test
-    @DisplayName("F-005 AC-33 always requires authorization consent")
-    void alwaysRequiresAuthorizationConsent() {
+    @DisplayName("F-005 AC-33 requires authorization consent for an allowed client")
+    void requiresAuthorizationConsentForAnAllowedClient() {
         // Arrange / Act
         RegisteredClient client = mapped(document());
 

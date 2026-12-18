@@ -271,6 +271,68 @@ class SafeDocumentFetcherTest {
         assertTrue(SpecialUseAddresses.isSpecialUse(InetAddress.getByName(address)));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"::2", "::a00:1", "64:ff9b:1::1", "64:ff9b:1:ffff::1", "3fff::1", "3fff:fff:ffff::1", "5f00::1", "5f00:ffff::1"})
+    @DisplayName("F-008 AC-35 the list of special use addresses also has ::/96, 64:ff9b:1::/48, 3fff::/20 and 5f00::/16")
+    void theNewSpecialUseRangesAreRecognised(String address) throws Exception {
+        // Arrange
+        InetAddress candidate = InetAddress.getByName(address);
+
+        // Act
+        boolean special = SpecialUseAddresses.isSpecialUse(candidate);
+
+        // Assert
+        assertTrue(special, address);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"3fff:1000::1", "5f01::1", "5eff::1", "64:ff9b:2::1", "2606:4700:4700::1111"})
+    @DisplayName("F-008 AC-35 an address next to the new special use ranges is not special use")
+    void anAddressNextToTheNewRangesIsNotSpecialUse(String address) throws Exception {
+        // Arrange
+        InetAddress candidate = InetAddress.getByName(address);
+
+        // Act
+        boolean special = SpecialUseAddresses.isSpecialUse(candidate);
+
+        // Assert
+        assertFalse(special, address);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"::2", "64:ff9b:1::1", "3fff::1", "5f00::1"})
+    @DisplayName("F-008 AC-35 a host that resolves to one of the new special use ranges is not fetched")
+    void aHostInTheNewRangesIsNotFetched(String address) throws Exception {
+        // Arrange
+        AtomicInteger connections = new AtomicInteger();
+        try (ServerSocket listening = new ServerSocket(0, 50, InetAddress.getLoopbackAddress())) {
+            Thread acceptor = new Thread(() -> {
+                try {
+                    while (true) {
+                        listening.accept().close();
+                        connections.incrementAndGet();
+                    }
+                } catch (IOException e) {
+                    // closed
+                }
+            });
+            acceptor.setDaemon(true);
+            acceptor.start();
+            String url = "https://" + TestHttpsServer.HOST + ":" + listening.getLocalPort() + "/doc";
+            InetAddress[] answer = {InetAddress.getByName(address)};
+            SafeDocumentFetcher fetcher = new SafeDocumentFetcher(host -> answer, TestHttpsServer.NO_PROXY,
+                    javax.net.ssl.SSLContext.getDefault(), clock, Duration.ofSeconds(1), Duration.ofSeconds(1), false);
+
+            // Act
+            DocumentFetchException e = assertThrows(DocumentFetchException.class, () -> fetcher.fetch(url));
+
+            // Assert
+            assertTrue(e.getMessage().contains("special-use"), e.getMessage());
+            Thread.sleep(100);
+            assertEquals(0, connections.get(), "no connection is opened");
+        }
+    }
+
     @Test
     @DisplayName("F-005 AC-15 connects to the checked address and verifies the original host")
     void connectsToTheCheckedAddressAndVerifiesTheOriginalHost() throws Exception {

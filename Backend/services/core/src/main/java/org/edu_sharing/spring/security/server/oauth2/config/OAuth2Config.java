@@ -29,14 +29,27 @@ public class OAuth2Config {
     @Optional
     ClientIdMetadataDocuments clientIdMetadataDocuments = new ClientIdMetadataDocuments();
 
+    /**
+     * how long a refresh token of a client that cannot keep a secret (a client of a client metadata document, a static client with the method
+     * {@code none}) is valid at the longest, counted from the authorization; a static client can set {@link Client#refreshTokenMaxAge}
+     * (F-008 AC-15). Replaces {@code clientIdMetadataDocuments.refreshTokenMaxAge}, which is ignored (F-008 AC-16)
+     */
+    @Optional
+    Duration publicClientRefreshTokenMaxAge = Duration.ofDays(30);
+
+    /**
+     * where single use of tokens, proofs and client assertions is tracked: {@code auto} (Redis if {@code conf/redisson.yaml} exists, else the
+     * memory of the node, which a cluster refuses), {@code redis} or {@code memory} (F-008 AC-27 to AC-32). Only read with the authorization
+     * server enabled
+     */
+    @Optional
+    String replayStore = "auto";
+
     @Data
     public static final class ClientIdMetadataDocuments {
         /** the allowed clients; empty switches the feature off. Invalid entries are dropped when they are mapped (F-005 AC-2). */
         @Optional
         List<Entry> entries = new ArrayList<>();
-        /** how long a refresh token of such a client is valid at the longest, counted from the authorization (F-005 AC-50) */
-        @Optional
-        Duration refreshTokenMaxAge = Duration.ofDays(30);
         /** how long a stored client document is used after a failed fetch beyond its expiry (F-005 AC-57) */
         @Optional
         Duration staleMaxAge = Duration.ofDays(7);
@@ -121,6 +134,12 @@ public class OAuth2Config {
         String accessTokenExpires = "";
         @Optional
         String refreshTokenExpires = "";
+        /**
+         * the longest life of a refresh token of this client, counted from the authorization; only for a client with the method {@code none}.
+         * Without it {@link OAuth2Config#publicClientRefreshTokenMaxAge} counts (F-008 AC-15)
+         */
+        @Optional
+        Duration refreshTokenMaxAge = null;
         @Optional
         boolean requireConsent = false;
         /**

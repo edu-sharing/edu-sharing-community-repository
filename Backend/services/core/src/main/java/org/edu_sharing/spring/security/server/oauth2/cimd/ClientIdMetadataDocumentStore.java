@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -29,7 +30,11 @@ import java.util.regex.Pattern;
  * <p>
  * The keys of a {@code jwks_uri} (AC-26) are fetched together with the document and kept in the cache only: the table holds the document, not
  * the keys. After a restart of the whole cluster and while the host is unreachable, a stored document therefore has no keys until the next
- * successful fetch; a client that allows {@code none} is not affected.
+ * successful fetch; a client that allows {@code none} is not affected (F-008 AC-51). The cache entry keeps the time the keys were fetched: they
+ * are fetched again once they are older than {@link #KEYS_MAX_AGE}, whatever the lifetime of the document (F-008 AC-36); if that fetch fails the
+ * keys of the entry stay in use (F-008 AC-50). Keys inline in the document ({@code jwks}) follow the document (F-008 AC-52). A client assertion with
+ * a {@code kid} that is not among the keys can trigger a fetch, at most one per client and {@link #KID_FETCH_INTERVAL} on this node
+ * (F-008 AC-37, {@link #keysForUnknownKid}).
  * <p>
  * The cache is the cache {@value #CACHE} of the primary Spring {@link CacheManager} (Hazelcast with the cluster plugin, a local map without it).
  * Spring's cache has no time to live per entry, so a {@link CachedDocument} carries its own expiry. It is plain serializable data (JSON
@@ -44,16 +49,27 @@ public final class ClientIdMetadataDocumentStore {
 
     static final Duration MIN_TTL = Duration.ofMinutes(5);
     static final Duration MAX_TTL = Duration.ofHours(24);
+    /** F-008 AC-36: the keys of a {@code jwks_uri} are fetched again once they are older than this. */
+    static final Duration KEYS_MAX_AGE = Duration.ofHours(1);
+    /** F-008 AC-37: the shortest time between two fetches of the keys of a client that an unknown {@code kid} may cause on a node. */
+    static final Duration KID_FETCH_INTERVAL = Duration.ofSeconds(60);
 
     private static final Pattern MAX_AGE = Pattern.compile("(?i)(?:^|[\\s,])max-age\\s*=\\s*\"?([0-9]{1,12})\"?\\s*(?:,|$)");
     private static final Pattern NO_STORE = Pattern.compile("(?i)(?:^|[\\s,])no-store\\s*(?:,|$)");
 
-    /** The cached value: serializable, with only plain fields. {@code jwks} is the key set (public keys) as JSON, null if there is none. */
-    record CachedDocument(String document, String jwks, long expiresAtMillis) implements Serializable {
-        private static final long serialVersionUID = 1L;
+    /**
+     * The cached value: serializable, with only plain fields. {@code jwks} is the key set (public keys) as JSON, null if there is none;
+     * {@code keysFetchedAtMillis} is the time the keys were fetched (F-008 AC-36), for inline keys the time of the document.
+     */
+    record CachedDocument(String document, String jwks, long expiresAtMillis, long keysFetchedAtMillis) implements Serializable {
+        private static final long serialVersionUID = 2L;
 
         Instant expiresAt() {
             return Instant.ofEpochMilli(expiresAtMillis);
+        }
+
+        Instant keysFetchedAt() {
+            return Instant.ofEpochMilli(keysFetchedAtMillis);
         }
     }
 
@@ -63,6 +79,8 @@ public final class ClientIdMetadataDocumentStore {
     private final Clock clock;
     private final Duration staleMaxAge;
     private final CacheManager cacheManager;
+    /** When the keys of a client were last fetched because of an unknown {@code kid}, on this node (F-008 AC-37). */
+    private final Map<String, Instant> kidFetches = new ConcurrentHashMap<>();
 
     public ClientIdMetadataDocumentStore(SafeDocumentFetcher fetcher, ClientIdMetadataDocumentValidator validator, JdbcTemplate jdbc,
                                          Clock clock, Duration staleMaxAge, CacheManager cacheManager) {
@@ -100,10 +118,10 @@ public final class ClientIdMetadataDocumentStore {
         }
     }
 
-    private void cachePut(String clientId, ClientIdMetadataDocument document, String body, Instant expiresAt) {
+    private void cachePut(String clientId, ClientIdMetadataDocument document, String body, Instant expiresAt, Instant keysFetchedAt) {
         try {
             String jwks = document.jwks() == null ? null : document.jwks().toString();
-            cache().put(clientId, new CachedDocument(body, jwks, expiresAt.toEpochMilli()));
+            cache().put(clientId, new CachedDocument(body, jwks, expiresAt.toEpochMilli(), keysFetchedAt.toEpochMilli()));
         } catch (RuntimeException e) {
             log.warn("the client id metadata document of {} could not be cached: {}", clientId, e.toString());
         }
@@ -136,7 +154,7 @@ public final class ClientIdMetadataDocumentStore {
         if (cached != null && now.isBefore(cached.expiresAt())) {
             Optional<ClientIdMetadataDocument> document = parse(clientId, cached);
             if (document.isPresent()) {
-                return document;
+                return Optional.of(withCurrentKeys(clientId, cached, document.get(), now));
             }
             evict(clientId);
         }
@@ -157,12 +175,77 @@ public final class ClientIdMetadataDocumentStore {
                 document = document.withJwks(fetchKeys(document.jwksUri()));
             }
             Instant expiresAt = now.plus(lifetime(fetched.cacheControl()));
-            cachePut(clientId, document, fetched.body(), expiresAt);
+            cachePut(clientId, document, fetched.body(), expiresAt, now);
             storeRow(clientId, fetched.body(), now, expiresAt);
             return Optional.of(document);
         } catch (DocumentFetchException e) {
             return lastGood(clientId, now);
         }
+    }
+
+    /**
+     * F-008 AC-36: a fresh cache entry whose keys of a {@code jwks_uri} are older than {@link #KEYS_MAX_AGE} gets its keys fetched again, whatever
+     * the lifetime of the document. If that fails the keys of the entry stay in use (AC-50); the fetcher's back-off keeps a failing host from being
+     * asked on every request. Inline keys follow the document (AC-52).
+     */
+    private ClientIdMetadataDocument withCurrentKeys(String clientId, CachedDocument cached, ClientIdMetadataDocument document, Instant now) {
+        if (document.jwksUri() == null || !document.allowsPrivateKeyJwt()) {
+            return document;
+        }
+        if (document.jwks() != null && now.isBefore(cached.keysFetchedAt().plus(KEYS_MAX_AGE))) {
+            return document;
+        }
+        try {
+            JWKSet keys = fetchKeys(document.jwksUri());
+            cachePut(clientId, document.withJwks(keys), cached.document(), cached.expiresAt(), now);
+            return document.withJwks(keys);
+        } catch (DocumentFetchException e) {
+            log.warn("the keys of {} could not be fetched again, the cached keys stay in use: {}", clientId, e.getMessage());
+            return document;
+        }
+    }
+
+    /**
+     * F-008 AC-37: the keys of the client for a client assertion whose {@code kid} is not among the keys it was checked against. The keys of the
+     * {@code jwks_uri} are fetched again, at most once per client and {@link #KID_FETCH_INTERVAL} on this node, whatever the outcome of that
+     * fetch; when no fetch is made or it fails, the keys of the cache entry are returned. Never called for an assertion without {@code kid}.
+     *
+     * @return the keys to check the assertion against; empty if the client has no cached document or no keys
+     */
+    public Optional<JWKSet> keysForUnknownKid(String clientId) {
+        Instant now = clock.instant();
+        CachedDocument cached = cached(clientId);
+        if (cached == null) {
+            return Optional.empty();
+        }
+        Optional<ClientIdMetadataDocument> document = parse(clientId, cached);
+        if (document.isEmpty()) {
+            return Optional.empty();
+        }
+        boolean fetch = document.get().jwksUri() != null && document.get().allowsPrivateKeyJwt() && claimKidFetch(clientId, now);
+        if (fetch) {
+            try {
+                JWKSet keys = fetchKeys(document.get().jwksUri());
+                cachePut(clientId, document.get().withJwks(keys), cached.document(), cached.expiresAt(), now);
+                return Optional.of(keys);
+            } catch (DocumentFetchException e) {
+                log.warn("the keys of {} could not be fetched for an unknown kid: {}", clientId, e.getMessage());
+            }
+        }
+        return Optional.ofNullable(document.get().jwks());
+    }
+
+    /** Whether this node may fetch the keys of the client now; if so, it is noted, before the fetch, so that the outcome does not matter. */
+    private boolean claimKidFetch(String clientId, Instant now) {
+        boolean[] claimed = {false};
+        kidFetches.compute(clientId, (id, last) -> {
+            if (last == null || !now.isBefore(last.plus(KID_FETCH_INTERVAL))) {
+                claimed[0] = true;
+                return now;
+            }
+            return last;
+        });
+        return claimed[0];
     }
 
     private JWKSet fetchKeys(String jwksUri) throws DocumentFetchException {

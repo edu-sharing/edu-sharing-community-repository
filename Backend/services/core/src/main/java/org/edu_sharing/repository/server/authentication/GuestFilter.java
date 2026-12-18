@@ -25,7 +25,7 @@ import org.edu_sharing.spring.ApplicationContextFactory;
 import org.edu_sharing.spring.security.basic.CSRFConfig;
 import org.edu_sharing.spring.security.oauth2.SilentLoginModeRedirect;
 import org.edu_sharing.spring.security.server.oauth2.delegated.DelegatedAccessAuthenticator;
-import org.edu_sharing.spring.security.server.oauth2.delegated.JwtRequestLocalSessionFilter;
+import org.edu_sharing.spring.security.server.oauth2.delegated.RestBearerGate;
 
 public class GuestFilter implements jakarta.servlet.Filter {
 
@@ -59,8 +59,9 @@ public class GuestFilter implements jakarta.servlet.Filter {
         // Set the Cache-Control and Expires header
         httpresponse.setHeader("Cache-Control", "no-store");
         httpresponse.setHeader("Expires", "0");
-        // a call with a DPoP bound access token (EDUC-5) or a bearer token for the REST API (F-004) is authenticated by that token alone, never as a guest
-        if (DelegatedAccessAuthenticator.isDPoPRequest(httpRequest) || JwtRequestLocalSessionFilter.isRestBearerRequest(httpRequest)) {
+        // a call with a DPoP bound access token (EDUC-5) or a token for the REST audience (F-004, F-008: in the header or the accessToken parameter,
+        // on any path) is authenticated by that token alone or refused, never as a guest; the same holds for a malformed bearer header (F-008 AC-3, AC-8)
+        if (DelegatedAccessAuthenticator.isDPoPRequest(httpRequest) || RestBearerGate.carriesRestAudienceTokenOrMalformedHeader(httpRequest)) {
             chain.doFilter(req, res);
             return;
         }

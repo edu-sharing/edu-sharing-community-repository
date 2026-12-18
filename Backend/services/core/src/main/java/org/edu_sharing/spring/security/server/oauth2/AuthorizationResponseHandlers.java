@@ -77,7 +77,7 @@ public final class AuthorizationResponseHandlers {
         if (token == null || !StringUtils.hasText(token.getRedirectUri())) {
             // never redirect to a uri that was not checked: it would make the server an open redirector
             log.info("an authorization request is answered with the error page: {}", error);
-            sendErrorPage(response);
+            sendErrorPage(response, HttpServletResponse.SC_BAD_REQUEST);
             return;
         }
         UriComponentsBuilder uri = UriComponentsBuilder.fromUriString(token.getRedirectUri())
@@ -105,8 +105,9 @@ public final class AuthorizationResponseHandlers {
         }
     }
 
-    private static void sendErrorPage(HttpServletResponse response) throws IOException {
-        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+    /** The page with the given status; the same body for every reason (also F-008 AC-24, AC-25: a storage failure answers it with 500). */
+    static void sendErrorPage(HttpServletResponse response, int status) throws IOException {
+        response.setStatus(status);
         response.setContentType("text/html;charset=UTF-8");
         response.setHeader("Cache-Control", "no-store");
         response.getWriter().write(ERROR_PAGE);

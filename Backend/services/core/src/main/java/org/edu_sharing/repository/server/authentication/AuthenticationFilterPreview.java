@@ -33,6 +33,8 @@ import org.edu_sharing.spring.web.SpringFilter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.edu_sharing.spring.security.server.oauth2.OAuth2TokenService;
 import org.edu_sharing.spring.security.server.oauth2.delegated.DelegatedAccessAuthenticator;
+import org.edu_sharing.spring.security.server.oauth2.delegated.JwtRequestLocalSessionFilter;
+import org.edu_sharing.spring.security.server.oauth2.delegated.RestBearerGate;
 import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 import org.springframework.context.ApplicationContext;
 
@@ -66,6 +68,19 @@ public class AuthenticationFilterPreview extends SpringFilter {
         // the preview is not covered by a delegated access token (EDUC-5), whichever way it is presented
         if (DelegatedAccessAuthenticator.isDPoPRequest(httpServletRequest)) {
             httpServletResponse.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
+
+        // F-008: decided from the unverified aud of the token, before any other authentication of the request. A token for the REST audience is
+        // accepted in a request with a request-local session only (header), refused otherwise (other path, accessToken parameter)
+        if (RestBearerGate.rejectOutsideRequestLocalSession(httpServletRequest, httpServletResponse, true)) {
+            return;
+        }
+        if (JwtRequestLocalSessionFilter.isMarked(httpServletRequest)) {
+            if (RestBearerGate.authenticate(httpServletRequest, httpServletResponse, oAuth2TokenService, delegatedAccessAuthenticator)) {
+                ServiceRegistry registry = (ServiceRegistry) AlfAppContextGate.getApplicationContext().getBean(ServiceRegistry.SERVICE_REGISTRY);
+                chainAndClearSecurityContext(req, resp, chain, registry.getAuthenticationService());
+            }
             return;
         }
 
@@ -233,6 +248,11 @@ public class AuthenticationFilterPreview extends SpringFilter {
                 return;
             }
         }
+        chainAndClearSecurityContext(req, resp, chain, authService);
+    }
+
+    private void chainAndClearSecurityContext(ServletRequest req, ServletResponse resp, FilterChain chain, AuthenticationService authService)
+            throws IOException, ServletException {
         try {
             chain.doFilter(req, resp);
         } finally {

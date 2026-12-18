@@ -15,7 +15,6 @@ import org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataAuthor
 import org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataClientAssertionDecoderFactory;
 import org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataConfig;
 import org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataDocumentStore;
-import org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataRefreshTokenGuard;
 import org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataUnresolvableRefreshAuthenticationProvider;
 import org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataRegisteredClientMapper;
 import org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataRegisteredClientRepository;
@@ -35,6 +34,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
@@ -114,6 +114,8 @@ public class OAuth2AuthorizationServerConfig {
                 .deviceAuthorizationEndpoint(Customizer.withDefaults());*/
         http.addFilterBefore(new SecurityContextStrategySwitchFilter(), org.springframework.security.web.context.SecurityContextHolderFilter.class);
 
+        // in front of every endpoint filter: answers a failure to read, store or remove an authorization or a consent (F-008 AC-20 to AC-26)
+        http.addFilterAfter(new StorageFailureFilter(), org.springframework.security.web.context.SecurityContextHolderFilter.class);
         http
                 .addFilterAfter(guestCleanupFilter, org.springframework.security.web.context.SecurityContextHolderFilter.class)
                 .securityMatcher(new OrRequestMatcher(authorizationServerConfigurer.getEndpointsMatcher(),
@@ -171,7 +173,8 @@ public class OAuth2AuthorizationServerConfig {
                         // not do is refuse a second use of the same assertion
                         .authenticationProviders(providers -> providers.forEach(provider -> {
                             if (provider instanceof JwtClientAssertionAuthenticationProvider assertionProvider) {
-                                assertionProvider.setJwtDecoderFactory(clientAssertionDecoderFactory(replayStore));
+                                assertionProvider.setJwtDecoderFactory(clientAssertionDecoderFactory(replayStore,
+                                        clientIdMetadataDocumentStore == null ? null : clientIdMetadataDocumentStore::keysForUnknownKid));
                             }
                         }))
                         // last, it replaces the invalid_client of the ones in front for a refresh by a listed client that cannot be
@@ -182,13 +185,13 @@ public class OAuth2AuthorizationServerConfig {
                         http.getSharedObject(OAuth2TokenGenerator.class), http.getSharedObject(OAuth2AuthorizationService.class),
                         dPoPProofValidator, launchTokenVerifier, ResourceTokenExchangeAuthenticationProvider.repositoryToolPermissions(),
                         () -> ResourceBinding.restAudience(ApplicationInfoList.getHomeRepository()),
-                        () -> oAuth2ConfigService.getDefaultConfig().getClientIdMetadataDocuments().getRefreshTokenMaxAge(),
+                        () -> oAuth2ConfigService.getDefaultConfig().getPublicClientRefreshTokenMaxAge(),
                         Clock.systemUTC())))
                 // RFC 9207 and the Client ID Metadata Documents in the metadata (F-005 AC-37, AC-56)
                 .authorizationServerMetadataEndpoint(m -> m.authorizationServerMetadataCustomizer(new AuthorizationServerMetadataCustomizer(() -> {
                     ClientIdMetadataRegisteredClientRepository source = registeredClientRepository.clientIdMetadataClients();
                     return source != null && source.isEnabled();
-                })));
+                }, registeredClientRepository::hasStaticPublicClient)));
         return http.build();
     }
 
@@ -204,8 +207,8 @@ public class OAuth2AuthorizationServerConfig {
      *       with {@code invalid_request};</li>
      *   <li>the {@code resource} check (F-001) inside every provider that issues tokens for the code exchange or the refresh, after all of
      *       them are in the list. A check in a provider of its own would be swallowed by the ProviderManager;</li>
-     *   <li>around the refresh, the lifetime and the reuse detection of the refresh tokens of the Client ID Metadata Documents (F-005 AC-50,
-     *       AC-51), see {@link ClientIdMetadataRefreshTokenGuard}.</li>
+     *   <li>around the refresh, the lifetime and the reuse detection of the refresh tokens of public clients (F-008 AC-12 to AC-19), and
+     *       around the code and device code exchange the hand-over of the client authentication method, see {@link RefreshTokenGuard}.</li>
      * </ul>
      */
     static void tokenEndpointProviders(List<AuthenticationProvider> providers, OAuth2TokenGenerator<? extends OAuth2Token> defaultTokenGenerator,
@@ -218,8 +221,7 @@ public class OAuth2AuthorizationServerConfig {
     }
 
     /**
-     * @param refreshTokenMaxAge the longest life of a refresh token of a client of a client metadata document, counted from the authorization
-     *                           (F-005 AC-50)
+     * @param refreshTokenMaxAge the longest life of a refresh token of a public client, counted from the authorization (F-008 AC-15)
      */
     public static void tokenEndpointProviders(List<AuthenticationProvider> providers, OAuth2TokenGenerator<? extends OAuth2Token> defaultTokenGenerator,
                                        OAuth2AuthorizationService authorizationService, DPoPProofValidator dPoPProofValidator,
@@ -241,8 +243,8 @@ public class OAuth2AuthorizationServerConfig {
                 new ResourceTokenExchangeAuthenticationProvider(authorizationService, defaultTokenGenerator, dPoPProofValidator,
                         toolPermissions, restAudience))));
         ResourceTokenRequestValidator.wrapAll(providers, authorizationService);
-        // outermost: the reuse of a rotated refresh token and the end of its life come before everything else (F-005 AC-50, AC-51)
-        new ClientIdMetadataRefreshTokenGuard(authorizationService, refreshTokenMaxAge, clock).wrapAll(providers);
+        // outermost: the reuse of a rotated refresh token and the end of its life come before everything else (F-008 AC-12 to AC-19)
+        new RefreshTokenGuard(authorizationService, refreshTokenMaxAge, clock).wrapAll(providers);
     }
 
     /**
@@ -251,6 +253,15 @@ public class OAuth2AuthorizationServerConfig {
      * as it is valid is no proof of anything)
      */
     public static JwtDecoderFactory<RegisteredClient> clientAssertionDecoderFactory(ReplayStore replayStore) {
+        return clientAssertionDecoderFactory(replayStore, null);
+    }
+
+    /**
+     * @param keyRefresher the keys of a client of a client metadata document for an assertion with an unknown {@code kid} (F-008 AC-37); null
+     *                     if there is none
+     */
+    public static JwtDecoderFactory<RegisteredClient> clientAssertionDecoderFactory(ReplayStore replayStore,
+                                                                                    Function<String, java.util.Optional<com.nimbusds.jose.jwk.JWKSet>> keyRefresher) {
         Function<RegisteredClient, OAuth2TokenValidator<Jwt>> validators = client -> new DelegatingOAuth2TokenValidator<>(
                 JwtClientAssertionDecoderFactory.DEFAULT_JWT_VALIDATOR_FACTORY.apply(client),
                 singleUseValidator(replayStore, client.getClientId()));
@@ -258,7 +269,9 @@ public class OAuth2AuthorizationServerConfig {
         factory.setJwtValidatorFactory(validators);
         // F-005 AC-44: a client of a client metadata document is verified against the keys of its document, which the safe fetcher got;
         // Spring's factory would fetch a key set url itself. The clients of the configuration stay with Spring's factory
-        ClientIdMetadataClientAssertionDecoderFactory documentClients = new ClientIdMetadataClientAssertionDecoderFactory(validators);
+        ClientIdMetadataClientAssertionDecoderFactory documentClients = keyRefresher == null
+                ? new ClientIdMetadataClientAssertionDecoderFactory(validators)
+                : new ClientIdMetadataClientAssertionDecoderFactory(validators, keyRefresher);
         return client -> ClientIdMetadataRegisteredClientMapper.isClientIdMetadataClient(client)
                 ? documentClients.createDecoder(client) : factory.createDecoder(client);
     }
@@ -326,11 +339,12 @@ public class OAuth2AuthorizationServerConfig {
     }
 
 
-    private RegisteredClientRepository staticRegisteredClients() {
+    /** The clients of the configuration that are valid. */
+    private List<RegisteredClient> staticClientList() {
         List<RegisteredClient> clients = new ArrayList<>();
         try {
             String restAudience = ResourceBinding.restAudience(ApplicationInfoList.getHomeRepository());
-            for (OAuth2Config.Client client : oAuth2ConfigService.getDefaultConfig().getClients()) {
+            for (OAuth2Config.Client client : RegisteredClientMapper.dropClientsNamingOtherClients(oAuth2ConfigService.getDefaultConfig().getClients())) {
                 try {
                     clients.add(RegisteredClientMapper.toRegisteredClient(client, restAudience));
                 } catch (Throwable e) {
@@ -344,6 +358,10 @@ public class OAuth2AuthorizationServerConfig {
             log.error("could not read the oauth2 client configuration, no client will be available", e);
         }
         warnAboutUnknownExchangeResources(clients);
+        return clients;
+    }
+
+    private static RegisteredClientRepository staticRegisteredClients(List<RegisteredClient> clients) {
         if (clients.isEmpty()) {
             log.error("no usable oauth2 client is configured, every authorization request will be rejected");
             return EMPTY_REGISTERED_CLIENT_REPOSITORY;
@@ -380,11 +398,16 @@ public class OAuth2AuthorizationServerConfig {
     @RefreshScope
     @Bean
     public ClientSources registeredClientRepository() {
+        oAuth2ConfigService.warnAboutIgnoredKeys();
         List<RegisteredClientRepository> further = new ArrayList<>();
         if (clientIdMetadataDocumentStore != null) {
             further.add(new ClientIdMetadataRegisteredClientRepository(clientIdMetadataConfig(), clientIdMetadataDocumentStore));
         }
-        return new CompositeRegisteredClientRepository(staticRegisteredClients(), further);
+        List<RegisteredClient> staticClients = staticClientList();
+        // F-008 AC-38: a static public client makes the server announce none as token endpoint authentication method
+        boolean staticPublicClient = staticClients.stream()
+                .anyMatch(client -> client.getClientAuthenticationMethods().contains(ClientAuthenticationMethod.NONE));
+        return new CompositeRegisteredClientRepository(staticRegisteredClients(staticClients), further, staticPublicClient);
     }
 
     /** The allow-list of the configuration; an empty one, which switches the feature off, if it cannot be read. */

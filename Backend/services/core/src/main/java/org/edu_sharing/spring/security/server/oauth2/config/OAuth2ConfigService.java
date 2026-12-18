@@ -18,6 +18,10 @@ import org.edu_sharing.spring.security.server.oauth2.cimd.ClientIdMetadataConfig
 import org.springframework.stereotype.Component;
 
 import java.security.GeneralSecurityException;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.List;
 import java.security.KeyFactory;
 import java.security.PrivateKey;
 import java.security.interfaces.RSAPrivateCrtKey;
@@ -29,6 +33,29 @@ import java.security.spec.RSAPublicKeySpec;
 public class OAuth2ConfigService {
 
     public static final String CONFIG_PATH = "security.authentication.oauth2";
+
+    /** The removed key of F-008 AC-16, below {@link #CONFIG_PATH}. */
+    static final String REMOVED_REFRESH_TOKEN_MAX_AGE_KEY = "clientIdMetadataDocuments.refreshTokenMaxAge";
+
+    /**
+     * F-008 AC-16: a configured {@code clientIdMetadataDocuments.refreshTokenMaxAge} is ignored; logs a warning that names its successor.
+     *
+     * @return the warnings that were logged
+     */
+    public List<String> warnAboutIgnoredKeys() {
+        return warnAboutIgnoredKeys(LightbendConfigLoader.get().getConfig(CONFIG_PATH));
+    }
+
+    static List<String> warnAboutIgnoredKeys(Config oauth2) {
+        List<String> warnings = new ArrayList<>();
+        if (oauth2.hasPath(REMOVED_REFRESH_TOKEN_MAX_AGE_KEY)) {
+            String warning = CONFIG_PATH + "." + REMOVED_REFRESH_TOKEN_MAX_AGE_KEY + " is ignored, use " + CONFIG_PATH
+                    + ".publicClientRefreshTokenMaxAge (or refreshTokenMaxAge of a static client)";
+            log.warn(warning);
+            warnings.add(warning);
+        }
+        return warnings;
+    }
 
     public OAuth2Config getDefaultConfig() {
         Config config = LightbendConfigLoader.get().getConfig(CONFIG_PATH);
@@ -42,7 +69,12 @@ public class OAuth2ConfigService {
      * @param restAudience the audience of the REST API, which no entry may list as resource; null if it is not known
      */
     public ClientIdMetadataConfig getClientIdMetadataConfig(String issuer, String restAudience) {
-        return ClientIdMetadataConfig.of(getDefaultConfig().getClientIdMetadataDocuments().getEntries(), issuer, restAudience);
+        OAuth2Config config = getDefaultConfig();
+        Set<String> staticClientIds = new HashSet<>();
+        if (config.getClients() != null) {
+            config.getClients().forEach(client -> staticClientIds.add(client.getClientId()));
+        }
+        return ClientIdMetadataConfig.of(config.getClientIdMetadataDocuments().getEntries(), issuer, restAudience, staticClientIds);
     }
 
 

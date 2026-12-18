@@ -365,4 +365,24 @@ class RegisteredClientMapperTest {
         // Assert
         assertTrue(e.getMessage().contains("resources"));
     }
+
+    @Test
+    @DisplayName("F-008 AC-15 maps the maximum age of the refresh token of a static client to a client setting, refuses one that is not positive")
+    void mapsTheMaximumAgeOfTheRefreshTokenOfAStaticClient() {
+        // Arrange
+        OAuth2Config.Client withAge = clientWithResources(List.of());
+        withAge.setRefreshTokenMaxAge(Duration.ofDays(90));
+        OAuth2Config.Client withoutAge = clientWithResources(List.of());
+        OAuth2Config.Client zero = clientWithResources(List.of());
+        zero.setRefreshTokenMaxAge(Duration.ZERO);
+
+        // Act
+        RegisteredClient mapped = RegisteredClientMapper.toRegisteredClient(withAge, REST_AUDIENCE);
+        RegisteredClient unset = RegisteredClientMapper.toRegisteredClient(withoutAge, REST_AUDIENCE);
+
+        // Assert
+        assertEquals(Duration.ofDays(90), mapped.getClientSettings().getSetting(RefreshTokenGuard.SETTING_REFRESH_TOKEN_MAX_AGE));
+        assertNull(unset.getClientSettings().getSetting(RefreshTokenGuard.SETTING_REFRESH_TOKEN_MAX_AGE));
+        assertThrows(IllegalArgumentException.class, () -> RegisteredClientMapper.toRegisteredClient(zero, REST_AUDIENCE));
+    }
 }

@@ -14,6 +14,8 @@ import org.edu_sharing.spring.conditions.ConditionalOnProperty;
 import org.edu_sharing.spring.security.server.oauth2.OAuth2TokenService;
 import org.edu_sharing.spring.security.server.oauth2.ResourceAudienceTokenCustomizer;
 import org.edu_sharing.spring.security.server.oauth2.config.OAuth2ConfigService;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.oauth2.server.authorization.token.JwtEncodingContext;
@@ -26,10 +28,15 @@ import org.springframework.security.oauth2.server.authorization.token.OAuth2Toke
 @ConditionalOnProperty(name = OAuth2ConfigService.CONFIG_PATH + ".enabled", havingValue = "true")
 public class DelegatedAccessConfiguration {
 
-    /** Redis when the deployment configures it for the sessions ({@code conf/redisson.yaml}), otherwise memory (single node). */
+    /**
+     * Chosen by {@code security.authentication.oauth2.replayStore} (F-008 AC-27 to AC-32): Redis when the deployment configures it for the
+     * sessions ({@code conf/redisson.yaml}), otherwise memory (single node, refused in a cluster).
+     */
     @Bean
-    public ReplayStore replayStore() {
-        return ReplayStoreFactory.create(ReplayStoreFactory.defaultRedissonConfig());
+    public ReplayStore replayStore(OAuth2ConfigService configService, CacheManager cacheManager) {
+        // the cluster plugin makes its Hazelcast cache manager the primary one; without it the primary one is the local map of the core
+        boolean cluster = !(cacheManager instanceof ConcurrentMapCacheManager);
+        return ReplayStoreFactory.create(ReplayStoreFactory.defaultRedissonConfig(), configService.getDefaultConfig().getReplayStore(), cluster);
     }
 
     /** The nonce key is derived from the signing key of the authorization server, which is the same on all nodes ({@code oauth2_private_key} of the home application, shared by the cluster). */

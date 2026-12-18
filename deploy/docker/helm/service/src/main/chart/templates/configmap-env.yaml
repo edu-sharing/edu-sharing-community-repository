@@ -65,6 +65,8 @@ data:
   REPOSITORY_SERVICE_HOME_COOKIE_ATTRIBUTES: {{ .Values.config.home.cookieAttributes | quote }}
   REPOSITORY_SERVICE_HOME_CUSTOM_HTML_HEADERS: {{ .Values.config.home.customHtmlHeaders | quote }}
   REPOSITORY_SERVICE_OAUTH2_ENABLED: {{ .Values.config.oauth2.enabled | quote }}
+  REPOSITORY_SERVICE_OAUTH2_REPLAY_STORE: {{ .Values.config.oauth2.replayStore | quote }}
+  REPOSITORY_SERVICE_OAUTH2_PUBLIC_CLIENT_REFRESH_TOKEN_MAX_AGE: {{ .Values.config.oauth2.publicClientRefreshTokenMaxAge | quote }}
   {{- range $k, $v := .Values.config.oauth2.clientIdMetadataDocuments }}
   REPOSITORY_SERVICE_OAUTH2_CIMD_{{ $k | upper }}: {{ $v | toJson | quote }}
   {{- end }}

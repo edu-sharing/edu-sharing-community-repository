@@ -47,6 +47,7 @@ final class RegisteredClientMapper {
                 log.warn("client {} authenticates with \"private_key_jwt\" but has a clientSecret configured, ignoring "
                         + "the secret - it proves itself with its key", c.getClientId());
             } else {
+                checkSecretEncoding(c);
                 builder.clientSecret(c.getClientSecret());
             }
         }
@@ -54,10 +55,12 @@ final class RegisteredClientMapper {
         // a public client holds no secret, so the code verifier is the only thing tying the token request
         // back to whoever started the flow. the same goes for a client matching its redirect uri by
         // pattern: pkce is what keeps a code that reached the wrong url from being worth anything
-        boolean requireProofKey = c.isRequireProofKey() || c.isPublicClient() || !c.getRedirectUriPatterns().isEmpty();
+        // a client with resources is the one an MCP server talks for (F-008 AC-41)
+        List<String> resources = validResources(c, restAudience);
+        boolean requireProofKey = c.isRequireProofKey() || c.isPublicClient() || !c.getRedirectUriPatterns().isEmpty() || !resources.isEmpty();
         if (requireProofKey && !c.isRequireProofKey()) {
             log.info("enforcing pkce for oauth2 client {} ({})", c.getClientId(),
-                    c.isPublicClient() ? "public client" : "uses redirectUriPatterns");
+                    c.isPublicClient() ? "public client" : !c.getRedirectUriPatterns().isEmpty() ? "uses redirectUriPatterns" : "has resources");
         }
         ClientSettings.Builder clientSettings = ClientSettings.builder()
                 .requireAuthorizationConsent(c.isRequireConsent())
@@ -66,7 +69,6 @@ final class RegisteredClientMapper {
             clientSettings.setting(RedirectUriPatternValidator.SETTING_REDIRECT_URI_PATTERNS,
                     List.copyOf(c.getRedirectUriPatterns()));
         }
-        List<String> resources = validResources(c, restAudience);
         if (!resources.isEmpty()) {
             clientSettings.setting(ResourceBinding.SETTING_RESOURCES, resources);
         }
@@ -81,6 +83,13 @@ final class RegisteredClientMapper {
         boolean forceRefreshToken = resolveForceRefreshToken(c);
         if (forceRefreshToken) {
             clientSettings.setting(PublicClientRefreshTokenGenerator.SETTING_FORCE_REFRESH_TOKEN, true);
+        }
+        if (c.getRefreshTokenMaxAge() != null) {
+            if (c.getRefreshTokenMaxAge().isZero() || c.getRefreshTokenMaxAge().isNegative()) {
+                throw new IllegalArgumentException("refreshTokenMaxAge must be positive");
+            }
+            // F-008 AC-15; read by RefreshTokenGuard, which applies it to a client with the method none only
+            clientSettings.setting(RefreshTokenGuard.SETTING_REFRESH_TOKEN_MAX_AGE, c.getRefreshTokenMaxAge());
         }
         builder.clientSettings(clientSettings.build());
 
@@ -113,6 +122,56 @@ final class RegisteredClientMapper {
         c.getAuthorizationGrantTypes().forEach(gt -> builder.authorizationGrantType(new AuthorizationGrantType(gt)));
         c.getScopes().forEach(builder::scope);
         return builder.build();
+    }
+
+    /**
+     * F-008 AC-33: a client whose {@code resources} or {@code exchangeFrom} entry is the client id of another static client is dropped with an
+     * error: an access token for that audience would be taken for a token of the other client. Used at startup and on a refresh of the
+     * configuration.
+     *
+     * @return the clients that stay, in order
+     */
+    static List<OAuth2Config.Client> dropClientsNamingOtherClients(List<OAuth2Config.Client> clients) {
+        Set<String> ids = new java.util.HashSet<>();
+        clients.forEach(client -> ids.add(client.getClientId()));
+        List<OAuth2Config.Client> kept = new java.util.ArrayList<>();
+        for (OAuth2Config.Client client : clients) {
+            String clash = java.util.stream.Stream.concat(
+                            client.getResources() == null ? java.util.stream.Stream.<String>empty() : client.getResources().stream(),
+                            client.getExchangeFrom() == null ? java.util.stream.Stream.<String>empty() : client.getExchangeFrom().stream())
+                    .filter(entry -> entry != null && !entry.equals(client.getClientId()) && ids.contains(entry))
+                    .findFirst().orElse(null);
+            if (clash != null) {
+                log.error("oauth2 client {} is misconfigured and will not be available: a resources or exchangeFrom entry is the client id of another client ({})",
+                        client.getClientId(), clash);
+            } else {
+                kept.add(client);
+            }
+        }
+        return kept;
+    }
+
+    /**
+     * The encodings of Spring's delegating password encoder ({@code PasswordEncoderFactories#createDelegatingPasswordEncoder}), which checks the
+     * secrets of the clients. It cannot be asked which ones it knows (a secret with an unknown prefix just does not match), so they are listed.
+     */
+    private static final Set<String> KNOWN_SECRET_ENCODINGS = Set.of("bcrypt", "ldap", "MD4", "MD5", "noop", "pbkdf2",
+            "pbkdf2@SpringSecurity_v5_8", "scrypt", "scrypt@SpringSecurity_v5_8", "SHA-1", "SHA-256", "sha256", "argon2",
+            "argon2@SpringSecurity_v5_8");
+
+    /**
+     * F-008 AC-39, AC-40: a secret has the prefix of an encoding the delegating password encoder knows ({@code {bcrypt}}, ...), else the client
+     * is refused with an error; {@code {noop}} (plain text) is only warned about, by client id, never the secret.
+     */
+    private static void checkSecretEncoding(OAuth2Config.Client c) {
+        String secret = c.getClientSecret();
+        int end = secret.startsWith("{") ? secret.indexOf('}') : -1;
+        if (end < 0 || !KNOWN_SECRET_ENCODINGS.contains(secret.substring(1, end))) {
+            throw new IllegalArgumentException("the clientSecret has no prefix of a known encoding, such as {bcrypt}");
+        }
+        if (secret.startsWith("{noop}")) {
+            log.warn("oauth2 client {} has a plain text clientSecret ({noop}), use {bcrypt} outside development", c.getClientId());
+        }
     }
 
     /**

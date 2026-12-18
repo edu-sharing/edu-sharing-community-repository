@@ -418,6 +418,25 @@ class ResourceTokenExchangeAuthenticationProviderTest {
     }
 
     @Test
+    @DisplayName("F-008 AC-26 a token exchange whose authorization cannot be stored issues no token and is answered as a server error")
+    void aTokenExchangeWhoseAuthorizationCannotBeStoredIssuesNoToken() {
+        // Arrange
+        ProviderManager chain = chain();
+        OAuth2Authorization subject = fixture.subject();
+        org.mockito.Mockito.doThrow(new org.edu_sharing.spring.security.server.oauth2.persistence.OAuth2StorageException("cannot be stored"))
+                .when(fixture.authorizationService).save(any());
+        Authentication[] issued = new Authentication[1];
+
+        // Act
+        StorageFailureProbe.Answer answer = StorageFailureProbe.run("/oauth2server/token", () -> issued[0] = chain.authenticate(fixture.exchange(subject)));
+
+        // Assert
+        assertNull(issued[0], "no token was issued, no other provider answered");
+        assertEquals(500, answer.status());
+        assertEquals("{\"error\":\"server_error\"}", answer.body());
+    }
+
+    @Test
     @DisplayName("F-002 AC-27 the provider chain refuses and does not issue a token through another provider")
     void theProviderChainRefusesAndDoesNotIssueATokenThroughAnotherProvider() {
         // Arrange

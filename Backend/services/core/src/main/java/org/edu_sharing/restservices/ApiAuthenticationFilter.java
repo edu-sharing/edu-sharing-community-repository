@@ -25,8 +25,10 @@ import org.edu_sharing.service.authority.AuthorityServiceHelper;
 import org.edu_sharing.service.config.ConfigServiceFactory;
 import org.edu_sharing.service.toolpermission.ToolPermissionServiceFactory;
 import org.edu_sharing.spring.security.basic.CSRFConfig;
+import org.edu_sharing.spring.security.server.oauth2.BearerTokenParser;
 import org.edu_sharing.spring.security.server.oauth2.OAuth2TokenService;
 import org.edu_sharing.spring.security.server.oauth2.delegated.DelegatedAccessAuthenticator;
+import org.edu_sharing.spring.security.server.oauth2.delegated.RestBearerGate;
 import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 import org.springframework.context.ApplicationContext;
 
@@ -116,6 +118,12 @@ public class ApiAuthenticationFilter implements jakarta.servlet.Filter {
             return;
         }
 
+        // F-008: a malformed bearer header and a token for the REST audience outside a request-local session are refused before any session is used
+        if (!isSelfValidatedBearerEndpoint(httpReq.getPathInfo())
+                && RestBearerGate.rejectOutsideRequestLocalSession(httpReq, httpResp, false)) {
+            return;
+        }
+
         if (handleRenderTokenRequest(httpReq, httpResp, chain)) {
             return;
         }
@@ -138,12 +146,13 @@ public class ApiAuthenticationFilter implements jakarta.servlet.Filter {
                 if (validatedAuth != null) {
                     validatedAuth = applyValidatedAuth(authTool, validatedAuth, session, httpReq, httpResp);
                 }
-            } else if (authHdr.length() > 6 && authHdr.substring(0, 6).equalsIgnoreCase("Bearer")
+            } else if (BearerTokenParser.startsWithBearer(authHdr)
                     && !isSelfValidatedBearerEndpoint(httpReq.getPathInfo())) {
 
                 logger.info("auth is OAuth");
 
-                String accessToken = authHdr.substring(6).trim();
+                // a well formed header, a malformed one was refused above
+                String accessToken = BearerTokenParser.fromHeader(authHdr);
 
                 if(oAuth2TokenService != null){
                     try {

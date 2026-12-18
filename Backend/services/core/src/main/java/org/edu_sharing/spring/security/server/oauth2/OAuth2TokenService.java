@@ -4,7 +4,6 @@ import com.nimbusds.jwt.JWTParser;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
-import org.edu_sharing.repository.client.tools.CCConstants;
 import org.edu_sharing.repository.server.tools.ApplicationInfo;
 import org.edu_sharing.repository.server.tools.ApplicationInfoList;
 import org.edu_sharing.spring.security.server.oauth2.config.OAuth2ConfigService;
@@ -248,17 +247,8 @@ public class OAuth2TokenService {
         return client != null && ResourceBinding.resources(client).isEmpty();
     }
 
+    /** The access token of a request: the {@code accessToken} query parameter, else the bearer header (F-008 AC-5, AC-7, {@link BearerTokenParser}). */
     public String getAccessToken(HttpServletRequest request) {
-
-        String accessToken = request.getParameter(CCConstants.REQUEST_PARAM_ACCESSTOKEN);
-        if(accessToken != null && !accessToken.trim().isEmpty()) return accessToken;
-
-        String authHdr = request.getHeader("Authorization");
-        if (authHdr != null) {
-            if (authHdr.length() > 6 && authHdr.substring(0, 6).equalsIgnoreCase("Bearer")) {
-                return authHdr.substring(6).trim();
-            }
-        }
-        return null;
+        return BearerTokenParser.fromRequest(request);
     }
 }

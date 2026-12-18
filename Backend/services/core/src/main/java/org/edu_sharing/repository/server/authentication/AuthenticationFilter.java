@@ -22,6 +22,8 @@ import org.edu_sharing.service.nodeservice.CallSourceHelper;
 import org.edu_sharing.service.toolpermission.ToolPermissionServiceFactory;
 import org.edu_sharing.spring.security.server.oauth2.OAuth2TokenService;
 import org.edu_sharing.spring.security.server.oauth2.delegated.DelegatedAccessAuthenticator;
+import org.edu_sharing.spring.security.server.oauth2.delegated.JwtRequestLocalSessionFilter;
+import org.edu_sharing.spring.security.server.oauth2.delegated.RestBearerGate;
 import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 import org.springframework.context.ApplicationContext;
 
@@ -90,7 +92,19 @@ public class AuthenticationFilter implements jakarta.servlet.Filter {
 			}
 			return;
 		}
-	        
+
+		// F-008: decided from the unverified aud of the token, before the webdav redirect and before any other authentication of the request.
+		// A token for the REST audience is accepted in a request with a request-local session only (/eduservlet/download), refused otherwise
+		if (RestBearerGate.rejectOutsideRequestLocalSession(httpReq, httpRes, true)) {
+			return;
+		}
+		if (JwtRequestLocalSessionFilter.isMarked(httpReq)) {
+			if (RestBearerGate.authenticate(httpReq, httpRes, oAuth2TokenService, delegatedAccessAuthenticator)) {
+				chain.doFilter(req, res);
+			}
+			return;
+		}
+
 	    //alfresco WEBDAV fix (was done in index.jsp before but this is protected by this filter)
 	    if (httpReq.getMethod().equalsIgnoreCase("PROPFIND") ||
 	    		httpReq.getMethod().equalsIgnoreCase("OPTIONS"))

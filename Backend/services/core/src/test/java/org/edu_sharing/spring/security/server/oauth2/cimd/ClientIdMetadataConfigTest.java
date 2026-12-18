@@ -139,7 +139,7 @@ class ClientIdMetadataConfigTest {
         assertFalse(empty.isEnabled());
         assertFalse(missing.isEnabled());
         assertFalse(fromReference.isEnabled(), "the reference configuration allows no client");
-        assertEquals(Duration.ofDays(30), defaults.getClientIdMetadataDocuments().getRefreshTokenMaxAge());
+        assertEquals(Duration.ofDays(30), defaults.getPublicClientRefreshTokenMaxAge());
         assertEquals(Duration.ofDays(7), defaults.getClientIdMetadataDocuments().getStaleMaxAge());
         assertNull(repository.findByClientId(CLIENT_ID));
         assertNull(repository.findById(ClientIdMetadataRegisteredClientMapper.idOf(CLIENT_ID)));

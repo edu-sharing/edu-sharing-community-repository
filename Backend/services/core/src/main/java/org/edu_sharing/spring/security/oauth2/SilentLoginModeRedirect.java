@@ -10,11 +10,11 @@ import org.edu_sharing.alfresco.lightbend.LightbendConfigLoader;
 import org.edu_sharing.alfresco.policy.NodeCustomizationPolicies;
 import org.edu_sharing.alfresco.service.config.model.Config;
 import org.edu_sharing.alfresco.service.config.model.LoginSilentMode;
-import org.edu_sharing.repository.client.tools.CCConstants;
 import org.edu_sharing.repository.server.authentication.AuthenticationFilter;
 import org.edu_sharing.repository.server.authentication.ContextManagementFilter;
 import org.edu_sharing.service.config.ConfigServiceFactory;
 import org.edu_sharing.spring.ApplicationContextFactory;
+import org.edu_sharing.spring.security.server.oauth2.BearerTokenParser;
 import org.edu_sharing.spring.security.oauth2.config.OAuth2ClientProperties;
 import org.edu_sharing.spring.security.oauth2.config.OAuth2ConfigProvider;
 import org.springframework.core.env.Profiles;
@@ -92,7 +92,7 @@ public class SilentLoginModeRedirect {
         if(request.getParameter("ticket") != null
                 || request.getHeader("Authorization") != null
                 || ContextManagementFilter.accessTool.get() != null
-                || request.getParameter(CCConstants.REQUEST_PARAM_ACCESSTOKEN) != null){
+                || BearerTokenParser.fromQuery(request) != null){
             log.debug("another auth method forced");
             return false;
         }

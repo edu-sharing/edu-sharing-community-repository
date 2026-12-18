@@ -12,6 +12,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.edu_sharing.repository.server.AuthenticationToolAPI;
 import org.edu_sharing.repository.server.tools.ApplicationInfoList;
 import org.edu_sharing.restservices.ApiAuthenticationFilter;
+import org.edu_sharing.spring.security.server.oauth2.BearerTokenParser;
 import org.edu_sharing.spring.security.server.oauth2.ResourceBinding;
 
 import java.io.IOException;
@@ -21,8 +22,8 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * Keeps a call with a DPoP bound access token ({@code Authorization: DPoP}, EDUC-5) or with a bearer token for the REST API (F-004: a JWT whose
- * {@code aud} contains the REST audience, on {@code /rest/*} or {@code /graphql}) away from the HTTP session of the caller: the rest of the
+ * Keeps a call with a DPoP bound access token ({@code Authorization: DPoP}, EDUC-5) or with a bearer token for the REST API (F-004, F-008: a JWT whose
+ * {@code aud} contains the REST audience, on {@code /rest/*}, {@code /graphql}, {@code /preview} or {@code /eduservlet/download}) away from the HTTP session of the caller: the rest of the
  * chain gets a request with a session that lives for this request only ({@link RequestLocalSessionRequest}). When the request is done the ticket
  * that was created for it is ended and the session is invalidated; a session the caller sent along (JSESSIONID) is neither read nor changed.
  * <p>
@@ -34,9 +35,13 @@ import java.util.function.Supplier;
 @Slf4j
 public class JwtRequestLocalSessionFilter implements Filter {
 
-    private static final String BEARER = "Bearer";
+    /** Request attribute set for a request that got a request-local session because of a bearer token for the REST audience (F-008 AC-11). */
+    public static final String REQUEST_LOCAL_ATTRIBUTE = JwtRequestLocalSessionFilter.class.getName() + ".REST_BEARER_REQUEST_LOCAL";
+
     private static final String REST_PATH = "/rest";
     private static final String GRAPHQL_PATH = "/graphql";
+    private static final String PREVIEW_PATH = "/preview";
+    private static final String DOWNLOAD_PATH = "/eduservlet/download";
 
     private final Consumer<String> ticketEnd;
     private final Supplier<String> restAudience;
@@ -64,19 +69,25 @@ public class JwtRequestLocalSessionFilter implements Filter {
     }
 
     /**
-     * Whether the request is a bearer call for the REST API of this repository, i.e. gets a request-local session: {@code Authorization:
-     * Bearer <jwt>} (scheme case-insensitive) whose unverified {@code aud} contains the REST audience, on {@code /rest/*} (but not on a
-     * self-validated bearer endpoint) or {@code /graphql}. Any parse failure means no.
+     * Whether the request is a bearer call for the REST audience of this repository that gets a request-local session: {@code Authorization:
+     * Bearer <jwt>} (F-008 AC-7) whose unverified {@code aud} contains the REST audience, on {@code /rest/*} (but not on a self-validated bearer
+     * endpoint), {@code /graphql}, {@code /preview} or {@code /eduservlet/download} (F-008 AC-2, AC-10). Any parse failure means no.
      */
     public static boolean isRestBearerRequest(HttpServletRequest request) {
         return isRestBearerRequest(request, JwtRequestLocalSessionFilter::homeRestAudience);
     }
 
     static boolean isRestBearerRequest(HttpServletRequest request, Supplier<String> restAudience) {
-        String token = bearerToken(request.getHeader("Authorization"));
-        if (token == null || !isRestOrGraphqlPath(request)) {
-            return false;
-        }
+        String token = BearerTokenParser.fromHeader(request.getHeader("Authorization"));
+        return token != null && isRequestLocalPath(request) && isRestAudienceToken(token, restAudience);
+    }
+
+    /** Whether the unverified {@code aud} of the token contains the REST audience of the home repository. Any parse failure means no. */
+    public static boolean isRestAudienceToken(String token) {
+        return isRestAudienceToken(token, JwtRequestLocalSessionFilter::homeRestAudience);
+    }
+
+    static boolean isRestAudienceToken(String token, Supplier<String> restAudience) {
         List<String> audience;
         try {
             audience = JWTParser.parse(token).getJWTClaimsSet().getAudience();
@@ -90,48 +101,47 @@ public class JwtRequestLocalSessionFilter implements Filter {
         return rest != null && audience.contains(rest);
     }
 
-    /** The token of an {@code Authorization: Bearer <token>} header; null for any other header. */
-    static String bearerToken(String authorizationHeader) {
-        if (authorizationHeader == null || authorizationHeader.length() <= BEARER.length() + 1
-                || !authorizationHeader.regionMatches(true, 0, BEARER, 0, BEARER.length())
-                || !Character.isWhitespace(authorizationHeader.charAt(BEARER.length()))) {
-            return null;
-        }
-        String token = authorizationHeader.substring(BEARER.length()).trim();
-        return token.isEmpty() ? null : token;
+    /** Whether the filter marked the request as one with a request-local session for a bearer token for the REST audience (also through wrappers). */
+    public static boolean isMarked(ServletRequest request) {
+        return Boolean.TRUE.equals(request.getAttribute(REQUEST_LOCAL_ATTRIBUTE));
     }
 
-    /** {@code /rest/*} except the self-validated bearer endpoints, and {@code /graphql}, relative to the context path. */
-    private static boolean isRestOrGraphqlPath(HttpServletRequest request) {
-        String uri = request.getRequestURI();
-        if (uri == null) {
+    /**
+     * The paths with a request-local session for a bearer token for the REST audience, decided from the decoded, normalised path of the servlet
+     * container ({@code getServletPath} plus {@code getPathInfo}, F-008 AC-10), not from the raw request URI: {@code /rest/*} except the
+     * self-validated bearer endpoints, {@code /graphql} (no path info), {@code /preview} and {@code /eduservlet/download}.
+     */
+    private static boolean isRequestLocalPath(HttpServletRequest request) {
+        String servletPath = request.getServletPath();
+        String pathInfo = request.getPathInfo();
+        if (servletPath == null) {
             return false;
         }
-        String context = request.getContextPath();
-        if (context != null && !context.isEmpty() && uri.startsWith(context)) {
-            uri = uri.substring(context.length());
-        }
-        int parameters = uri.indexOf(';');
-        if (parameters >= 0) {
-            uri = uri.substring(0, parameters);
-        }
-        if (uri.equals(GRAPHQL_PATH) || uri.startsWith(GRAPHQL_PATH + "/")) {
+        if (servletPath.equals(GRAPHQL_PATH)) {
             return true;
         }
-        if (!uri.startsWith(REST_PATH + "/")) {
-            return false;
+        if (servletPath.equals(REST_PATH)) {
+            return !ApiAuthenticationFilter.isSelfValidatedBearerEndpoint(pathInfo);
         }
-        return !ApiAuthenticationFilter.isSelfValidatedBearerEndpoint(uri.substring(REST_PATH.length()));
+        String path = servletPath + (pathInfo == null ? "" : pathInfo);
+        return path.equals(PREVIEW_PATH) || path.equals(DOWNLOAD_PATH);
     }
 
     @Override
     public void doFilter(ServletRequest req, ServletResponse res, FilterChain chain) throws IOException, ServletException {
-        if (!(req instanceof HttpServletRequest http)
-                || !(DelegatedAccessAuthenticator.isDPoPRequest(http) || isRestBearerRequest(http, restAudience))) {
+        if (!(req instanceof HttpServletRequest http)) {
+            chain.doFilter(req, res);
+            return;
+        }
+        boolean restBearer = isRestBearerRequest(http, restAudience);
+        if (!(DelegatedAccessAuthenticator.isDPoPRequest(http) || restBearer)) {
             chain.doFilter(req, res);
             return;
         }
         RequestLocalSessionRequest wrapped = new RequestLocalSessionRequest(http);
+        if (restBearer) {
+            wrapped.setAttribute(REQUEST_LOCAL_ATTRIBUTE, Boolean.TRUE);
+        }
         try {
             chain.doFilter(wrapped, res);
         } finally {

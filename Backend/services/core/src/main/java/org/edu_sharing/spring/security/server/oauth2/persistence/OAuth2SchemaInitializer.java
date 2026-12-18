@@ -13,6 +13,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.SQLException;
 
 @Slf4j
 @Component("oAuth2SchemaInitializer")
@@ -50,10 +51,19 @@ public class OAuth2SchemaInitializer {
         executeSql("ALTER TABLE oauth2_authorization ADD COLUMN IF NOT EXISTS parent_id varchar(100)");
         executeSql("CREATE INDEX IF NOT EXISTS idx_oauth2_authorization_parent_id ON oauth2_authorization (parent_id)");
 
-        // the sha-256 hash of the refresh token that was rotated last (F-005 AC-51), to recognise the reuse of a rotated token. additive and
-        // idempotent, rows that exist stay valid (no value)
+        // the column of the earlier design of the reuse detection (F-005 AC-51): the hash of the refresh token rotated last. it is no longer read
+        // or written (F-008 AC-14), but stays so that a rollback of the application finds it. additive and idempotent, rows that exist stay valid
         executeSql("ALTER TABLE oauth2_authorization ADD COLUMN IF NOT EXISTS rotated_refresh_token_hash varchar(100)");
         executeSql("CREATE INDEX IF NOT EXISTS idx_oauth2_authorization_rotated_refresh_token_hash ON oauth2_authorization (rotated_refresh_token_hash)");
+
+        // the sha-256 hash of every refresh token rotated out of an authorization of a public client (F-008 AC-12), to recognise the reuse of
+        // any of them. the hash is the primary key, so that of two concurrent refreshes with the same token only one insert succeeds. the rows
+        // go with their authorization
+        executeSql("CREATE TABLE IF NOT EXISTS oauth2_rotated_refresh_token ("
+                + "hash varchar(100) NOT NULL PRIMARY KEY, "
+                + "authorization_id varchar(100) NOT NULL REFERENCES oauth2_authorization (id) ON DELETE CASCADE)");
+        executeSql("CREATE INDEX IF NOT EXISTS idx_oauth2_rotated_refresh_token_authorization_id ON oauth2_rotated_refresh_token (authorization_id)");
+        copyRotatedHashes();
 
         // the last good client metadata document of an allowed client (F-005 AC-38): id is the base64url sha-256 of the client id, 43
         // characters, the same on every node. nothing of the tables above is touched
@@ -63,6 +73,37 @@ public class OAuth2SchemaInitializer {
                 + "document text NOT NULL, "
                 + "fetched_at timestamptz NOT NULL, "
                 + "expires_at timestamptz NOT NULL)");
+    }
+
+    /**
+     * F-008 AC-14: a hash of the old column that is not in the table yet is copied. Idempotent, also when several nodes start at once: a node
+     * whose statement meets the rows of another one (unique violation) runs it again, which then copies what is still missing. Plain SQL
+     * without {@code ON CONFLICT}, so that it runs on the PostgreSQL of the deployment and on the H2 of the tests alike.
+     */
+    private void copyRotatedHashes() throws Exception {
+        String sql = "INSERT INTO oauth2_rotated_refresh_token (hash, authorization_id) "
+                + "SELECT a.rotated_refresh_token_hash, a.id FROM oauth2_authorization a WHERE a.rotated_refresh_token_hash IS NOT NULL "
+                + "AND NOT EXISTS (SELECT 1 FROM oauth2_rotated_refresh_token r WHERE r.hash = a.rotated_refresh_token_hash)";
+        for (int attempt = 1; ; attempt++) {
+            try {
+                executeSql(sql);
+                return;
+            } catch (SQLException e) {
+                if (attempt >= 3 || !isUniqueViolation(e)) {
+                    throw e;
+                }
+                log.info("the rotated refresh token hashes are copied by another node as well, running the copy again");
+            }
+        }
+    }
+
+    private static boolean isUniqueViolation(SQLException e) {
+        for (SQLException current = e; current != null; current = current.getNextException()) {
+            if ("23505".equals(current.getSQLState())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean tableExists(String tableName) {

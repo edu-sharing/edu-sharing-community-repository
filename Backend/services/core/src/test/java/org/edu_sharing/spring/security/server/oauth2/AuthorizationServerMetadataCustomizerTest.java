@@ -68,7 +68,7 @@ class AuthorizationServerMetadataCustomizerTest {
     }
 
     @Test
-    @DisplayName("F-005 AC-56 announces CIMD and none only with a non-empty list")
+    @DisplayName("F-005 AC-56 announces CIMD only with a non-empty list and none with it or a static public client")
     void announcesCimdAndNoneOnlyWithANonEmptyList() throws Exception {
         // Arrange
         AuthorizationServerMetadataCustomizer empty = new AuthorizationServerMetadataCustomizer(() -> false);

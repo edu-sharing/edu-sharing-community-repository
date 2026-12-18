@@ -68,6 +68,8 @@ final class AuthorizationEndpointHarness {
     final CimdFlowFixture fixture;
     final InMemoryOAuth2AuthorizationConsentService consents = new InMemoryOAuth2AuthorizationConsentService();
     final OAuth2AuthorizationEndpointFilter filter;
+    /** A filter in front of the endpoint filter (F-008 AC-24), or null. */
+    jakarta.servlet.Filter outer;
 
     AuthorizationEndpointHarness(CimdFlowFixture fixture) {
         this.fixture = fixture;
@@ -137,7 +139,11 @@ final class AuthorizationEndpointHarness {
             }).when(response).setContentType(anyString());
             when(response.getWriter()).thenReturn(new PrintWriter(body));
             FilterChain chain = (req, res) -> passedOn.set(true);
-            filter.doFilter(request(method, parameters), response, chain);
+            if (outer == null) {
+                filter.doFilter(request(method, parameters), response, chain);
+            } else {
+                outer.doFilter(request(method, parameters), response, (rq, rs) -> filter.doFilter(rq, rs, chain));
+            }
             return new Result(redirect.get(), status.get(), contentType.get(), body.toString(), passedOn.get());
         } catch (Exception e) {
             throw new IllegalStateException(e);

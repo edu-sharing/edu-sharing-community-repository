@@ -14,6 +14,11 @@ public interface ClientSources extends RegisteredClientRepository {
     /** The clients of the configuration only; looking one up never makes an outbound request. */
     RegisteredClientRepository staticClients();
 
+    /** Whether a static client authenticates with {@code none} (F-008 AC-38). */
+    default boolean hasStaticPublicClient() {
+        return false;
+    }
+
     /** The source of the Client ID Metadata Documents, null if there is none. */
     ClientIdMetadataRegisteredClientRepository clientIdMetadataClients();
 }

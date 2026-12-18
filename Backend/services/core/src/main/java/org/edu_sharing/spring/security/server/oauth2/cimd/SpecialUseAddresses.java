@@ -68,13 +68,15 @@ final class SpecialUseAddresses {
             v4("240.0.0.0", 4));      // reserved, includes the broadcast address
 
     private static final List<Prefix> IPV6 = List.of(
-            v6("::", 128),            // unspecified
-            v6("::1", 128),           // loopback
+            v6("::", 96),             // unspecified, loopback and the deprecated IPv4-compatible addresses
             v6("64:ff9b::", 96),      // NAT64, embeds an IPv4 address
+            v6("64:ff9b:1::", 48),    // local-use NAT64, embeds an IPv4 address
             v6("100::", 64),          // discard-only
             v6("2001::", 23),         // IETF protocol assignments, includes Teredo
             v6("2001:db8::", 32),     // documentation
             v6("2002::", 16),         // 6to4, embeds an IPv4 address
+            v6("3fff::", 20),         // documentation
+            v6("5f00::", 16),         // segment routing SIDs
             v6("fc00::", 7),          // unique local
             v6("fe80::", 10),         // link-local
             v6("fec0::", 10),         // site-local, deprecated

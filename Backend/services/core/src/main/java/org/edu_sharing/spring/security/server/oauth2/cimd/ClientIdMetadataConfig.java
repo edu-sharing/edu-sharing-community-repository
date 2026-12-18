@@ -52,12 +52,20 @@ public final class ClientIdMetadataConfig {
      * @param restAudience the audience of the REST API, which no entry may list as resource; null if it is not known
      */
     public static ClientIdMetadataConfig of(Collection<OAuth2Config.Entry> entries, String issuer, String restAudience) {
+        return of(entries, issuer, restAudience, java.util.Set.of());
+    }
+
+    /**
+     * @param staticClientIds the client ids of the static clients, which no entry may list as resource (F-008 AC-34)
+     */
+    public static ClientIdMetadataConfig of(Collection<OAuth2Config.Entry> entries, String issuer, String restAudience,
+                                            java.util.Set<String> staticClientIds) {
         Map<String, AllowedClient> allowed = new LinkedHashMap<>();
         if (entries != null) {
             for (OAuth2Config.Entry entry : entries) {
                 String clientId = entry == null ? null : entry.getClientId();
                 try {
-                    AllowedClient client = toAllowedClient(entry, issuer, restAudience);
+                    AllowedClient client = toAllowedClient(entry, issuer, restAudience, staticClientIds);
                     if (allowed.containsKey(client.clientId())) {
                         throw new IllegalArgumentException("the client id appears twice, the first entry is kept");
                     }
@@ -73,7 +81,8 @@ public final class ClientIdMetadataConfig {
         return new ClientIdMetadataConfig(allowed);
     }
 
-    private static AllowedClient toAllowedClient(OAuth2Config.Entry entry, String issuer, String restAudience) {
+    private static AllowedClient toAllowedClient(OAuth2Config.Entry entry, String issuer, String restAudience,
+                                                 java.util.Set<String> staticClientIds) {
         if (entry == null) {
             throw new IllegalArgumentException("the entry is empty");
         }
@@ -88,6 +97,12 @@ public final class ClientIdMetadataConfig {
         }
         // F-001 AC-2 and AC-27
         ResourceBinding.requireValidResources(resources, restAudience);
+        // F-008 AC-34: a resource that is the client id of a static client would let the entry get tokens meant for that client's audience
+        for (String resource : resources) {
+            if (staticClientIds.contains(resource)) {
+                throw new IllegalArgumentException("a resource is the client id of a static client: " + resource);
+            }
+        }
         List<String> scopes = entry.getScopes() == null ? List.of() : List.copyOf(entry.getScopes());
         if (scopes.isEmpty() || scopes.stream().anyMatch(scope -> scope == null || scope.isBlank())) {
             throw new IllegalArgumentException("scopes is empty or has a blank entry");

@@ -23,12 +23,22 @@ public final class CompositeRegisteredClientRepository implements ClientSources 
 
     private final RegisteredClientRepository staticClients;
     private final List<RegisteredClientRepository> delegates;
+    private final boolean staticPublicClient;
 
     /**
      * @param staticClients the clients of the configuration
      * @param furtherSources consulted after the static clients, in order; may be empty
      */
     public CompositeRegisteredClientRepository(RegisteredClientRepository staticClients, List<RegisteredClientRepository> furtherSources) {
+        this(staticClients, furtherSources, false);
+    }
+
+    /**
+     * @param staticPublicClient whether one of the static clients authenticates with {@code none} (F-008 AC-38)
+     */
+    public CompositeRegisteredClientRepository(RegisteredClientRepository staticClients, List<RegisteredClientRepository> furtherSources,
+                                               boolean staticPublicClient) {
+        this.staticPublicClient = staticPublicClient;
         this.staticClients = staticClients;
         List<RegisteredClientRepository> all = new ArrayList<>();
         all.add(staticClients);
@@ -39,6 +49,11 @@ public final class CompositeRegisteredClientRepository implements ClientSources 
     @Override
     public RegisteredClientRepository staticClients() {
         return staticClients;
+    }
+
+    @Override
+    public boolean hasStaticPublicClient() {
+        return staticPublicClient;
     }
 
     @Override
