@@ -12,6 +12,48 @@
     color: #fff;
     padding: 10%;
     text-shadow: 0 0 10px rgba(0, 0, 0, 0.7);
+    // follows the edges of the element; its shadow darkens everything around it
+    > .spotlight {
+        position: absolute;
+        border-radius: 12px;
+        pointer-events: none;
+    }
+    // a highlighted area may be large, the text keeps to the space beside it
+    &.tutorial-rect > .align-tutorial {
+        padding: 32px;
+        .buttons {
+            padding-top: 24px;
+        }
+    }
+    // guided mode: the page shows through, only the highlight stays usable
+    &.tutorial-interactive {
+        pointer-events: none;
+        > .align-tutorial,
+        > .click-shield,
+        > .close-corner {
+            pointer-events: auto;
+        }
+        // a fixed width keeps the text in place while it is centred beside the highlight
+        > .align-tutorial {
+            width: min(560px, calc(100vw - 32px));
+            max-width: none;
+        }
+    }
+    > .click-shield {
+        position: absolute;
+    }
+    > .close-corner {
+        position: absolute;
+        top: 16px;
+        right: 16px;
+        color: #fff;
+        i {
+            margin-right: 4px;
+        }
+        &.cdk-keyboard-focused {
+            @include setGlobalKeyboardFocus();
+        }
+    }
     > .align-tutorial {
         /* align-self: flex-start; */
         position: absolute;

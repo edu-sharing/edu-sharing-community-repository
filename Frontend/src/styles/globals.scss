@@ -27,17 +27,24 @@
     }
 }
 
-// A fullscreen editorial sidebar / es-global-progress / the global file drop overlay / a tutorial
+// A fullscreen editorial sidebar / es-global-progress / the global file drop overlay
 // can't cover the tabs via z-index (overlay mode: outside the overlay container; inline mode:
 // position: fixed in normal flow) — hide instead.
 body:has(
         es-editorial-sidebar.fullscreen,
         es-global-progress,
         es-create-menu .drop-zone,
-        es-main-menu-sidebar .dialog.darken,
-        es-tutorial .tutorial
+        es-main-menu-sidebar .dialog.darken
     )
     :is(.es-edge-toggle-pane, es-edge-toggle.inline) {
+    display: none;
+}
+// A tutorial can't cover the tabs either, but keeps the tab it highlights.
+body:has(es-tutorial .tutorial)
+    :is(.es-edge-toggle-pane, es-edge-toggle.inline):not(
+        .es-tutorial-target,
+        :has(.es-tutorial-target)
+    ) {
     display: none;
 }
 // The file drop overlay is trapped in the main nav's stacking context, so floating controls above

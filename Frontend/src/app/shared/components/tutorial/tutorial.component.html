@@ -1,11 +1,42 @@
 @if (show) {
 <div
   class="tutorial"
+  [class.tutorial-interactive]="interactive"
+  [class.tutorial-rect]="shape === 'rect'"
   [@fade]="show"
   [style.background]="background"
-  (click)="doNext()"
-  cdkTrapFocus
+  (click)="onBackgroundClick()"
+  [cdkTrapFocus]="!interactive"
 >
+  @if (spotlight) {
+  <div
+    class="spotlight"
+    [style.left.px]="spotlight.left"
+    [style.top.px]="spotlight.top"
+    [style.width.px]="spotlight.width"
+    [style.height.px]="spotlight.height"
+    [style.box-shadow]="spotlight.shadow"
+  ></div>
+  } @for (shield of clickShields; track $index) {
+  <div
+    class="click-shield"
+    [style.left.px]="shield.left"
+    [style.top.px]="shield.top"
+    [style.width.px]="shield.width"
+    [style.height.px]="shield.height"
+    (wheel)="$event.preventDefault()"
+  ></div>
+  } @if (interactive && showSkip) {
+  <button
+    cdkMonitorElementFocus
+    mat-button
+    class="close-corner"
+    (click)="doSkip(); $event.stopPropagation()"
+  >
+    <i esIcon="close" [aria]="false"></i>
+    {{ skipLabel | translate }}
+  </button>
+  }
   <div
     #tutoral
     [style.left]="pos.left"
@@ -16,22 +47,41 @@
   >
     <h1 class="heading">{{ heading | translate }}</h1>
     <div class="description">{{ description | translate }}</div>
+    @if ((showSkip && !interactive) || secondaryLabel || showNext) {
     <div class="buttons">
-      @if (showSkip) {
-      <button cdkMonitorElementFocus mat-button color="primary" class="skip" (click)="doSkip()">
-        {{ 'SKIP' | translate }}
+      @if (showSkip && !interactive) {
+      <button
+        cdkMonitorElementFocus
+        mat-button
+        color="primary"
+        class="skip"
+        (click)="doSkip(); $event.stopPropagation()"
+      >
+        {{ skipLabel | translate }}
       </button>
-      }
+      } @if (secondaryLabel) {
+      <button
+        cdkMonitorElementFocus
+        mat-button
+        color="primary"
+        class="skip"
+        (click)="doSkip(); $event.stopPropagation()"
+      >
+        {{ secondaryLabel | translate }}
+      </button>
+      } @if (showNext) {
       <button
         cdkMonitorElementFocus
         mat-flat-button
         color="primary"
-        (click)="doNext()"
+        (click)="doNext(); $event.stopPropagation()"
         class="next"
       >
-        {{ 'NEXT' | translate }}
+        {{ nextLabel | translate }}
       </button>
+      }
     </div>
+    }
   </div>
 </div>
 }
