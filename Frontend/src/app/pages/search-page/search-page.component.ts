@@ -30,6 +30,7 @@ import { BreadcrumbsService } from '../../shared/components/breadcrumbs/breadcru
 import { NavigationScheduler } from './navigation-scheduler';
 import { SearchPageFiltersSidebarComponent } from './search-page-filters-sidebar.component';
 import { SearchPageService } from './search-page.service';
+import { SCOPE_BASE_QUERY_PARAMS } from '../../features/scopes/scope-base-query-navigation';
 import { UserModifiableValue } from './user-modifiable-values';
 import { OptionsHelperService } from '../../services/options-helper.service';
 import { EditorialSidebarService } from '../../features/editorial-sidebar/editorial-sidebar.service';
@@ -118,10 +119,18 @@ export class SearchPageComponent implements OnInit, OnDestroy {
     ngOnInit(): void {
         this.initMainNav();
         this.breadcrumbsService.setNodePath(null);
-        this.availableRepositories
+        // the base query of a scope is evaluated in the home repository only: no other repositories
+        rxjs.combineLatest([
+            this.availableRepositories.pipe(filter(notNull)),
+            this.route.queryParamMap.pipe(
+                map((params) => params.has(SCOPE_BASE_QUERY_PARAMS.scopeId)),
+            ),
+        ])
             .pipe(
-                filter(notNull),
-                map((availableRepositories) => availableRepositories.length > 1),
+                map(
+                    ([availableRepositories, editingScopeBaseQuery]) =>
+                        !editingScopeBaseQuery && availableRepositories.length > 1,
+                ),
             )
             .subscribe((tabBarIsVisible) => (this.tabBarIsVisible = tabBarIsVisible));
         this.registerProgressBarIsVisible();

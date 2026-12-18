@@ -190,6 +190,14 @@ export class ScopeManagementComponent implements OnInit {
 
     /** the expanded section, null: all collapsed */
     readonly activeSection = signal<ScopeEditorSection | null>('general');
+    /** save / cancel: for the configuration of the metadata and when creating a scope (general section) */
+    readonly showActionBar = computed(() => {
+        const section = this.activeSection();
+        return (
+            this.isAdmin() &&
+            (section === 'metadata' || (section === 'general' && !this.draft()?.scopeId))
+        );
+    });
     /** sections the user may open for the current draft */
     readonly sections = computed<ScopeEditorSection[]>(() => {
         const draft = this.draft();

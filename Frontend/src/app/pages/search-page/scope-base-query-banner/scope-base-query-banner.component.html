@@ -1,14 +1,22 @@
 @if (scopeId()) {
-<div class="banner" role="region" [attr.aria-label]="'SEARCH.SCOPE_BASE_QUERY.REGION' | translate">
-  <i esIcon="manage_search" class="icon"></i>
-  <div class="text">
-    <div class="title">
-      {{
-        (isNew() ? 'SEARCH.SCOPE_BASE_QUERY.TITLE_NEW' : 'SEARCH.SCOPE_BASE_QUERY.TITLE')
-          | translate : { scope: scopeName() }
-      }}
+<!-- footer like the insert bar of the editorial page: what is edited on the left, actions on the right -->
+<div
+  class="action-bar"
+  role="region"
+  [attr.aria-label]="'SEARCH.SCOPE_BASE_QUERY.REGION' | translate"
+  data-test="scope-base-query-actions"
+>
+  <div class="info">
+    <i esIcon="manage_search" class="icon"></i>
+    <div class="text">
+      <div class="title">
+        {{
+          (isNew() ? 'SEARCH.SCOPE_BASE_QUERY.TITLE_NEW' : 'SEARCH.SCOPE_BASE_QUERY.TITLE')
+            | translate : { scope: scopeName() }
+        }}
+      </div>
+      <div class="hint">{{ 'SEARCH.SCOPE_BASE_QUERY.HINT' | translate }}</div>
     </div>
-    <div class="hint">{{ 'SEARCH.SCOPE_BASE_QUERY.HINT' | translate }}</div>
   </div>
   <div class="actions">
     <button mat-button color="primary" [disabled]="saving()" (click)="goBack()">

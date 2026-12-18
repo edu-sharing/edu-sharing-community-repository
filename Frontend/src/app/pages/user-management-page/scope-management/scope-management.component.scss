@@ -1,3 +1,4 @@
+@use 'projects/edu-sharing-ui/assets/scss/variables-scss' as vars;
 @use 'projects/edu-sharing-ui/assets/scss/mixins' as mixins;
 
 :host {
@@ -5,6 +6,28 @@
 }
 .scope-management {
     padding: 16px;
+    // the action bar ends the scrolled content flush with the bottom of the card
+    &.has-action-bar {
+        padding-bottom: 0;
+    }
+}
+// Full-width footer like the insert bar of the editorial page (nodes-selector .tab-action-bar):
+// $secondaryBarHeight, rounded-card background, top shadow. Sticky at the bottom of the scroll area
+// (the card or the tab body), so save / cancel stay visible in long sections.
+.action-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    margin: 0 -16px;
+    min-height: vars.$secondaryBarHeight;
+    box-sizing: border-box;
+    padding: 0 20px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    background: var(--roundedContainerBackground);
+    @include mixins.materialShadowTop();
 }
 .toolbar {
     display: flex;

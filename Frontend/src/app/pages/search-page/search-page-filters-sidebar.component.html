@@ -27,8 +27,9 @@
     </div>
     <div class="filter-bar-body" #filterBarBody>
       <!-- editors: check the scope the way its readers see it -->
+      @if (!editingScopeBaseQuery()) {
       <es-scope-view-as-reader></es-scope-view-as-reader>
-      @if ((showingAllRepositories | async) === false) {
+      } @if ((showingAllRepositories | async) === false) {
       <es-search-page-filter-bar></es-search-page-filter-bar>
       }
     </div>

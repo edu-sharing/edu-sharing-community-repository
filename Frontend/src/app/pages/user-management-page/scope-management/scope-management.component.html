@@ -1,4 +1,4 @@
-<div class="scope-management">
+<div class="scope-management" [class.has-action-bar]="!!draft() && showActionBar()">
   @if (draft(); as d) {
   <div class="editor" data-test="scope-management-editor">
     <div class="editor-heading">
@@ -65,19 +65,6 @@
         <div class="extension-slot" data-test="scope-management-general-extension">
           <ng-container *ngTemplateOutlet="template; context: context"></ng-container>
         </div>
-        } } @if (!d.scopeId) { @if (isAdmin()) {
-        <mat-action-row>
-          <button mat-button color="primary" (click)="cancel()">{{ 'CANCEL' | translate }}</button>
-          <button
-            mat-flat-button
-            color="primary"
-            (click)="save()"
-            [disabled]="!canSave()"
-            data-test="scope-management-save"
-          >
-            {{ 'SAVE' | translate }}
-          </button>
-        </mat-action-row>
         } }
       </mat-expansion-panel>
       } @if (sections().includes('members')) {
@@ -237,20 +224,6 @@
             (selectedChange)="setSortColumns($event)"
           ></es-scope-property-list>
         </ng-template>
-        @if (isAdmin()) {
-        <mat-action-row>
-          <button mat-button color="primary" (click)="cancel()">{{ 'CANCEL' | translate }}</button>
-          <button
-            mat-flat-button
-            color="primary"
-            (click)="save()"
-            [disabled]="!canSave()"
-            data-test="scope-management-save"
-          >
-            {{ 'SAVE' | translate }}
-          </button>
-        </mat-action-row>
-        }
       </mat-expansion-panel>
       } @if (sections().includes('content')) {
       <mat-expansion-panel
@@ -277,6 +250,21 @@
       </mat-expansion-panel>
       }
     </mat-accordion>
+    <!-- footer like the insert bar of the editorial page, stays visible while the section scrolls -->
+    @if (showActionBar()) {
+    <div class="action-bar" data-test="scope-management-actions">
+      <button mat-button color="primary" (click)="cancel()">{{ 'CANCEL' | translate }}</button>
+      <button
+        mat-flat-button
+        color="primary"
+        (click)="save()"
+        [disabled]="!canSave()"
+        data-test="scope-management-save"
+      >
+        {{ 'SAVE' | translate }}
+      </button>
+    </div>
+    }
   </div>
   } @else if (editScopeId()) {
   <es-spinner></es-spinner>
