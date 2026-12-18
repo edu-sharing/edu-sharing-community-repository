@@ -1,5 +1,5 @@
 import { CdkDragDrop, CdkDragStart, DragDropModule, moveItemInArray } from '@angular/cdk/drag-drop';
-import { CommonModule } from '@angular/common';
+import { CommonModule, PlatformLocation } from '@angular/common';
 import {
     Component,
     computed,
@@ -74,6 +74,7 @@ export class ShortcutEntriesComponent implements OnInit {
     private entriesService = inject<NodeEntriesService<Node>>(NodeEntriesService);
     private nodeHelper = inject(NodeHelperService);
     private router = inject(Router);
+    private platformLocation = inject(PlatformLocation);
     private shortcutEntriesService = inject(ShortcutEntriesService);
     private shortcutEntryTitlePipe = inject(ShortcutEntryTitlePipe);
     private translations = inject(TranslationsService);
@@ -360,12 +361,37 @@ export class ShortcutEntriesComponent implements OnInit {
             return;
         }
         if (entry.url) {
-            window.open(entry.url, '_self');
+            this.openUrl(entry.url);
         } else if (entry.node) {
             void this.router.navigate([this.nodeHelper.getNodeLink('routerLink', entry.node)], {
                 queryParams: this.nodeHelper.getNodeLink('queryParams', entry.node) as any,
             });
         }
+    }
+
+    /**
+     * Opens the configured url of an entry, a relative one resolved against the base href: pages of
+     * the application via the router, other pages of this origin in place, other origins in a new tab
+     */
+    private openUrl(url: string): void {
+        const appBase = new URL(this.platformLocation.getBaseHrefFromDOM(), window.location.href);
+        const target = new URL(url, appBase);
+        if (target.protocol !== 'https:' && target.protocol !== 'http:') {
+            console.warn('shortcut entry ignored, its url is neither http nor https', url);
+            return;
+        }
+        if (target.origin !== window.location.origin) {
+            window.open(target.href, '_blank', 'noopener');
+            return;
+        }
+        if (!target.href.startsWith(appBase.href)) {
+            window.location.assign(target.href);
+            return;
+        }
+        // a path the router does not know, e.g. a servlet, is loaded as a page
+        this.router
+            .navigateByUrl(target.href.substring(appBase.href.length))
+            .catch(() => window.location.assign(target.href));
     }
 
     /**
