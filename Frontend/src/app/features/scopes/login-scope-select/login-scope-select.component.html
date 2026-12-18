@@ -1,0 +1,88 @@
+@if (visible()) {
+<div class="login-scope-select">
+  <span class="prefix" id="login-scope-select-prefix">{{
+    'LOGIN.SCOPE_SELECT.PREFIX' | translate
+  }}</span>
+  <button
+    type="button"
+    class="trigger"
+    cdkOverlayOrigin
+    #origin="cdkOverlayOrigin"
+    #trigger
+    aria-haspopup="dialog"
+    [attr.aria-expanded]="open()"
+    [attr.aria-controls]="panelId"
+    [attr.aria-label]="
+      'LOGIN.SCOPE_SELECT.TRIGGER_LABEL' | translate : { name: triggerItem().name }
+    "
+    (click)="toggle()"
+    data-test="login-scope-trigger"
+  >
+    <i [esIcon]="triggerItem().icon" [aria]="false"></i>
+    <span class="trigger-name">{{ triggerItem().name }}</span>
+    <i esIcon="expand_more" [aria]="false"></i>
+  </button>
+  <ng-template
+    cdkConnectedOverlay
+    [cdkConnectedOverlayOrigin]="origin"
+    [cdkConnectedOverlayOpen]="open()"
+    [cdkConnectedOverlayHasBackdrop]="true"
+    cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop"
+    [cdkConnectedOverlayPositions]="positions"
+    (backdropClick)="close()"
+    (overlayKeydown)="onOverlayKeydown($event)"
+    (attach)="onAttach()"
+  >
+    <div
+      class="panel"
+      role="dialog"
+      [id]="panelId"
+      [attr.aria-label]="'LOGIN.SCOPE_SELECT.DIALOG_LABEL' | translate"
+      (keydown)="onPanelKeydown($event)"
+      (focusout)="onPanelFocusout($event)"
+    >
+      <div class="search">
+        <i esIcon="search" [aria]="false"></i>
+        <input
+          #searchInput
+          type="text"
+          autocomplete="off"
+          [value]="query()"
+          [attr.aria-label]="'LOGIN.SCOPE_SELECT.SEARCH' | translate"
+          [placeholder]="'LOGIN.SCOPE_SELECT.SEARCH' | translate"
+          (input)="query.set($any($event.target).value)"
+          data-test="login-scope-search"
+        />
+      </div>
+      <div class="heading" aria-hidden="true">{{ 'LOGIN.SCOPE_SELECT.HEADING' | translate }}</div>
+      <div class="status" aria-live="polite" data-test="login-scope-status">
+        @if (filteredItems().length === 0) {
+        <span class="no-results">{{ 'LOGIN.SCOPE_SELECT.NO_RESULTS' | translate }}</span>
+        } @else if (query().trim()) {
+        <span class="visually-hidden">{{
+          'LOGIN.SCOPE_SELECT.RESULTS_COUNT' | translate : { count: filteredItems().length }
+        }}</span>
+        }
+      </div>
+      <ul class="entries">
+        @for (item of filteredItems(); track item.id) {
+        <li>
+          @if (item.current) {
+          <div class="entry current" aria-current="page" data-test="login-scope-entry">
+            <i [esIcon]="item.icon" [aria]="false"></i>
+            <span class="name">{{ item.name }}</span>
+            <i esIcon="check" [aria]="false"></i>
+          </div>
+          } @else {
+          <a class="entry" [href]="item.href" #entryLink data-test="login-scope-entry">
+            <i [esIcon]="item.icon" [aria]="false"></i>
+            <span class="name">{{ item.name }}</span>
+          </a>
+          }
+        </li>
+        }
+      </ul>
+    </div>
+  </ng-template>
+</div>
+}

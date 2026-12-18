@@ -22,6 +22,16 @@
     "NO_PROVIDER_SELECTED": "Please select an provider from the list",
     "LOGIN_GROUP": "Local login",
     "LOGIN_GROUP_DESCRIPTION": "Authenticate with edu-sharing",
+    "SCOPE_SELECT": {
+      "PREFIX": "Sign in to",
+      "GLOBAL": "Global scope",
+      "HEADING": "Editorial teams",
+      "SEARCH": "Search editorial team",
+      "NO_RESULTS": "No editorial team found",
+      "TRIGGER_LABEL": "Sign in to: {{name}}, change editorial team",
+      "DIALOG_LABEL": "Choose editorial team",
+      "RESULTS_COUNT": "{{count}} results"
+    },
     "PROVIDER_LABEL": "Provider",
     "PROVIDER_PLACEHOLDER": "Search the list of providers...",
     "GO_TO_PROVIDER": "Go to provider",

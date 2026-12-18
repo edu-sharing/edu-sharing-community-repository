@@ -31,6 +31,10 @@
           alt="{{ 'LOGIN.APP_LOGO' | translate }}"
         />
       </div>
+      <es-login-scope-select
+        [isSafeLogin]="isSafeLogin"
+        [queryParams]="queryParams()"
+      ></es-login-scope-select>
       <div class="groups" [class.providers-only]="providersOnlyMode()">
         @if (showProviders()) {
         <div class="providers-select">

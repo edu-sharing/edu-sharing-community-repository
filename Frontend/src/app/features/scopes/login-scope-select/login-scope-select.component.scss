@@ -1,0 +1,146 @@
+@use 'projects/edu-sharing-ui/assets/scss/mixins' as mixins;
+
+:host {
+    display: block;
+}
+
+.login-scope-select {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin-bottom: 16px;
+    color: var(--textMain);
+}
+
+.trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    min-height: 40px;
+    padding: 4px 10px 4px 14px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--primaryBackground50);
+    color: var(--itemSelectedTextColor);
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+    &:hover {
+        background: var(--primaryBackground100);
+    }
+    &:focus-visible {
+        outline: 2px solid var(--focusColor);
+        outline-offset: 2px;
+    }
+    .trigger-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+.panel {
+    @include mixins.materialShadowMedium();
+    box-sizing: border-box;
+    width: 350px;
+    max-width: calc(100vw - 16px);
+    margin-top: 6px;
+    padding: 12px 8px 8px;
+    border-radius: 16px;
+    background: var(--cardLightBackground);
+    color: var(--textMain);
+}
+
+.search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 4px 8px;
+    padding: 0 14px;
+    border-radius: 999px;
+    background: var(--backgroundColor);
+    color: var(--textLight);
+    input {
+        flex: 1;
+        min-width: 0;
+        height: 40px;
+        border: 0;
+        background: transparent;
+        color: var(--textMain);
+        font: inherit;
+        &:focus {
+            outline: none;
+        }
+        &::placeholder {
+            color: var(--textLight);
+        }
+    }
+    &:focus-within {
+        outline: 2px solid var(--focusColor);
+    }
+}
+
+.heading {
+    margin: 4px 12px;
+    color: var(--textLight);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.no-results {
+    display: block;
+    padding: 8px 12px;
+    color: var(--textLight);
+}
+
+.entries {
+    @include mixins.materialScrollbarLight();
+    max-height: 280px;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+}
+
+.entry {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    color: var(--textMain);
+    text-decoration: none;
+    .name {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    &:is(a):hover {
+        background: var(--listItemHoverBackground);
+    }
+    &:is(a):focus-visible {
+        outline: 2px solid var(--focusColor);
+        outline-offset: -2px;
+    }
+    &.current {
+        background: var(--primaryBackground50);
+        color: var(--itemSelectedTextColor);
+        font-weight: 500;
+    }
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}

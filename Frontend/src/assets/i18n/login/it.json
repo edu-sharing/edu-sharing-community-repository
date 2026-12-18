@@ -21,6 +21,16 @@
     "NO_PROVIDER_SELECTED": "Selezionare un fornitore dall'elenco",
     "LOGIN_GROUP": "Accesso locale",
     "LOGIN_GROUP_DESCRIPTION": "Autenticazione con edu-sharing",
+    "SCOPE_SELECT": {
+      "PREFIX": "Accedi a",
+      "GLOBAL": "Ambito globale",
+      "HEADING": "Redazioni",
+      "SEARCH": "Cerca una redazione",
+      "NO_RESULTS": "Nessuna redazione trovata",
+      "TRIGGER_LABEL": "Accedi a: {{name}}, cambia redazione",
+      "DIALOG_LABEL": "Scegli una redazione",
+      "RESULTS_COUNT": "{{count}} risultati"
+    },
     "PROVIDER_LABEL": "Fornitore",
     "PROVIDER_PLACEHOLDER": "Cerca nell'elenco dei fornitori...",
     "GO_TO_PROVIDER": "Vai al fornitore",

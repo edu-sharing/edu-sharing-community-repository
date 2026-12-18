@@ -21,6 +21,16 @@
     "NO_PROVIDER_SELECTED": "Veuillez sélectionner une organisation dans la liste",
     "LOGIN_GROUP": "Connexion locale",
     "LOGIN_GROUP_DESCRIPTION": "S'authentifier avec edu-sharing",
+    "SCOPE_SELECT": {
+      "PREFIX": "Se connecter à",
+      "GLOBAL": "Périmètre global",
+      "HEADING": "Rédactions",
+      "SEARCH": "Rechercher une rédaction",
+      "NO_RESULTS": "Aucune rédaction trouvée",
+      "TRIGGER_LABEL": "Se connecter à : {{name}}, changer de rédaction",
+      "DIALOG_LABEL": "Choisir une rédaction",
+      "RESULTS_COUNT": "{{count}} résultats"
+    },
     "PROVIDER_LABEL": "Organisation",
     "PROVIDER_PLACEHOLDER": "Rechercher dans la liste des organisations...",
     "GO_TO_PROVIDER": "Aller au fournisseur",

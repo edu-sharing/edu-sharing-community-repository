@@ -22,6 +22,16 @@
     "NO_PROVIDER_SELECTED": "Bitte wählen Sie eine Quelle aus der Liste",
     "LOGIN_GROUP": "Lokaler Login",
     "LOGIN_GROUP_DESCRIPTION": "Direkt bei edu-sharing authentifizieren",
+    "SCOPE_SELECT": {
+      "PREFIX": "Anmelden bei",
+      "GLOBAL": "Globaler Scope",
+      "HEADING": "Redaktionen",
+      "SEARCH": "Redaktion suchen",
+      "NO_RESULTS": "Keine Redaktion gefunden",
+      "TRIGGER_LABEL": "Anmelden bei: {{name}}, Redaktion wechseln",
+      "DIALOG_LABEL": "Redaktion wählen",
+      "RESULTS_COUNT": "{{count}} Treffer"
+    },
     "PROVIDER_LABEL": "Anbieter",
     "PROVIDER_PLACEHOLDER": "Liste der Anbieter durchsuchen...",
     "GO_TO_PROVIDER": "Zum Anbieter",
