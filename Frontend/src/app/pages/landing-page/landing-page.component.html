@@ -4,7 +4,7 @@
 
     <es-shortcut-entries></es-shortcut-entries>
     <div class="swimlanes">
-      @for (s of swimlanes(); track s) {
+      @for (s of availableSwimlanes(); track s) {
       <es-dashboard-swimlane [swimlane]="s"></es-dashboard-swimlane>
       }
     </div>

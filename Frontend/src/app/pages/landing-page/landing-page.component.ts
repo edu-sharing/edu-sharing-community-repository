@@ -1,5 +1,6 @@
 import {
     Component,
+    computed,
     OnDestroy,
     OnInit,
     signal,
@@ -19,6 +20,7 @@ import {
 import { firstValueFrom, Observable, Subject } from 'rxjs';
 import { distinctUntilChanged, filter, startWith, takeUntil } from 'rxjs/operators';
 import { RestConstants } from '../../core-module/rest/rest-constants';
+import { DashboardSwimlanesService } from '../../features/dashboard-swimlane/dashboard-swimlanes.service';
 import { MainNavService } from '../../main/navigation/main-nav.service';
 import {
     SearchEvent,
@@ -39,6 +41,7 @@ export class LandingPageComponent implements OnInit, OnDestroy {
     private router = inject(Router);
     private searchFieldService = inject(SearchFieldService);
     private ui = inject(UIService);
+    private dashboardSwimlanes = inject(DashboardSwimlanesService);
 
     private readonly destroyed$ = new Subject<void>();
     readonly i18nPrefix: string = 'LANDING_PAGE.';
@@ -50,6 +53,10 @@ export class LandingPageComponent implements OnInit, OnDestroy {
      * are be retrieved from the backend client.config
      */
     swimlanes = signal<DashboardSwimlaneEntry[]>([]);
+    /** the configured swimlanes this installation can render: built in or registered by an extension */
+    readonly availableSwimlanes = computed(() =>
+        this.swimlanes().filter((swimlane) => this.dashboardSwimlanes.isAvailable(swimlane.id)),
+    );
 
     constructor() {
         const createAssignment = new OptionItem('EDITORIAL.OPTIONS.CREATE_ASSIGNMENT', 'task', () =>
@@ -159,6 +166,15 @@ export class LandingPageComponent implements OnInit, OnDestroy {
                 ],
             ),
         );
+        const unavailable = this.swimlanes().filter(
+            (swimlane) => !this.dashboardSwimlanes.isAvailable(swimlane.id),
+        );
+        if (unavailable.length) {
+            console.warn(
+                'dashboard swimlanes skipped, no such swimlane registered:',
+                unavailable.map((swimlane) => swimlane.id),
+            );
+        }
     }
 
     /**

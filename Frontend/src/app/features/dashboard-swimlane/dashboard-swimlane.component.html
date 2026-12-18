@@ -83,6 +83,8 @@
     </div>
     }
   </ng-container>
+  } @if (type() === 'custom') {
+  <ng-container *ngComponentOutlet="customComponent()"></ng-container>
   } @if (type() === 'nodes') {
   <es-node-entries-wrapper
     class="{{

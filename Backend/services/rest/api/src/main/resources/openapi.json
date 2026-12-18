@@ -2380,14 +2380,7 @@
             "type": "boolean"
           },
           "id": {
-            "description": "Swimlane type",
-            "enum": [
-              "featured-media",
-              "collections",
-              "recent-activities",
-              "shares",
-              "assignments"
-            ],
+            "description": "Swimlane id: a built-in swimlane (featured-media, collections, recent-activities, shares, assignments) or one registered by a frontend extension. Unknown ids are skipped",
             "type": "string"
           }
         },

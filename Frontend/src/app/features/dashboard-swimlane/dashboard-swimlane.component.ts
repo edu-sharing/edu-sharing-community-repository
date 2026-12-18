@@ -58,6 +58,7 @@ import { filter, first } from 'rxjs/operators';
 import { DashboardInteractivityStreamComponent } from './dashboard-interactivity-stream/dashboard-interactivity-stream.component';
 import { OptionsHelperService } from '../../services/options-helper.service';
 import { RECENT_ACTIVITY_EVENT_TYPES } from '../../pages/editorial-page/editorial-page.service';
+import { DashboardSwimlanesService } from './dashboard-swimlanes.service';
 
 type StreamDetails = { key: string; result: SearchResultGeneric<NodeEvent>; params: Params };
 type ShareDetails = { key: string; result: SearchResultGeneric<NodeShare>; params: Params };
@@ -91,6 +92,7 @@ export class DashboardSwimlaneComponent {
     private nodeService = inject(NodeService);
     private assignmentService = inject(AssignmentV1Service);
     private mdsHelperService = inject(MdsHelperService);
+    private dashboardSwimlanes = inject(DashboardSwimlanesService);
 
     /**
      * @param {DashboardSwimlaneEntry} swimlane - The required DashboardSwimlaneEntry.
@@ -98,8 +100,14 @@ export class DashboardSwimlaneComponent {
      * Represents a swimlane on the start page
      */
     readonly swimlane = input.required<DashboardSwimlaneEntry>();
+    /** the component an extension registered for this swimlane's id */
+    readonly customComponent = computed(() =>
+        this.dashboardSwimlanes.getComponent(this.swimlane().id),
+    );
     readonly type = computed(() => {
-        return 'recent-activities' === this.swimlane().id
+        return this.customComponent()
+            ? 'custom'
+            : 'recent-activities' === this.swimlane().id
             ? 'interactivity-stream-activities'
             : 'shares' === this.swimlane().id
             ? 'interactivity-stream-shares'
@@ -182,6 +190,10 @@ export class DashboardSwimlaneComponent {
      * @returns {Promise<void>} - A promise that resolves when the initialization is complete.
      */
     private async initSwimlane(): Promise<void> {
+        // a registered component brings its own content
+        if (this.customComponent()) {
+            return;
+        }
         this.dataSource.reset();
         this.dataSource.isLoading = true;
         void this.mdsHelperService
