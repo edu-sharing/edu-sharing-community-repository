@@ -1,8 +1,20 @@
-import { computed, effect, inject, Injectable, signal, Type } from '@angular/core';
+import {
+    computed,
+    DestroyRef,
+    effect,
+    inject,
+    Injectable,
+    signal,
+    Type,
+    untracked,
+} from '@angular/core';
 import { ActivatedRoute, Params, Router } from '@angular/router';
 import { Node, ParentEntries } from 'ngx-edu-sharing-api';
+import { SpinnerComponent } from 'ngx-edu-sharing-ui';
 import { ParentList, RestConstants, RestHelper } from '../../../core-module/core.module';
 import { CollectionDetailsService } from '../../../features/collection-info/collection-details.service';
+import { EditorialSidebarService } from '../../../features/editorial-sidebar/editorial-sidebar.service';
+import { TOPIC_PAGE_SIDEBAR_OPTION } from '../../../features/topic-page/editor/topic-page-sidebar/topic-page-sidebar.service';
 import { OPEN_PAGE_TEMPLATE_QUERY_PARAM } from '../../../features/topic-page/shared/types/custom-definitions';
 import {
     hasTopicPage,
@@ -21,6 +33,8 @@ const TOPIC_STATE_QUERY_PARAMS = [
     OPEN_PAGE_TEMPLATE_QUERY_PARAM,
     'filters',
 ];
+// sidebar option of the other views that switches to the topic view and opens the page's menu
+const TOPIC_VIEW_SIDEBAR_OPTION = 'TOPIC_VIEW';
 
 /**
  * The topic view of the collections page: whether the open collection offers it, when it is shown
@@ -33,6 +47,7 @@ export class CollectionTopicViewService {
     private readonly router = inject(Router);
     private readonly details = inject(CollectionDetailsService);
     private readonly viewState = inject(CollectionViewStateService);
+    private readonly editorialSidebar = inject(EditorialSidebarService);
 
     /** Query params the topic view applies itself, without the page loading anything. */
     readonly queryParamKeys: readonly string[] = [
@@ -71,6 +86,8 @@ export class CollectionTopicViewService {
     /** ancestors of the open collection, the collection first, as the topic view reads them */
     readonly parents = signal<ParentEntries | null>(null);
     private params: Params | null = null;
+    /** whether the topic page's menu is to be opened once the page offers it */
+    private readonly menuRequested = signal(false);
     /** the collection whose default view was applied last */
     private defaultViewAppliedFor: string | null = null;
 
@@ -82,6 +99,53 @@ export class CollectionTopicViewService {
                 );
             }
         });
+        // editors find the topic page's menu in the sidebar of every view: selecting it there
+        // switches to the topic view, whose page registers the menu once it has loaded
+        effect(() => {
+            const collection = this.details.collection();
+            if (!this.selected() && this.writable() && collection?.ref.id !== RestConstants.ROOT) {
+                this.editorialSidebar.registerCustomOption({
+                    id: TOPIC_VIEW_SIDEBAR_OPTION,
+                    label: 'TOPIC_PAGE.SIDEBAR.TITLE',
+                    icon: 'edu-page_variant',
+                    // shown only until the topic view takes over
+                    component: SpinnerComponent,
+                    customShowCallback: async (nodes) => !nodes?.length,
+                });
+            } else {
+                this.editorialSidebar.unregisterCustomOption(TOPIC_VIEW_SIDEBAR_OPTION);
+            }
+        });
+        effect(() => {
+            this.editorialSidebar.sidebarAvailable();
+            const shown = this.editorialSidebar.editorialSidebar?.enabledOption()?.option;
+            if (shown === TOPIC_VIEW_SIDEBAR_OPTION) {
+                this.menuRequested.set(true);
+                untracked(() => this.select('topicPage'));
+            }
+        });
+        effect(() => {
+            if (!this.menuRequested()) {
+                return;
+            }
+            const offered = this.editorialSidebar
+                .getCustomOptions()
+                .some((option) => option.id === TOPIC_PAGE_SIDEBAR_OPTION);
+            if (!this.selected() || offered) {
+                this.menuRequested.set(false);
+            }
+            if (this.selected() && offered) {
+                untracked(() =>
+                    this.editorialSidebar.showOption({
+                        option: TOPIC_PAGE_SIDEBAR_OPTION,
+                        trap: false,
+                    }),
+                );
+            }
+        });
+        inject(DestroyRef).onDestroy(() =>
+            this.editorialSidebar.unregisterCustomOption(TOPIC_VIEW_SIDEBAR_OPTION),
+        );
     }
 
     /**
