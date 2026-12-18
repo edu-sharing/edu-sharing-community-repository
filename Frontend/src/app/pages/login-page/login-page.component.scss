@@ -70,6 +70,14 @@ es-powered-by {
         max-height: 100px;
     }
 }
+// The card has a fixed height: a smaller logo keeps room for the scope selection line below it.
+.login-content:has(es-login-scope-select .login-scope-select) .branding {
+    height: 64px;
+    margin-top: 0;
+    img {
+        max-height: 64px;
+    }
+}
 .password-field {
     display: flex;
     flex-direction: column-reverse;
