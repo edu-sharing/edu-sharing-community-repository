@@ -1,5 +1,4 @@
 @use 'projects/edu-sharing-ui/assets/scss/variables-scss' as *;
-$bannerHeight: 130px;
 
 .banner {
     width: 100%;
@@ -16,7 +15,7 @@ es-header {
     z-index: 95;
 }
 
-@media screen and (max-width: $mobileWidth+$mobileStage*1) {
+@media screen and (max-width: $bannerHiddenWidth) {
     .banner {
         display: none;
     }

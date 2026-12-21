@@ -59,6 +59,15 @@ body:has(es-main-menu-sidebar .sidebar) es-edge-toggle.inline {
     display: none;
 }
 
+// The banner sits above the sticky main nav and takes up space at the top of the viewport, so it
+// counts towards the nav height that fixed elements and viewport-high pages are laid out below.
+// Same breakpoint as the banner itself, which is hidden up to $bannerHiddenWidth.
+@media screen and (width > #{$bannerHiddenWidth}) {
+    body:has(es-main-nav es-banner .banner) {
+        --mainnavCurrentHeight: calc(var(--mainnavHeight) + #{$bannerHeight});
+    }
+}
+
 .cdk-visually-hidden {
     margin: unset; // Causes scroll bars on surrounding `overflow: auto` containers
 }
