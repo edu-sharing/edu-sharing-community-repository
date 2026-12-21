@@ -42,6 +42,8 @@ export function createReuseOptions({
     sortInto.permissionsMode = HideMode.Disable;
     sortInto.group = DefaultGroups.Reuse;
     sortInto.priority = 10;
+    // the elements are sorted in the editorial sidebar, which not every page provides
+    sortInto.customShowCallback = async () => service.editorialSidebarService.sidebarAvailable();
 
     const bookmarkNode = new OptionItem('OPTIONS.ADD_NODE_STORE', 'bookmark_border', (object) =>
         service.bookmarkNodes(service.getObjects(object, data)),
