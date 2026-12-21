@@ -65,12 +65,6 @@
     }
 }
 
-.advanced {
-    h4 {
-        justify-content: center;
-    }
-}
-
 .advancedEntry {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));

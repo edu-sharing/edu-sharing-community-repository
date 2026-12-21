@@ -390,9 +390,7 @@
     </ng-template>
     <div class="advanced">
       @if (getAdvancedPermissions().length === 0) {
-      <h4 class="mat-heading-4">
-        {{ 'WORKSPACE.SHARE.NO_PERMISSIONS' | translate }}
-      </h4>
+      <es-info-message mode="info" message="WORKSPACE.SHARE.NO_PERMISSIONS"></es-info-message>
       } @for (permission of getAdvancedPermissions(); track permission) {
       <div class="advancedEntry">
         <div class="advancedAuthority">
