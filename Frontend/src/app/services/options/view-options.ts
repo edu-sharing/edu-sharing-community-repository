@@ -68,8 +68,13 @@ export function createViewOptions({
         Scope.EditorialSidebar,
         Scope.CollectionsReferences,
     ];
+    // the parent is already the open folder or collection
     viewElement.customShowCallback = async (nodes: Node[]) => {
-        return nodes && nodes.length === 1 && nodes[0].type === RestConstants.CCM_TYPE_MAP;
+        return (
+            nodes?.length === 1 &&
+            nodes[0].type === RestConstants.CCM_TYPE_MAP &&
+            nodes[0].ref?.id !== data.parent?.ref?.id
+        );
     };
 
     const openOriginalNode = new OptionItem(
