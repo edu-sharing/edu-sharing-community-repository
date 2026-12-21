@@ -313,6 +313,8 @@ export class NodeHelperService {
             const type = (node as Node).collection?.type;
             const queryParams: Params = {
                 id: node.ref.id,
+                // a search term of the page the link is on does not carry over into the collection
+                q: null,
             };
             if (type === RestConstants.COLLECTIONTYPE_EDITORIAL) {
                 queryParams.scope = RestConstants.COLLECTIONSCOPE_TYPE_EDITORIAL;
