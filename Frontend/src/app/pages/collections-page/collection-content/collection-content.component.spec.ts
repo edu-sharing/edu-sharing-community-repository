@@ -71,20 +71,40 @@ describe('CollectionContentComponent selection options', () => {
 });
 
 describe('CollectionContentComponent created collections', () => {
-    it('shows the created collections selected', () => {
+    /** a collection created below `parentId` */
+    function created(id: string, parentId: string): Node {
+        return { ...collection(id), collection: {}, parent: { id: parentId } } as unknown as Node;
+    }
+
+    /** Runs the selection on a page that shows `shownId` and returns the spy on the list. */
+    function selectOn(shownId: string, nodes: Node[]): jasmine.Spy {
         const addVirtualNodes = jasmine.createSpy('addVirtualNodes');
+        const prototype = CollectionContentComponent.prototype as any;
         const host = {
-            createdCollections: [collection('created')],
+            collection: collection(shownId),
+            isRootLevel: false,
+            createdCollections: nodes,
             createdCollectionsUntil: Date.now() + 5000,
             listCollections: { addVirtualNodes },
             elementRef: { nativeElement: document.createElement('div') },
             injector: TestBed.inject(Injector),
+            isChildOfShownCollection: prototype.isChildOfShownCollection,
         };
-        (CollectionContentComponent.prototype as any).selectCreatedCollections.call(host);
+        prototype.selectCreatedCollections.call(host);
+        return addVirtualNodes;
+    }
+
+    it('shows the created collections selected', () => {
+        const addVirtualNodes = selectOn('parent', [created('created', 'parent')]);
         expect(addVirtualNodes).toHaveBeenCalledTimes(1);
         const [nodes, options] = addVirtualNodes.calls.mostRecent().args;
         expect(nodes.map((node: Node) => node.ref.id)).toEqual(['created']);
         expect(options).toEqual({ select: true });
+    });
+
+    it('does not list a created collection inside itself once it is opened', () => {
+        const addVirtualNodes = selectOn('created', [created('created', 'parent')]);
+        expect(addVirtualNodes).not.toHaveBeenCalled();
     });
 });
 

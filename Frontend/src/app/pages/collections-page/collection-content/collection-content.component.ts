@@ -430,12 +430,7 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
             .subscribe(() => this.refreshContent());
         this.localEventsService.nodesCreated.pipe(takeUntil(this.destroyed$)).subscribe((nodes) => {
             this.createdCollectionsUntil = Date.now() + 5000;
-            this.createdCollections = nodes.filter(
-                (node) =>
-                    !!node.collection &&
-                    (node.parent?.id === this.collection?.ref?.id ||
-                        (this.isRootLevel && node.collection.level0)),
-            );
+            this.createdCollections = nodes.filter((node) => this.isChildOfShownCollection(node));
             // pasting on the start page does not reload the list (the index would not return the
             // new level0 collections yet), so show them right away in the user's own collections
             if (this.isRootLevel && this.scope === RestConstants.COLLECTIONSCOPE_MY) {
@@ -1504,7 +1499,10 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
      * list themselves.
      */
     private selectCreatedCollections(): void {
-        const created = this.createdCollections;
+        // the shown collection may have changed since the creation, e.g. by opening the new one
+        const created = this.createdCollections.filter((node) =>
+            this.isChildOfShownCollection(node),
+        );
         if (!created.length || Date.now() > this.createdCollectionsUntil) {
             this.createdCollections = [];
             return;
@@ -1521,6 +1519,15 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
                     .querySelector(target)
                     ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }),
             { injector: this.injector },
+        );
+    }
+
+    /** Whether the node is a collection listed directly below the shown collection. */
+    private isChildOfShownCollection(node: Node): boolean {
+        return (
+            !!node.collection &&
+            (node.parent?.id === this.collection?.ref?.id ||
+                (this.isRootLevel && node.collection.level0))
         );
     }
 
