@@ -113,18 +113,7 @@
                 <i esIcon="arrow_forward"></i>
               </a>
               } @if (collection) { @if (!isRootLevelCollection() && !isLoading) {
-              <!-- es-breadcrumbs is a named navigation landmark itself; only a custom template
-                   needs the wrapper as landmark, otherwise the landmarks would be nested -->
-              <div
-                [attr.role]="customTemplates.value.breadcrumbs ? 'navigation' : null"
-                [attr.aria-label]="
-                  customTemplates.value.breadcrumbs ? ('NAV.COLLECTIONS' | translate) : null
-                "
-                class="breadcrumb-space"
-              >
-                @if (customTemplates.value.breadcrumbs) {
-                <ng-container *ngTemplateOutlet="customTemplates.value.breadcrumbs"></ng-container>
-                } @else {
+              <div class="breadcrumb-space">
                 <es-breadcrumbs
                   class="collections-breadcrumb"
                   esScrollStartOverflow
@@ -144,7 +133,6 @@
                     collectionContentRef()?.dropOnCollection($event.target, $event.source)
                   "
                 ></es-breadcrumbs>
-                }
                 <!-- content the current view adds to the breadcrumb row, e.g. a variant selection -->
                 <div class="breadcrumb-end">
                   <ng-container [ngTemplateOutlet]="breadcrumbEndSlot()"></ng-container>

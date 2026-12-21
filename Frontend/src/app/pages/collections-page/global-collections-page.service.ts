@@ -7,8 +7,6 @@ import { Node, SessionStorageService, Store } from 'ngx-edu-sharing-api';
  */
 export interface CollectionsPageCustomTemplates {
     belowTabs?: TemplateRef<unknown>;
-    /** Replaces the breadcrumbs inside the collection's header bar. */
-    breadcrumbs?: TemplateRef<unknown>;
     /**
      * Shown directly below the subcollections of a (non root level) collection.
      */
