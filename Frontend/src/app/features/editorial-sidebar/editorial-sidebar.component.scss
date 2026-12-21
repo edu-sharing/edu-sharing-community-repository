@@ -202,15 +202,16 @@
             // allows the text column to shrink below its content width instead of pushing the
             // icons out of the row
             min-width: 0;
+            // line boxes tall enough for the ascenders and descenders of the body font
             .title {
-                @include mixins.limitLineCount(1, 1.25);
+                @include mixins.limitLineCount(1, 1.4);
                 word-break: break-all;
                 font-size: vars.$fontSizeXLarge;
                 font-weight: bold;
                 margin-bottom: 6px;
             }
             .description {
-                @include mixins.limitLineCount(2, 1.25);
+                @include mixins.limitLineCount(2, 1.4);
                 color: var(--textLight);
                 font-size: var(--fontSizeXSmall);
             }
