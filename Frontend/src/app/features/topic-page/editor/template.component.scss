@@ -182,6 +182,11 @@ es-topic-page-status-bar ::ng-deep .status-bar {
     min-height: 0;
     display: flex;
     flex-direction: row;
+
+    // edit mode renders no side menu, so the page reserves no room for it
+    &.edit-mode {
+        --offcanvas-menu-width: 0px;
+    }
 }
 
 .topic-page-wrapper {

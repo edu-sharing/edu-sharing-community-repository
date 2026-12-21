@@ -37,7 +37,7 @@
     }
   </div>
   @if (!pageConfigCheckFailed()) {
-  <div class="topic-page-outer-wrapper">
+  <div class="topic-page-outer-wrapper" [class.edit-mode]="editMode()">
     <!-- The card's scroll region: the breadcrumb and hints above stay in place while the header and
       page content scroll. -->
     <div class="topic-page-wrapper template-scroll" #scrollContainerRef>
