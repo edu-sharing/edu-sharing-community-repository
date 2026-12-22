@@ -922,6 +922,9 @@
       "GENERIC_ACCESS_DENIED": "Insufficient rights",
       "H5P_PACKAGE_TOO_LARGE": "The H5P package is too large to be displayed.",
       "H5P_PACKAGE_INVALID": "The H5P package is invalid or contains files that are not allowed and cannot be displayed.",
+      "H5P_PACKAGE_NOT_A_ZIP": "The file is not a valid H5P package (not a ZIP archive) and cannot be displayed.",
+      "H5P_PACKAGE_FILE_TYPE_NOT_ALLOWED": "The H5P package contains files of a type that is not allowed and cannot be displayed.",
+      "H5P_PACKAGE_MISSING_LIBRARY": "The H5P package lacks libraries its content needs and cannot be displayed. Export the content again from an up-to-date H5P editor.",
       "CONVERTER_DOCUMENT_INVALID": "The document is invalid or corrupted and cannot be displayed.",
       "CONVERTER_DOCUMENT_TOO_LARGE": "The document is too large to be displayed."
     },
