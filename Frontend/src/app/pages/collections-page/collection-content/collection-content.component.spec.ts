@@ -1,8 +1,8 @@
 import { SelectionModel } from '@angular/cdk/collections';
-import { Injector, signal } from '@angular/core';
+import { ApplicationRef, Injector, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Node, ProposalNode } from 'ngx-edu-sharing-api';
-import { OptionItem } from 'ngx-edu-sharing-ui';
+import { OptionItem, Scope } from 'ngx-edu-sharing-ui';
 import { RestConstants } from '../../../core-module/rest/rest-constants';
 import { CollectionContentComponent } from './collection-content.component';
 
@@ -713,5 +713,59 @@ describe('CollectionContentComponent shift keys in the tree', () => {
         press(host, 'ArrowUp', 'a', 'root');
         expect(focusedId()).toBe('a');
         expect(selection.selected).toEqual([]);
+    });
+});
+
+describe('CollectionContentComponent preselect', () => {
+    function createHost(pending: string, listed: Node[]) {
+        const selection = new SelectionModel<Node>(true);
+        const host = Object.create(CollectionContentComponent.prototype);
+        Object.assign(host, {
+            interactionType: 0,
+            isRootLevel: true,
+            pendingPreselect: pending,
+            injector: TestBed.inject(Injector),
+            elementRef: { nativeElement: document.createElement('div') },
+            viewState: { viewType: () => 'grid' },
+            dataSourceCollections: { getData: () => listed },
+            dataSourceReferences: { getData: (): Node[] => [] },
+            nodeHelper: { getOriginalId: (node: Node) => node.ref.id },
+            listCollections: { getSelection: () => selection },
+            listReferences: { getSelection: () => new SelectionModel<Node>(true) },
+            preselectApplied: { emit: jasmine.createSpy('applied') },
+            preselectMissing: { emit: jasmine.createSpy('missing') },
+            editorialSidebarService: {
+                scope: signal(null),
+                sidebarOpened: signal(false),
+                showEntryList: jasmine.createSpy('showEntryList'),
+            },
+        });
+        return { host, selection };
+    }
+
+    it('selects a listed node like a click and opens the sidebar', () => {
+        const node = collection('a');
+        const { host, selection } = createHost('a', [collection('b'), node]);
+        expect(host.applyPendingPreselect()).toBeTrue();
+        TestBed.inject(ApplicationRef).tick();
+        expect(selection.selected).toEqual([node]);
+        expect(host.editorialSidebarService.scope()).toBe(Scope.CollectionsReferences);
+        expect(host.editorialSidebarService.showEntryList).toHaveBeenCalledWith([node]);
+        expect(host.editorialSidebarService.sidebarOpened()).toBeTrue();
+        expect(host.preselectApplied.emit).toHaveBeenCalledWith('a');
+    });
+
+    it('reports a node that is not listed and selects nothing', () => {
+        const { host, selection } = createHost('x', [collection('a')]);
+        expect(host.applyPendingPreselect()).toBeTrue();
+        TestBed.inject(ApplicationRef).tick();
+        expect(host.preselectMissing.emit).toHaveBeenCalledWith('x');
+        expect(selection.selected).toEqual([]);
+        expect(host.editorialSidebarService.sidebarOpened()).toBeFalse();
+    });
+
+    it('does nothing without a pending preselect', () => {
+        const { host } = createHost(null, [collection('a')]);
+        expect(host.applyPendingPreselect()).toBeFalse();
     });
 });

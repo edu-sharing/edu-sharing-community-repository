@@ -213,6 +213,13 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
      * emitted when the component requests to switch to another scope
      */
     @Output() scopeChange = new EventEmitter<string>();
+    /** Id of a sub-collection or material to select once the lists of the shown collection are loaded. */
+    @Input() preselect: string | null = null;
+    /** The node of `preselect` was found and selected. */
+    @Output() preselectApplied = new EventEmitter<string>();
+    /** The node of `preselect` is not among the loaded entries of the shown collection. */
+    @Output() preselectMissing = new EventEmitter<string>();
+    private pendingPreselect: string | null = null;
     /**
      * the actionbar that shows the actions of the collection; the options service is initialized
      * for it by this component
@@ -513,6 +520,9 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
     }
 
     ngOnChanges(changes: SimpleChanges) {
+        if (changes.preselect?.currentValue) {
+            this.pendingPreselect = changes.preselect.currentValue;
+        }
         if (changes.collection?.currentValue) {
             // the lists stay rendered while another collection is shown, so they keep what was
             // selected in the one before
@@ -1327,6 +1337,12 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
         this.searchParentIds = new Map();
         this.searchState.hitCount.set(null);
         if (this.searchState.active()) {
+            // entries of search results are not preselected
+            if (this.pendingPreselect) {
+                const id = this.pendingPreselect;
+                this.pendingPreselect = null;
+                this.preselectMissing.emit(id);
+            }
             this.searchContent();
             return;
         }
@@ -1376,6 +1392,10 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
                             !collection.collections?.length &&
                             CollectionContentComponent.NON_EMPTY_ROOT_SCOPES.includes(this.scope)
                         ) {
+                            // a pending preselect makes the page open the node itself instead
+                            if (this.applyPendingPreselect()) {
+                                return;
+                            }
                             this.scopeChange.emit(RestConstants.COLLECTIONSCOPE_ALL);
                             return;
                         }
@@ -1394,6 +1414,7 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
                                 { select: false },
                             );
                         }
+                        this.applyPendingPreselect();
                         this.finishCollectionLoading();
                         return;
                     }
@@ -1410,13 +1431,68 @@ export class CollectionContentComponent implements OnChanges, OnInit, OnDestroy 
                             this.dataSourceReferences.setData(refs.references, refs.pagination);
                             this.dataSourceReferences.isLoading = false;
                             this.selectPendingNodes(refs.references);
+                            this.applyPendingPreselect();
                             this.finishCollectionLoading();
                         });
                 },
                 (error: any) => {
+                    this.pendingPreselect = null;
                     this.toast.error(error);
                 },
             );
+    }
+
+    /**
+     * Selects the node requested by `preselect` like a click on it: the node is the only
+     * selected one and its actions & options are shown in the sidebar. The tree view is not
+     * supported, there the request counts as not found. The selection is set after the next
+     * render, because the lists render the loaded entries first.
+     *
+     * @returns whether a preselect was pending, found or not
+     */
+    private applyPendingPreselect(): boolean {
+        const id = this.pendingPreselect;
+        if (!id) {
+            return false;
+        }
+        this.pendingPreselect = null;
+        const collection = (this.dataSourceCollections.getData() ?? []).find(
+            (node) => node.ref.id === id,
+        );
+        const reference = this.isRootLevel
+            ? undefined
+            : (this.dataSourceReferences.getData() ?? []).find(
+                  (node) => node.ref.id === id || this.nodeHelper.getOriginalId(node) === id,
+              );
+        const node = collection ?? reference;
+        if (
+            !node ||
+            this.interactionType !== InteractionType.DefaultActionLink ||
+            this.viewState.viewType() === 'tree'
+        ) {
+            this.preselectMissing.emit(id);
+            return true;
+        }
+        afterNextRender(
+            () => {
+                const list = collection ? this.listCollections : this.listReferences;
+                this.focusClickedEntry(node);
+                this.clearAllSelections();
+                list?.getSelection()?.select(node as Node & CollectionReference);
+                this.editorialSidebarService.scope.set(Scope.CollectionsReferences);
+                this.editorialSidebarService.showEntryList([node]);
+                this.editorialSidebarService.sidebarOpened.set(true);
+                this.elementRef.nativeElement
+                    .querySelector(
+                        `.collections-wrapper [data-node-id="${CSS.escape(node.ref.id)}"], ` +
+                            `.references-wrapper [data-node-id="${CSS.escape(node.ref.id)}"]`,
+                    )
+                    ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+                this.preselectApplied.emit(id);
+            },
+            { injector: this.injector },
+        );
+        return true;
     }
 
     getCollectionsColumns(): ColumnType {

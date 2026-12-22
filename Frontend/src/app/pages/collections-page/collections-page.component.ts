@@ -608,6 +608,35 @@ export class CollectionsPageComponent implements AfterContentInit, OnDestroy {
         });
     }
 
+    /** Id of the node the content list selects once loaded, from the `select` param. */
+    preselect: string | null = null;
+
+    /** Removes the handled `select` param, so a reload or going back does not select the node again. */
+    dropSelectParam(): void {
+        this.preselect = null;
+        void this.router.navigate([], {
+            relativeTo: this.route,
+            queryParams: { select: null },
+            queryParamsHandling: 'merge',
+            replaceUrl: true,
+        });
+    }
+
+    /** Opens the node of `select` itself when it is not listed in the shown collection (root level only). */
+    openPreselected(nodeId: string): void {
+        this.preselect = null;
+        if (!this.isRootLevelCollection()) {
+            this.dropSelectParam();
+            return;
+        }
+        void this.router.navigate([], {
+            relativeTo: this.route,
+            queryParams: { id: nodeId, scope: this.tabSelected, select: null },
+            queryParamsHandling: 'merge',
+            replaceUrl: true,
+        });
+    }
+
     /**
      * Drops a scope from the URL that is not listed for the user, e.g. an editorial scope without
      * editorial collections, so the default category shows; going back does not return to it.
@@ -707,7 +736,9 @@ export class CollectionsPageComponent implements AfterContentInit, OnDestroy {
                     if (
                         this.params &&
                         changed.length > 0 &&
-                        changed.every((key) => keptKeys.includes(key))
+                        changed.every(
+                            (key) => keptKeys.includes(key) || (key === 'select' && !params.select),
+                        )
                     ) {
                         this.params = params;
                         return;
@@ -735,6 +766,7 @@ export class CollectionsPageComponent implements AfterContentInit, OnDestroy {
                                 this.addToOther = [data.node];
                             });
                     }
+                    this.preselect = params.select || null;
                     await this.displayCollectionById(id);
                     this.dropUnlistedScope();
                     if (params.createCollection) {
